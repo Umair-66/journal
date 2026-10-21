@@ -1,0 +1,22 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { apiEnvSchema, type ApiEnv } from '@agriome/shared';
+
+// Loads the repo-root .env when present (local dev). Variables already set in
+// the environment take precedence.
+export function loadRootEnvFile(): void {
+  const rootEnv = resolve(__dirname, '../../../.env');
+  if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+}
+
+// Refuses to boot on a missing or malformed variable, naming every problem.
+export function parseApiEnv(source: NodeJS.ProcessEnv): ApiEnv {
+  const result = apiEnvSchema.safeParse(source);
+  if (!result.success) {
+    const problems = result.error.issues
+      .map((issue) => `  ${issue.path.join('.')}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Invalid api environment:\n${problems}`);
+  }
+  return result.data;
+}

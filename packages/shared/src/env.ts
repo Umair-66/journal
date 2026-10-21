@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+// Environment contracts. Every variable in .env.example must appear in one of
+// these schemas, and each app refuses to boot if its schema does not parse.
+
+const booleanString = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true');
+
+export const apiEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  API_CORS_ORIGIN: z.url(),
+
+  DATABASE_URL: z.url(),
+  REDIS_URL: z.url(),
+
+  S3_ENDPOINT: z.url(),
+  S3_REGION: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_FORCE_PATH_STYLE: booleanString.default(true),
+  // Manuscripts and review files. Never publicly readable.
+  S3_BUCKET_PRIVATE: z.string().min(1),
+  // Published galleys. Must be reachable unauthenticated (Scholar requirement).
+  S3_BUCKET_PUBLIC: z.string().min(1),
+
+  SMTP_HOST: z.string().min(1),
+  SMTP_PORT: z.coerce.number().int().positive(),
+  SMTP_SECURE: booleanString.default(false),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.email(),
+});
+
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+
+export const webEnvSchema = z.object({
+  NEXT_PUBLIC_SITE_URL: z.url(),
+  // Server-side only: the web app's SSR calls the api over this URL.
+  API_URL: z.url(),
+});
+
+export type WebEnv = z.infer<typeof webEnvSchema>;

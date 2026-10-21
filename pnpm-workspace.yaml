@@ -1,0 +1,15 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Supply-chain guard: never resolve a version (direct or transitive) published
+# less than 14 days ago. Value in minutes.
+minimumReleaseAge: 20160
+
+# pnpm 10 blocks install scripts unless the package is listed here.
+onlyBuiltDependencies:
+  - "@nestjs/core"
+  - "@swc/core"
+  - esbuild
+  - sharp
+  - unrs-resolver

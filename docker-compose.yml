@@ -1,0 +1,83 @@
+# Local development infrastructure. The apps run on the host with `pnpm dev`.
+# Values come from .env when present; the defaults below match .env.example.
+
+name: agriome
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agriome}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agriome}
+      POSTGRES_DB: ${POSTGRES_DB:-agriome}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # MinIO stopped publishing official images in late 2025. pgsty/* are the
+  # community rebuilds maintained by the Pigsty project.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-agriome}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-agriome-dev-secret}
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    volumes:
+      - minio-data:/data
+
+  # Creates the two buckets once MinIO answers, then exits.
+  # Private: manuscripts and review files, never anonymous.
+  # Public: published galleys, anonymously downloadable (Scholar requirement).
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    depends_on:
+      - minio
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-agriome}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-agriome-dev-secret}
+      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE:-agriome-private}
+      S3_BUCKET_PUBLIC: ${S3_BUCKET_PUBLIC:-agriome-public}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $${S3_ACCESS_KEY_ID} $${S3_SECRET_ACCESS_KEY}; do sleep 1; done &&
+      mc mb --ignore-existing local/$${S3_BUCKET_PRIVATE} &&
+      mc mb --ignore-existing local/$${S3_BUCKET_PUBLIC} &&
+      mc anonymous set none local/$${S3_BUCKET_PRIVATE} &&
+      mc anonymous set download local/$${S3_BUCKET_PUBLIC}
+      "
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
