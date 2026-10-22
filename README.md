@@ -57,6 +57,25 @@ missing. A unit test asserts `.env.example` satisfies those schemas.
 
 Stop with `docker compose down`; add `-v` to wipe the volumes.
 
+## First users
+
+Self-registration creates authors (and readers) only. Create the first
+Journal Manager — and, for a demo, editors and reviewers — from the command
+line; after that a Journal Manager grants roles at `/admin/roles`.
+
+```sh
+pnpm --filter @agriome/api user:create --email jm@example.org \
+  --password 'a long passphrase' --given First --family Manager \
+  --orcid 0000-0002-1234-5618 --affiliation 'Agriome' --country PK \
+  --role journal_manager --role editor_in_chief
+# section editors: --role section_editor --section <slug>   (slugs: GET /sections)
+# reviewers:       --role reviewer --interests 'drought,wheat genetics'
+```
+
+Editorial roles must set up TOTP on first sign-in. In development,
+`pnpm --filter @agriome/api totp --email <address>` prints the current code
+for a user who has started enrolment (refused when `NODE_ENV=production`).
+
 ## Migrations
 
 Migrations are plain SQL in `packages/db/migrations/`, named
@@ -82,9 +101,16 @@ environment; it takes precedence over `.env`.
 ```sh
 pnpm typecheck   # tsc --noEmit in every package
 pnpm lint        # eslint, whole repo
-pnpm test        # vitest in every package
+pnpm test        # vitest in every package (api: unit + integration)
 pnpm build       # production builds of shared, api and web
+pnpm --filter @agriome/api test:coverage
 ```
+
+The api's integration tests run against a real PostgreSQL named by
+`TEST_DATABASE_URL` (`.env.example` points at the compose Postgres). The suite
+**drops and recreates** that database on every run and refuses unless its
+name ends in `_test`. Mail is captured in-process and object storage is an
+in-memory double, so Redis, MinIO and Mailpit are not needed for tests.
 
 Run one package's tests with `pnpm --filter @agriome/api test` (or
 `@agriome/web`, `@agriome/shared`, `@agriome/db`).

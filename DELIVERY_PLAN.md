@@ -394,10 +394,10 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 0.3 | ISSN application filed | Dr Chachar | Not started |
 | 0.4 | Domain bought, email domain verified | Uzair | Not started |
 | 0.5 | Repo, CI, local stack, staging VPS | Uzair | In progress |
-| 1.1 | Auth, MFA, roles, guards with 403 tests | Uzair | Not started |
-| 1.2 | Submission wizard and metadata scrubber | Uzair | Not started |
-| 1.3 | Screening, reviewer search, COI check, invitations | Uzair | Not started |
-| 1.4 | Review form, isolation serializers, decisions, revision rounds | Uzair | Not started |
+| 1.1 | Auth, MFA, roles, guards with 403 tests | Uzair | Done |
+| 1.2 | Submission wizard and metadata scrubber | Uzair | Done |
+| 1.3 | Screening, reviewer search, COI check, invitations | Uzair | Done |
+| 1.4 | Review form, isolation serializers, decisions, revision rounds | Uzair | Done |
 | 1.5 | Phase 1 demo to Dr Chachar — exit gate | Both | Not started |
 | 2.1 | Public portal, all policy routes, DOAJ checkpoints | Uzair | Not started |
 | 2.2 | Admin portal | Uzair | Not started |
