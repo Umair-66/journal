@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { respondToInvitationSchema } from '@agriome/shared';
+import { respondToInvitationSchema, reviewReportSchema } from '@agriome/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
@@ -33,6 +33,16 @@ export class ReviewerController {
     @Body(new ZodPipe(respondToInvitationSchema)) body: z.output<typeof respondToInvitationSchema>,
   ) {
     return this.reviewer.respond(auth, id, body);
+  }
+
+  @Post(':id/report')
+  @HttpCode(204)
+  submitReport(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(reviewReportSchema)) body: z.output<typeof reviewReportSchema>,
+  ) {
+    return this.reviewer.submitReport(auth, id, body);
   }
 
   @Get(':id/files/:fileId/url')

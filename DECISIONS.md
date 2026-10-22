@@ -12,8 +12,10 @@ decided during the build and is open to review.
   engine has no distribution and does not start. Every database step and
   integration test in Phase 1 ran against a local PostgreSQL 15.18 on
   `localhost:55432` (embedded binaries, started with `pg_ctl`). Redis, MinIO and
-  Mailpit were **not** available locally; see D-030, D-040, D-050 for how each
-  was covered in tests. The compose stack itself is still unverified.
+  Mailpit were **not** available locally: storage is covered by an in-memory
+  double plus an offline presigner test (D-040), mail by a capturing transport
+  that renders real RFC 822 messages (D-064), and the reminder sweep by direct
+  calls with an advanced clock (D-052). The compose stack itself is still unverified.
 
 ## Stack and infrastructure
 
@@ -31,7 +33,7 @@ decided during the build and is open to review.
   v12 is the version most deployed and documented.
 - **D-013 One `.env` at the repo root** serves api, web and db runner, as in
   Phase 0. New variables: `WEB_URL` (links in emails), `MFA_ENCRYPTION_KEY`
-  (see D-024), `JOBS_ENABLED` (see D-050), `TEST_DATABASE_URL` (integration
+  (see D-024), `JOBS_ENABLED` (see D-052), `TEST_DATABASE_URL` (integration
   tests; the suite drops and recreates the database, and refuses unless its
   name ends in `_test`).
 - **D-014 Browser → api through a Next.js rewrite.** The web app proxies
@@ -217,3 +219,73 @@ decided during the build and is open to review.
   and in the download's Content-Disposition — authors often put their name in
   the filename. A reviewer's first download moves the assignment to
   `in_progress` and is audited.
+
+## 1d — Review and decision
+
+- **D-060 Review form fields.** The instruction listed "exactly the six in
+  REQUIREMENTS.md §2.2"; §2.2 has no review form. The approved list is in
+  DELIVERY_PLAN Phase 0 (originality, design, statistics, conclusions,
+  clarity, 1–5) and matches the `review_reports` columns. Built exactly that:
+  five 1–5 scores, `author_comments` (required), `editor_comments`
+  (optional), plus the two columns 001 already makes part of every report —
+  `recommendation` (NOT NULL) and the conflict declaration. No field was added
+  or removed (CLAUDE.md). One report per assignment; no drafts; a submitted
+  report cannot be edited.
+- **D-061 Reviewer view** (`src/reviewer/reviewer-view.ts`) is an allowlist:
+  title, abstract, keywords, section, article type, the reviewer's own dates
+  and report, and releasable files. Excluded on purpose beyond the obvious
+  contributor fields: the submission reference (it appears in author emails,
+  so it would link the two), the cover letter and every declaration (funding,
+  ethics and data statements name people, grants and institutions), original
+  filenames (D-053), other reviewers, and anything from a round later than the
+  assignment's. Files appear only after the invitation is accepted, only if
+  `metadata_scrubbed_at` is set, never the title page, and never a file the
+  author has uploaded but not yet resubmitted. Reviewers keep access to the
+  files after submitting their report.
+- **D-062 Author view** (`src/submissions/views/author-view.ts`) is an
+  allowlist too. Reviewer comments are released only for rounds that have a
+  post-review decision, numbered "Reviewer 1/2" per round, comments only — no
+  scores, recommendation, dates, assignment ids, editor-only comments, COI
+  details, internal notes or who decided.
+- **D-063 JSON-walk tests** (`test/isolation.spec.ts`) collect every key and
+  every string value of the reviewer and author payloads, list and detail, in a
+  scenario with distinctive identities on both sides, and assert that no
+  forbidden key and no identifying value (names, emails, ORCIDs, affiliations,
+  user and assignment ids, confidential comment markers, the reference) appears
+  anywhere. They also check the file a reviewer actually downloads, and the
+  emails each side receives.
+- **D-064 Email headers (default).** Every message is sent `From: Agriome
+  <noreply@agriome.org>` with no Reply-To, Sender, Cc or Bcc, one recipient
+  per message. Tested on the raw RFC 822 output of every message in a full
+  review cycle. Messages say the mailbox is not monitored.
+- **D-065 Decisions.** Accept, minor revision, major revision and reject need
+  **two submitted reports in the current round** (`assertCanDecide`, 422) —
+  including reject, so every post-review decision rests on two reports.
+  Accepting additionally needs a similarity check recorded during the current
+  round and within threshold ("screened again before acceptance", §5.7).
+  Recording a decision closes the round, sets `first_decision_at` once, and
+  withdraws any open invitations in the round. The letter template includes the
+  reviewers' author comments as "Reviewer 1/2"; the editor edits it before
+  sending.
+- **D-066 Revision round.** The author uploads a revised manuscript and a
+  response to reviewers (both required, .docx, scrubbed), then resubmits.
+  Round n+1 opens, the pending files join it, and the submission returns
+  directly to `under_review` (no second screening). Reviewers who **submitted**
+  a report in the previous round are re-invited automatically with fresh
+  7-day invitations; the assignment stays in the name of the original editor
+  and the audit event is a system action (actor null). A re-invitation that now
+  has a conflict of interest is skipped and audited. Editors can add or remove
+  reviewers as usual.
+- **D-067 Audit log.** Every state change in Phase 1 writes an event in the
+  same transaction, with actor, acting role, time, IP and user agent:
+  submission, file, screening, every assignment change, reminder and
+  escalation, report, decision, resubmission, export. Per-submission events use
+  `subject_type = 'submission'` so the trail is one query; the editor page
+  shows it. The append-only trigger is exercised by a test.
+- **D-068 Audit export** is an uncompressed A4 PDF (pdfkit, Helvetica) per
+  submission: metadata, authors, each round's reviewers (with identity), full
+  reports including confidential comments and COI, decisions with letters and
+  internal notes, and the audit trail. Restricted to the EiC and Journal
+  Manager because it carries reviewer identity; the export itself is audited.
+  Standard PDF fonts cannot render non-Latin script (Urdu); titles and
+  abstracts are in English by requirement.

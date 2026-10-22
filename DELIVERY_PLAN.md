@@ -85,7 +85,7 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 - [x] Auth: email + password, email verification, password reset, session management
 - [x] MFA (TOTP) mandatory for every editorial role
 - [x] Role model from the schema: journal-wide roles and section-scoped roles
-- [ ] Guards: section editor cannot reach another section; author cannot reach another author's submission; reviewer cannot reach an unassigned manuscript. **Each guard gets a test that asserts the 403.**
+- [x] Guards: section editor cannot reach another section; author cannot reach another author's submission; reviewer cannot reach an unassigned manuscript. **Each guard gets a test that asserts the 403.**
 - [x] Self-registration limited to Author and Reader. Everything else granted by a Journal Manager.
 - [x] ORCID validation on every account
 - [x] Audit event emitted on every auth action
@@ -113,14 +113,14 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### 1d — Review and decision
 
-- [ ] Review form from the approved fields; author-visible and editor-only comments in separate columns
-- [ ] Reviewer view strips all contributor data. **Serializer test asserts no contributor fields in reviewer payload.**
-- [ ] Author view strips all reviewer identity. **Serializer test asserts no reviewer fields in author payload.**
-- [ ] Email headers: all outbound mail from `noreply@agriome.org`; no reply-to that exposes a person
-- [ ] Decision screen: reports side by side, recommendation summary, decision + letter
-- [ ] Revision round: new round row, author uploads revision + response, same reviewers re-invited by default
-- [ ] Audit log complete: every assignment, report, decision, file, with actor and timestamp
-- [ ] Audit export: reports and decisions for a submission as a single PDF for HEC
+- [x] Review form from the approved fields; author-visible and editor-only comments in separate columns
+- [x] Reviewer view strips all contributor data. **Serializer test asserts no contributor fields in reviewer payload.**
+- [x] Author view strips all reviewer identity. **Serializer test asserts no reviewer fields in author payload.**
+- [x] Email headers: all outbound mail from `noreply@agriome.org`; no reply-to that exposes a person
+- [x] Decision screen: reports side by side, recommendation summary, decision + letter
+- [x] Revision round: new round row, author uploads revision + response, same reviewers re-invited by default
+- [x] Audit log complete: every assignment, report, decision, file, with actor and timestamp
+- [x] Audit export: reports and decisions for a submission as a single PDF for HEC
 
 ## Phase 2 — Public portal and admin portal
 

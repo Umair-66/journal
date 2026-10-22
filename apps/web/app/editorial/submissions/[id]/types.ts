@@ -67,7 +67,7 @@ export interface EditorSubmission {
     decided_by: string;
   }[];
   audit: { occurred_at: string; action: string; actor_role: string | null; actor: string; payload: Record<string, unknown> }[];
-  templates: { desk_reject: string };
+  templates: { desk_reject: string; decisions: Record<string, string> };
 }
 
 export interface ReviewerCandidate {

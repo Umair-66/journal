@@ -18,7 +18,12 @@ export const REVIEWER_FILE_KINDS: FileKind[] = [
   'response_to_reviewers',
 ];
 
-export const REVIEWER_CAN_DOWNLOAD: ReviewStatus[] = ['accepted', 'in_progress', 'overdue'];
+// Statuses in which a review is being written (and a report can be submitted).
+export const REVIEW_IN_PROGRESS: ReviewStatus[] = ['accepted', 'in_progress', 'overdue'];
+
+// Statuses in which the reviewer may see and download the files: while
+// reviewing, and afterwards to refer back to what they reviewed.
+export const REVIEWER_CAN_DOWNLOAD: ReviewStatus[] = [...REVIEW_IN_PROGRESS, 'submitted'];
 
 export interface ReviewerFileView {
   id: string;
@@ -116,7 +121,7 @@ export function releasableFiles(
 
 export function toReviewerView(src: ReviewerViewSource): ReviewerAssignmentView {
   const a = src.assignment;
-  const canDownload = REVIEWER_CAN_DOWNLOAD.includes(a.status) || a.status === 'submitted';
+  const canDownload = REVIEWER_CAN_DOWNLOAD.includes(a.status);
   return {
     id: a.public_id,
     status: a.status,

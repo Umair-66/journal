@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { REVIEW_PERIOD_DAYS, type respondToInvitationSchema } from '@agriome/shared';
+import { REVIEW_PERIOD_DAYS, type respondToInvitationSchema, type reviewReportSchema } from '@agriome/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext } from '../auth/auth-context';
@@ -15,6 +15,7 @@ import type { AssignmentRow } from '../editorial/reviewers.service';
 import type { SubmissionRow } from '../submissions/access.service';
 import { FilesService } from '../submissions/files.service';
 import {
+  REVIEW_IN_PROGRESS,
   REVIEWER_CAN_DOWNLOAD,
   releasableFiles,
   type ReportSource,
@@ -117,6 +118,60 @@ export class ReviewerService {
       return a;
     });
     await this.tellEditor(a, body.accept ? 'Reviewer accepted the invitation' : 'Reviewer declined the invitation', body.decline_reason);
+  }
+
+  // The review form. Author-visible and editor-only comments are separate
+  // columns; only author_comments ever reaches an author-facing payload.
+  async submitReport(auth: AuthContext, publicId: string, body: z.output<typeof reviewReportSchema>) {
+    const a = await this.db.tx(async (q) => {
+      const a = await this.own(auth, publicId, q, true);
+      if (!REVIEW_IN_PROGRESS.includes(a.status)) {
+        throw new ConflictException(
+          a.status === 'submitted' ? 'Your report has already been submitted' : `This review is ${a.status}`,
+        );
+      }
+      const stage = await this.db.one<{ stage: string }>('SELECT stage FROM submissions WHERE id = $1', [a.submission_id], q);
+      if (stage?.stage !== 'under_review') throw new ConflictException('The manuscript is no longer under review');
+      await q.query(
+        `INSERT INTO review_reports
+           (assignment_id, author_comments, editor_comments, originality, design_soundness, statistics,
+            conclusions, clarity, recommendation, conflict_declared, conflict_detail)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          a.id,
+          body.author_comments,
+          body.editor_comments ?? null,
+          body.originality,
+          body.design_soundness,
+          body.statistics,
+          body.conclusions,
+          body.clarity,
+          body.recommendation,
+          body.conflict_declared,
+          body.conflict_detail ?? null,
+        ],
+      );
+      await q.query(`UPDATE review_assignments SET status = 'submitted', completed_at = now() WHERE id = $1`, [a.id]);
+      await this.audit.record(
+        {
+          actorId: auth.user.id,
+          actorRole: 'reviewer',
+          action: 'review.submitted',
+          subjectType: 'submission',
+          subjectId: a.submission_id,
+          payload: {
+            assignment_id: a.public_id,
+            round: a.round_number,
+            recommendation: body.recommendation,
+            conflict_declared: body.conflict_declared,
+          },
+          meta: auth.meta,
+        },
+        q,
+      );
+      return a;
+    });
+    await this.tellEditor(a, 'Review report submitted', `Recommendation: ${body.recommendation.replace(/_/g, ' ')}`);
   }
 
   // Signed URL for a releasable file. Refused (403) for anything the reviewer

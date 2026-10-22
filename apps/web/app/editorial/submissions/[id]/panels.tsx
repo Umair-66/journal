@@ -296,12 +296,12 @@ export function ReviewerSearch({ submission: s }: { submission: EditorSubmission
 
 // Reports from the current round side by side, a recommendation summary, and
 // the decision form with its letter.
-export function DecisionPanel({ submission: s }: { submission: EditorSubmission & { templates: { decisions?: Record<string, string> } } }) {
+export function DecisionPanel({ submission: s }: { submission: EditorSubmission }) {
   const action = useAction();
   const refresh = useRefresh();
   const reports = s.assignments.filter((a) => a.round_number === s.current_round && a.status === 'submitted');
   const [decision, setDecision] = useState<string>('minor_revision');
-  const [letter, setLetter] = useState<string>(s.templates.decisions?.minor_revision ?? '');
+  const [letter, setLetter] = useState<string>(s.templates.decisions.minor_revision ?? '');
 
   const tally = reports.reduce<Record<string, number>>((acc, r) => {
     if (r.recommendation) acc[r.recommendation] = (acc[r.recommendation] ?? 0) + 1;
@@ -373,7 +373,7 @@ export function DecisionPanel({ submission: s }: { submission: EditorSubmission 
             value={decision}
             onChange={(e) => {
               setDecision(e.target.value);
-              setLetter(s.templates.decisions?.[e.target.value] ?? letter);
+              setLetter(s.templates.decisions[e.target.value] ?? letter);
             }}
           >
             {POST_REVIEW_DECISIONS.map((d) => (

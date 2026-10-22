@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   assignReviewerSchema,
   clearFileSchema,
   closeAssignmentSchema,
+  decisionSchema,
   deskRejectSchema,
   EDITORIAL_ROLES,
   reviewerSearchSchema,
@@ -12,6 +14,7 @@ import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
+import { AuditExportService } from './audit-export.service';
 import { EditorialService } from './editorial.service';
 import { ReviewersService } from './reviewers.service';
 
@@ -26,6 +29,7 @@ export class EditorialController {
   constructor(
     private readonly editorial: EditorialService,
     private readonly reviewers: ReviewersService,
+    private readonly exporter: AuditExportService,
   ) {}
 
   @Get('queue')
@@ -62,6 +66,30 @@ export class EditorialController {
   @HttpCode(204)
   sendToReview(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.editorial.sendToReview(auth, id);
+  }
+
+  @Post('submissions/:id/decisions')
+  @HttpCode(204)
+  decide(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(decisionSchema)) body: z.output<typeof decisionSchema>,
+  ) {
+    return this.editorial.decide(auth, id, body);
+  }
+
+  // HEC audit export. EiC and Journal Manager only: it carries every
+  // reviewer's identity and confidential comments.
+  @Get('submissions/:id/audit-export.pdf')
+  @Roles('editor_in_chief', 'journal_manager')
+  async auditExport(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Res() res: Response) {
+    const { filename, pdf } = await this.exporter.export(auth, id);
+    res.set({
+      'content-type': 'application/pdf',
+      'content-disposition': `attachment; filename="${filename}"`,
+      'cache-control': 'no-store',
+    });
+    res.send(pdf);
   }
 
   @Get('submissions/:id/files/:fileId/url')

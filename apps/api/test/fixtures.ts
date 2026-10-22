@@ -122,3 +122,51 @@ export async function invite(editorAgent: TestAgent, submissionId: string, revie
     .expect(201);
   return res.body.id;
 }
+
+export const REPORT = {
+  originality: 4,
+  design_soundness: 3,
+  statistics: 3,
+  conclusions: 4,
+  clarity: 4,
+  recommendation: 'minor_revision',
+  author_comments: 'Sound design. Please report the number of replicates per environment.',
+  editor_comments: 'Competent but incremental; I would not object to acceptance after revision.',
+  conflict_declared: false,
+};
+
+// A submission under review with two reviewers who have both accepted and
+// submitted reports in the current round.
+export async function reviewed(
+  t: TestApp,
+  options: { reviewerOverrides?: Parameters<typeof reviewer>[1][]; reports?: Record<string, unknown>[] } = {},
+) {
+  const w = await editorialWorld(t);
+  await sendToReview(w.editorAgent, w.id);
+  const reviewers = [];
+  for (let i = 0; i < 2; i++) {
+    const r = await reviewer(t, options.reviewerOverrides?.[i] ?? {});
+    const assignment = await invite(w.editorAgent, w.id, r.user.id);
+    await r.agent.post(`/reviewer/assignments/${assignment}/respond`).send({ accept: true }).expect(204);
+    await r.agent
+      .post(`/reviewer/assignments/${assignment}/report`)
+      .send({ ...REPORT, ...(options.reports?.[i] ?? {}) })
+      .expect(204);
+    reviewers.push({ ...r, assignment });
+  }
+  return { ...w, reviewers };
+}
+
+// Text drawn in an uncompressed pdfkit PDF: the hex strings inside TJ/Tj
+// operators, decoded as Latin-1 and joined per operator.
+export function pdfText(pdf: Buffer): string {
+  const source = pdf.toString('latin1');
+  const lines: string[] = [];
+  for (const match of source.matchAll(/\[((?:<[0-9a-fA-F]*>|[\s\-\d.])*)\]\s*TJ|<([0-9a-fA-F]*)>\s*Tj/g)) {
+    const body = match[1] ?? `<${match[2]}>`;
+    lines.push(
+      [...body.matchAll(/<([0-9a-fA-F]*)>/g)].map((h) => Buffer.from(h[1]!, 'hex').toString('latin1')).join(''),
+    );
+  }
+  return lines.join('\n');
+}

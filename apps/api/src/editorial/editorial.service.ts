@@ -1,6 +1,8 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import {
+  POST_REVIEW_DECISIONS,
   type clearFileSchema,
+  type decisionSchema,
   type deskRejectSchema,
   type similaritySchema,
   type SubmissionStage,
@@ -18,7 +20,7 @@ import { NotifyService } from '../mail/notify.service';
 import * as templates from '../mail/templates';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
 import { FilesService, toFileView } from '../submissions/files.service';
-import { assertCanDeskReject, assertCanSendToReview } from '../workflow/gates';
+import { assertCanDecide, assertCanDeskReject, assertCanSendToReview } from '../workflow/gates';
 
 const QUEUE_STAGES: Record<string, SubmissionStage[]> = {
   screening: ['submitted', 'screening'],
@@ -165,6 +167,70 @@ export class EditorialService {
     return this.files.signedUrl(await this.files.byPublicId(s.id, fileId));
   }
 
+  // ------------------------------------------------------- decision
+
+  // Accept, minor or major revision, or reject, after peer review. Gated on two
+  // reports in the current round (and, to accept, a similarity check made in
+  // this round). Open invitations in the round are withdrawn.
+  async decide(auth: AuthContext, id: string, body: z.output<typeof decisionSchema>) {
+    const s = await this.db.tx(async (q) => {
+      const s = await this.access.asEditor(auth, id, q, true);
+      const round = await this.db.one<{ id: string; opened_at: Date; reports: number }>(
+        `SELECT r.id, r.opened_at,
+                (SELECT count(*)::int FROM review_assignments a
+                  WHERE a.round_id = r.id AND a.status = 'submitted') AS reports
+           FROM submission_rounds r WHERE r.submission_id = $1 AND r.round_number = $2`,
+        [s.id, s.current_round],
+        q,
+      );
+      assertCanDecide({
+        stage: s.stage,
+        decision: body.decision,
+        submittedReports: round?.reports ?? 0,
+        similarityCheckedThisRound:
+          s.similarity_checked_at !== null && round !== undefined && s.similarity_checked_at >= round.opened_at,
+        similarityTotal: s.similarity_total === null ? null : Number(s.similarity_total),
+        similarityMaxSource: s.similarity_max_source === null ? null : Number(s.similarity_max_source),
+      });
+
+      await q.query(
+        `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author, internal_note)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [s.id, round!.id, auth.user.id, body.decision, body.letter_to_author, body.internal_note ?? null],
+      );
+      const stage = {
+        accept: 'accepted',
+        minor_revision: 'revision_requested',
+        major_revision: 'revision_requested',
+        reject: 'rejected',
+      }[body.decision];
+      await q.query(
+        `UPDATE submissions
+            SET stage = $2::submission_stage,
+                first_decision_at = coalesce(first_decision_at, now()),
+                accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE accepted_at END,
+                closed_at = CASE WHEN $2 = 'rejected' THEN now() ELSE closed_at END
+          WHERE id = $1`,
+        [s.id, stage],
+      );
+      await q.query('UPDATE submission_rounds SET closed_at = now() WHERE id = $1', [round!.id]);
+      const withdrawn = await q.query(
+        `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'Decision made before this review was submitted'
+          WHERE round_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
+        [round!.id],
+      );
+      await this.record(
+        auth,
+        s.id,
+        `decision.${body.decision}`,
+        { round: s.current_round, reports: round!.reports, open_reviews_withdrawn: withdrawn.rowCount ?? 0 },
+        q,
+      );
+      return s;
+    });
+    await this.sendLetter(s, body.letter_to_author);
+  }
+
   // ---------------------------------------------------- editor view
 
   // Editors see both sides: authors and reviewers. Never sent to anyone else.
@@ -253,6 +319,20 @@ export class EditorialService {
           title: s.title,
           reference: s.reference ?? '',
         }),
+        decisions: Object.fromEntries(
+          POST_REVIEW_DECISIONS.map((decision) => [
+            decision,
+            templates.decisionTemplate({
+              givenName: submitter?.given_name ?? 'Author',
+              title: s.title,
+              reference: s.reference ?? '',
+              decision,
+              reviewerComments: (assignments.rows as { round_number: number; author_comments: string | null }[])
+                .filter((a) => a.round_number === s.current_round && a.author_comments)
+                .map((a) => a.author_comments!),
+            }),
+          ]),
+        ),
       },
     };
   }

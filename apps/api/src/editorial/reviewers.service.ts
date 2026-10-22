@@ -5,7 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS, type ReviewStatus } from '@agriome/shared';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, type AuditEvent } from '../audit/audit.service';
 import { type AuthContext, editorialRole } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
@@ -201,32 +201,45 @@ export class ReviewersService {
       );
       if (existing) throw new ConflictException('This reviewer has already been invited in this round');
 
-      const assignment = await this.createAssignment(auth, s, reviewerId, q);
+      const assignment = await this.createAssignment(
+        s,
+        reviewerId,
+        auth.user.id,
+        { actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
+        q,
+      );
       return { assignment, s };
     });
     await this.sendInvitation(assignment, s);
     return { id: assignment.public_id };
   }
 
-  // Shared with re-invitation on resubmission (1d).
-  async createAssignment(auth: AuthContext, s: SubmissionRow, reviewerId: string, q: Queryable) {
+  // Shared with automatic re-invitation on resubmission, where the actor is
+  // the system (actorId null) and the assignment stays in the name of the
+  // editor who made the original one.
+  async createAssignment(
+    s: SubmissionRow,
+    reviewerId: string,
+    assignedBy: string,
+    actor: Pick<AuditEvent, 'actorId' | 'actorRole' | 'meta'>,
+    q: Queryable,
+    payload: Record<string, unknown> = {},
+  ) {
     const { rows } = await q.query<AssignmentRow>(
       `INSERT INTO review_assignments (submission_id, round_id, reviewer_id, assigned_by, response_due, review_due)
        VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3, $4,
                now() + make_interval(days => $5), now() + make_interval(days => $5 + $6))
        RETURNING *, $2::int AS round_number`,
-      [s.id, s.current_round, reviewerId, auth.user.id, INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS],
+      [s.id, s.current_round, reviewerId, assignedBy, INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS],
     );
     const assignment = rows[0]!;
     await this.audit.record(
       {
-        actorId: auth.user.id,
-        actorRole: editorialRole(auth),
+        ...actor,
         action: 'review.invited',
         subjectType: 'submission',
         subjectId: s.id,
-        payload: { assignment_id: assignment.public_id, reviewer_id: reviewerId, round: s.current_round },
-        meta: auth.meta,
+        payload: { assignment_id: assignment.public_id, reviewer_id: reviewerId, round: s.current_round, ...payload },
       },
       q,
     );
