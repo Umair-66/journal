@@ -3,6 +3,8 @@ import { parseApiEnv } from './config';
 
 const valid = {
   API_CORS_ORIGIN: 'http://localhost:3000',
+  WEB_URL: 'http://localhost:3000',
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),
   DATABASE_URL: 'postgres://agriome:agriome@localhost:5432/agriome',
   REDIS_URL: 'redis://localhost:6379',
   S3_ENDPOINT: 'http://localhost:9000',
@@ -22,6 +24,11 @@ describe('parseApiEnv', () => {
     expect(env.API_PORT).toBe(4000);
     expect(env.SMTP_PORT).toBe(1025);
     expect(env.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(env.JOBS_ENABLED).toBe(true);
+  });
+
+  it('rejects an MFA key that is not 32 bytes', () => {
+    expect(() => parseApiEnv({ ...valid, MFA_ENCRYPTION_KEY: 'c2hvcnQ=' })).toThrow(/MFA_ENCRYPTION_KEY/);
   });
 
   it('names every missing variable', () => {

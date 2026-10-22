@@ -9,7 +9,12 @@ minimumReleaseAge: 20160
 # pnpm 10 blocks install scripts unless the package is listed here.
 onlyBuiltDependencies:
   - "@nestjs/core"
+  - argon2
   - "@swc/core"
   - esbuild
   - sharp
   - unrs-resolver
+
+# Optional native speed-up for bullmq; the pure-JS fallback is fine.
+ignoredBuiltDependencies:
+  - msgpackr-extract

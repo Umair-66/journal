@@ -14,8 +14,10 @@
     "pg": "^8.13.1"
   },
   "devDependencies": {
+    "@agriome/shared": "workspace:*",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "@vitest/coverage-v8": "^4.1.11",
     "tsx": "^4.19.2",
     "typescript": "~5.9.3",
     "vitest": "^4.1.11"

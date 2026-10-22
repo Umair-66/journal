@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Global, Module } from '@nestjs/common';
 import { apiEnvSchema, type ApiEnv } from '@agriome/shared';
+
+export const API_ENV = Symbol('API_ENV');
 
 // Loads the repo-root .env when present (local dev). Variables already set in
 // the environment take precedence.
@@ -20,3 +23,10 @@ export function parseApiEnv(source: NodeJS.ProcessEnv): ApiEnv {
   }
   return result.data;
 }
+
+@Global()
+@Module({
+  providers: [{ provide: API_ENV, useFactory: () => parseApiEnv(process.env) }],
+  exports: [API_ENV],
+})
+export class ConfigModule {}

@@ -82,13 +82,13 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### 1a — Identity and access
 
-- [ ] Auth: email + password, email verification, password reset, session management
-- [ ] MFA (TOTP) mandatory for every editorial role
-- [ ] Role model from the schema: journal-wide roles and section-scoped roles
+- [x] Auth: email + password, email verification, password reset, session management
+- [x] MFA (TOTP) mandatory for every editorial role
+- [x] Role model from the schema: journal-wide roles and section-scoped roles
 - [ ] Guards: section editor cannot reach another section; author cannot reach another author's submission; reviewer cannot reach an unassigned manuscript. **Each guard gets a test that asserts the 403.**
-- [ ] Self-registration limited to Author and Reader. Everything else granted by a Journal Manager.
-- [ ] ORCID validation on every account
-- [ ] Audit event emitted on every auth action
+- [x] Self-registration limited to Author and Reader. Everything else granted by a Journal Manager.
+- [x] ORCID validation on every account
+- [x] Audit event emitted on every auth action
 
 ### 1b — Submission
 
@@ -389,7 +389,7 @@ This table is the source of truth. Update the status here; the phase sections ab
 
 | # | Milestone | Owner | Status |
 | --- | --- | --- | --- |
-| 0.1 | Dr Chachar signs off §2.2, §2.3, §2.4, §5.7 | Dr Chachar | Not started |
+| 0.1 | Dr Chachar signs off §2.2, §2.3, §2.4, §5.7 | Dr Chachar | Done |
 | 0.2 | SECP Section 42 application filed | Dr Chachar | Not started |
 | 0.3 | ISSN application filed | Dr Chachar | Not started |
 | 0.4 | Domain bought, email domain verified | Uzair | Not started |

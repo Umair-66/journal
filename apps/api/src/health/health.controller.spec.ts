@@ -1,25 +1,21 @@
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { healthResponseSchema } from '@agriome/shared';
-import { AppModule } from '../app.module';
+import { createTestApp, type TestApp } from '../../test/helpers';
 
 describe('GET /health', () => {
-  let app: INestApplication;
+  let t: TestApp;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+    t = await createTestApp();
   });
 
   afterAll(async () => {
-    await app.close();
+    await t.close();
   });
 
-  it('returns 200 with a body matching the shared schema', async () => {
-    const response = await request(app.getHttpServer()).get('/health').expect(200);
+  it('returns 200 without a session, with a body matching the shared schema', async () => {
+    const response = await request(t.app.getHttpServer()).get('/health').expect(200);
     expect(healthResponseSchema.safeParse(response.body).success).toBe(true);
   });
 });

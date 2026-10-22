@@ -11,6 +11,16 @@ export const apiEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_CORS_ORIGIN: z.url(),
+  // Public base URL of the web app; used to build links in emails.
+  WEB_URL: z.url(),
+  // 32 random bytes, base64. Encrypts TOTP secrets at rest (AES-256-GCM).
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be 32 bytes, base64-encoded',
+    }),
+  // Runs the BullMQ reminder scheduler. Needs Redis. Off in tests.
+  JOBS_ENABLED: booleanString.default(true),
 
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checksum, declaredTables, loadMigrations } from './migrations.js';
 import { pendingMigrations } from './runner.js';
+import * as shared from '@agriome/shared';
 
 const dirs: string[] = [];
 
@@ -84,7 +85,7 @@ describe('pendingMigrations', () => {
 
 describe('the initial schema', () => {
   it('declares every table the platform depends on', () => {
-    expect(declaredTables(loadMigrations()).sort()).toEqual(
+    expect(declaredTables(loadMigrations().filter((m) => m.version === 1)).sort()).toEqual(
       [
         'articles',
         'audit_events',
@@ -102,5 +103,31 @@ describe('the initial schema', () => {
         'users',
       ].sort(),
     );
+  });
+});
+
+describe('shared enums', () => {
+  // packages/shared mirrors the SQL enums for validation; drift would let the
+  // api accept a value the database rejects, or refuse one it accepts.
+  const sql = loadMigrations()
+    .map((m) => m.sql)
+    .join('\n');
+
+  function sqlEnum(name: string): string[] {
+    const match = new RegExp(`CREATE TYPE ${name} AS ENUM \\(([^;]*?)\\);`, 's').exec(sql);
+    if (!match?.[1]) throw new Error(`enum ${name} not found`);
+    return [...match[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
+  }
+
+  it.each([
+    ['role_name', shared.ROLE_NAMES],
+    ['submission_stage', shared.SUBMISSION_STAGES],
+    ['article_type', shared.ARTICLE_TYPES],
+    ['file_kind', shared.FILE_KINDS],
+    ['review_status', shared.REVIEW_STATUSES],
+    ['recommendation', shared.RECOMMENDATIONS],
+    ['decision_kind', shared.DECISION_KINDS],
+  ] as const)('%s matches', (name, values) => {
+    expect(sqlEnum(name)).toEqual([...values]);
   });
 });

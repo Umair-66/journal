@@ -11,8 +11,26 @@ concurrency:
 
 jobs:
   checks:
-    name: Typecheck, lint, unit tests
+    name: Typecheck, lint, unit and integration tests
     runs-on: ubuntu-latest
+    # apps/api integration tests run against a real PostgreSQL. The suite
+    # creates and drops agriome_test itself.
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: agriome
+          POSTGRES_PASSWORD: agriome
+          POSTGRES_DB: agriome
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agriome -d agriome"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -25,7 +43,7 @@ jobs:
         run: pnpm typecheck
       - name: Lint
         run: pnpm lint
-      - name: Unit tests
+      - name: Unit and integration tests
         run: pnpm test
 
   migrations:

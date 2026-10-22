@@ -1,0 +1,29 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// Runs in every test worker before any test file. Points the api at the test
+// database and fills in anything .env would normally provide (CI has no .env).
+const rootEnv = resolve(__dirname, '../../../.env');
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+
+const defaults: Record<string, string> = {
+  NODE_ENV: 'test',
+  API_CORS_ORIGIN: 'http://localhost:3000',
+  WEB_URL: 'http://localhost:3000',
+  REDIS_URL: 'redis://localhost:6379',
+  S3_ENDPOINT: 'http://localhost:9000',
+  S3_REGION: 'us-east-1',
+  S3_ACCESS_KEY_ID: 'test',
+  S3_SECRET_ACCESS_KEY: 'test-secret',
+  S3_BUCKET_PRIVATE: 'agriome-private',
+  S3_BUCKET_PUBLIC: 'agriome-public',
+  SMTP_HOST: 'localhost',
+  SMTP_PORT: '1025',
+  MAIL_FROM: 'noreply@agriome.org',
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+};
+for (const [key, value] of Object.entries(defaults)) process.env[key] ??= value;
+
+process.env.NODE_ENV = 'test';
+process.env.JOBS_ENABLED = 'false';
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;

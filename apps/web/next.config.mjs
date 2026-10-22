@@ -17,6 +17,11 @@ const nextConfig = {
   poweredByHeader: false,
   // Linting runs once, from the repo root, in CI.
   eslint: { ignoreDuringBuilds: true },
+  // The browser talks to the api through this origin, so the session cookie
+  // is first-party and the api never needs to be exposed separately.
+  async rewrites() {
+    return [{ source: '/api/:path*', destination: `${process.env.API_URL}/:path*` }];
+  },
 };
 
 export default nextConfig;

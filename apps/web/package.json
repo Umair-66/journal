@@ -11,15 +11,21 @@
   },
   "dependencies": {
     "@agriome/shared": "workspace:*",
+    "@tailwindcss/postcss": "^4.3.3",
     "next": "^15.5.27",
+    "postcss": "^8.5.29",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "tailwindcss": "^4.3.3",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@next/env": "^15.5.27",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.7",
     "@types/react-dom": "^19.0.3",
+    "@vitest/coverage-v8": "^4.1.11",
     "typescript": "~5.9.3",
     "vitest": "^4.1.11"
   }
