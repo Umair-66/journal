@@ -68,7 +68,8 @@ export async function createTestApp(): Promise<TestApp> {
     .compile();
   const app = moduleRef.createNestApplication();
   configureApp(app, parseApiEnv(process.env));
-  await app.init();
+  // Listening on an ephemeral port lets supertest run requests concurrently.
+  await app.listen(0, '127.0.0.1');
   const server = app.getHttpServer();
   return {
     app,

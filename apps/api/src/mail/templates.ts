@@ -44,6 +44,16 @@ export function submissionConfirmation(p: {
   };
 }
 
+export function coAuthorNotice(p: { givenName: string; reference: string; title: string }): Rendered {
+  return {
+    subject: `You are listed as an author on ${p.reference}`,
+    text:
+      `Dear ${p.givenName},\n\nA manuscript listing you as an author, "${p.title}", has been submitted to Agriome under reference ${p.reference}.\n\n` +
+      `If you did not agree to be an author of this work, please tell the journal by replying through the contact details on agriome.org, quoting the reference.` +
+      SIGNATURE,
+  };
+}
+
 export function decisionLetter(p: { reference: string; title: string; letter: string; link: string }): Rendered {
   return {
     subject: `Decision on ${p.reference}`,

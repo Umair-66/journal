@@ -92,13 +92,13 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### 1b — Submission
 
-- [ ] Five-step wizard: section + type → metadata + contributors → files → declarations → checklist + confirm
-- [ ] ORCID required for every contributor
-- [ ] File upload to private bucket, signed URLs only, SHA-256 recorded
-- [ ] **Metadata scrubber:** strips document properties from .docx on ingest, records a scrub report. File is not releasable to a reviewer until `metadata_scrubbed_at` is set.
-- [ ] Human-readable reference generated (AGR-YYYY-NNNN); UUID stays the URL key
-- [ ] `is_in_house` set automatically if submitter holds an editorial role
-- [ ] Submission confirmation email
+- [x] Five-step wizard: section + type → metadata + contributors → files → declarations → checklist + confirm
+- [x] ORCID required for every contributor
+- [x] File upload to private bucket, signed URLs only, SHA-256 recorded
+- [x] **Metadata scrubber:** strips document properties from .docx on ingest, records a scrub report. File is not releasable to a reviewer until `metadata_scrubbed_at` is set.
+- [x] Human-readable reference generated (AGR-YYYY-NNNN); UUID stays the URL key
+- [x] `is_in_house` set automatically if submitter holds an editorial role
+- [x] Submission confirmation email
 
 ### 1c — Screening and reviewer management
 

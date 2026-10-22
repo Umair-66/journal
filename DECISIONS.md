@@ -86,3 +86,68 @@ decided during the build and is open to review.
   Slugs and three-letter abbreviations (GEN, BRD, PHY, NUT, BIO, PRO, HRT) were
   not in the requirements and were made up for the seed; change them with a
   migration if Dr Chachar prefers others.
+
+## 1b — Submission
+
+- **D-031 Reference assigned at submission, not at draft creation.** Migration
+  004 makes `submissions.reference` nullable for drafts (a CHECK requires it on
+  every non-`incomplete` row), so abandoned drafts do not burn numbers.
+  Format AGR-YYYY-NNNN, zero-padded to four digits, from a per-year counter row
+  incremented under a row lock (concurrency-tested). The year is the calendar
+  year in **Asia/Karachi**, the journal's home time zone.
+- **D-032 IDs in URLs (default).** Submissions were already UUIDs; files gain a
+  `public_id uuid` (migration 004) and are addressed by it. Sequential ids are
+  never accepted in a path (`ParseUUIDPipe`, 400).
+- **D-033 Wizard is five api steps** matching the plan: type (section + article
+  type) → metadata + contributors → files → declarations → checklist + submit.
+  Drafts are editable until submitted, then frozen (409). Submitting validates
+  completeness and answers 422 with the list of what is missing.
+- **D-034 Contributors** are replaced wholesale on each save (no contributor ids
+  in URLs). Each is linked to an existing account by email or ORCID, which is
+  what lets the COI check and the in-house flag see authors who have accounts.
+  Exactly one corresponding author; the same ORCID may not appear twice.
+- **D-035 Abstract word limits from §2.4 are enforced** per article type.
+  Manuscript body word limits are not (counting words inside a .docx reliably is
+  out of scope for Phase 1).
+- **D-036 Declarations are all mandatory** (cover letter, COI, funding, data,
+  ethics, biosafety, AI). Authors write "Not applicable" where so; the Phase 3
+  publish gate refuses any null declaration, so they are never left null.
+- **D-037 Submission checklist** wording comes from the author-guideline
+  requirements in REQUIREMENTS.md §4 and §5.7 (anonymisation, title page, line
+  numbers, third-person self-citation, metadata removed, co-author approval, not
+  under consideration elsewhere, sequence data deposited). The confirmed
+  checklist is stored on the submission. The wording is drafting, for Dr
+  Chachar to approve with the author guidelines.
+- **D-038 Files.** 50 MB per upload. Allowed types per kind (manuscript,
+  revision and response to reviewers: .docx only; title page: .docx or .pdf;
+  figures: png/jpg/tiff/pdf; supplementary: pdf/docx/xlsx/csv/txt/zip). The
+  extension must match the file's magic bytes. Storage key
+  `submissions/<submission uuid>/<file uuid>.<ext>` in the private bucket.
+  The SHA-256 recorded is of the stored (scrubbed) bytes; the original's hash is
+  kept in `scrub_report.original_sha256`, and the unscrubbed original is never
+  stored. A manuscript can be replaced (remove, re-upload) only before it is
+  attached to a round.
+- **D-039 Metadata scrubber (default, extended).** As specified: unzip, delete
+  `docProps/core.xml` and `docProps/app.xml`, drop their `[Content_Types].xml`
+  entries, re-zip. Two additions: `docProps/custom.xml` is deleted too (document
+  management systems put names there), and the matching relationships are
+  removed from `_rels/.rels` — leaving them makes Word report the file as
+  corrupt. Comments, `word/people.xml` and tracked changes also carry author
+  names; the scrubber does not rewrite the body, so it **reports** them as
+  residual risks and leaves `metadata_scrubbed_at` null. Such a file is stored
+  but not releasable to reviewers until an editor clears it (1c). Non-.docx
+  files (PDF, images) are never auto-marked scrubbed for the same reason.
+- **D-040 Signed URLs (default):** 15-minute presigned GETs with a
+  `Content-Disposition: attachment` filename. Files are never streamed through
+  the api. MinIO was unavailable (D-002), so integration tests use an in-memory
+  storage double; the S3 presigner itself is tested offline (the URL carries
+  `X-Amz-Expires=900` and a signature).
+- **D-041 In-house flag** is set at submission when the submitter **or any
+  listed author** (matched by account, ORCID or email) holds journal_manager,
+  editor_in_chief or section_editor — HEC counts papers by editors, not only
+  papers submitted by them.
+- **D-042 Notifications on submission:** confirmation to the submitter; a
+  notice to every other listed author (surfaces gift/ghost authorship, COPE);
+  a notice to the section's editors and the EiC, excluding anyone who is an
+  author of the paper. Mail failures are logged to `email_log` and never fail
+  the action that triggered them.

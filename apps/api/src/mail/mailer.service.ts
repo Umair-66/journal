@@ -1,5 +1,5 @@
-import { Global, Inject, Injectable, Logger, Module } from '@nestjs/common';
-import nodemailer, { type SendMailOptions } from 'nodemailer';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { SendMailOptions } from 'nodemailer';
 import type { ApiEnv } from '@agriome/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
@@ -65,23 +65,3 @@ export class MailerService {
     }
   }
 }
-
-@Global()
-@Module({
-  providers: [
-    {
-      provide: MAIL_TRANSPORT,
-      inject: [API_ENV],
-      useFactory: (env: ApiEnv): MailTransport =>
-        nodemailer.createTransport({
-          host: env.SMTP_HOST,
-          port: env.SMTP_PORT,
-          secure: env.SMTP_SECURE,
-          auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
-        }),
-    },
-    MailerService,
-  ],
-  exports: [MailerService],
-})
-export class MailModule {}

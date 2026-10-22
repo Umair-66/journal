@@ -1,0 +1,101 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { ArticleType, SubmissionStage } from '@agriome/shared';
+import { Database, type Queryable } from '../db/database';
+import { type AuthContext, editorSections, hasJournalWideEditorialRole } from '../auth/auth-context';
+
+export interface SubmissionRow {
+  id: string;
+  reference: string | null;
+  section_id: number;
+  article_type: ArticleType;
+  title: string;
+  abstract: string;
+  keywords: string[];
+  language: string;
+  submitter_id: string;
+  stage: SubmissionStage;
+  current_round: number;
+  submitted_at: Date | null;
+  first_decision_at: Date | null;
+  accepted_at: Date | null;
+  closed_at: Date | null;
+  cover_letter: string | null;
+  conflict_statement: string | null;
+  funding_statement: string | null;
+  data_statement: string | null;
+  ethics_approval: string | null;
+  biosafety_approval: string | null;
+  ai_disclosure: string | null;
+  similarity_total: string | null;
+  similarity_max_source: string | null;
+  similarity_checked_at: Date | null;
+  is_in_house: boolean;
+  checklist: Record<string, boolean> | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+// The three resource guards (DELIVERY_PLAN 1a). Each answers 403, never 404,
+// once the caller is known not to be entitled — a UUID that exists and one
+// that does not are indistinguishable only to the entitled.
+@Injectable()
+export class AccessService {
+  constructor(private readonly db: Database) {}
+
+  async submission(id: string, q: Queryable = this.db, lock = false): Promise<SubmissionRow> {
+    const row = await this.db.one<SubmissionRow>(
+      `SELECT * FROM submissions WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+      [id],
+      q,
+    );
+    if (!row) throw new NotFoundException('No such submission');
+    return row;
+  }
+
+  // Author guard: only the submitting author reaches a submission through the
+  // author routes.
+  async asSubmitter(auth: AuthContext, id: string, q?: Queryable, lock = false): Promise<SubmissionRow> {
+    const row = await this.submission(id, q, lock);
+    if (row.submitter_id !== auth.user.id) {
+      throw new ForbiddenException('This is not your submission');
+    }
+    return row;
+  }
+
+  // Section guard: the Editor-in-Chief and Journal Manager reach every
+  // submission; a section editor only those in their sections. Nobody reaches
+  // one they submitted or co-authored (in-house submissions are handled by an
+  // unrelated editor, REQUIREMENTS.md §5.7).
+  async asEditor(auth: AuthContext, id: string, q?: Queryable, lock = false): Promise<SubmissionRow> {
+    const row = await this.submission(id, q, lock);
+    this.assertEditorialScope(auth, row);
+    if (await this.isAuthorOf(auth, row.id, q)) {
+      throw new ForbiddenException('You are an author of this submission');
+    }
+    if (row.stage === 'incomplete') {
+      throw new ForbiddenException('The author has not finished this submission');
+    }
+    return row;
+  }
+
+  assertEditorialScope(auth: AuthContext, row: { section_id: number }): void {
+    if (hasJournalWideEditorialRole(auth)) return;
+    if (!editorSections(auth).includes(row.section_id)) {
+      throw new ForbiddenException('This submission is not in your section');
+    }
+  }
+
+  async isAuthorOf(auth: AuthContext, submissionId: string, q: Queryable = this.db): Promise<boolean> {
+    const hit = await this.db.one(
+      `SELECT 1 FROM submissions s
+        WHERE s.id = $1
+          AND (s.submitter_id = $2
+               OR EXISTS (SELECT 1 FROM contributors c
+                           WHERE c.submission_id = s.id
+                             AND (c.user_id = $2 OR c.orcid = $3 OR c.email = $4)))`,
+      [submissionId, auth.user.id, auth.user.orcid, auth.user.email],
+      q,
+    );
+    return hit !== undefined;
+  }
+}
