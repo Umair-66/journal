@@ -102,14 +102,14 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### 1c — Screening and reviewer management
 
-- [ ] Screening queue for section editors and EiC
-- [ ] Similarity check: manual entry of total and max-source percentages in year 1; block move to review when over threshold
-- [ ] Desk-reject with letter template
-- [ ] Reviewer search by `reviewing_interests`, affiliation, country, past load
-- [ ] COI check on assignment: same institution as any contributor, or co-authorship in last 3 years → blocked
-- [ ] Invitation email, accept/decline links, response due 7 days
-- [ ] Replacement flow: cancel or mark unresponsive, invite another, history retained
-- [ ] Reminder scheduler: before due, after due, escalation to editor
+- [x] Screening queue for section editors and EiC
+- [x] Similarity check: manual entry of total and max-source percentages in year 1; block move to review when over threshold
+- [x] Desk-reject with letter template
+- [x] Reviewer search by `reviewing_interests`, affiliation, country, past load
+- [x] COI check on assignment: same institution as any contributor, or co-authorship in last 3 years → blocked
+- [x] Invitation email, accept/decline links, response due 7 days
+- [x] Replacement flow: cancel or mark unresponsive, invite another, history retained
+- [x] Reminder scheduler: before due, after due, escalation to editor
 
 ### 1d — Review and decision
 

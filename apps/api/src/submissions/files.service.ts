@@ -221,9 +221,9 @@ export class FilesService {
     return rows;
   }
 
-  async signedUrl(file: FileRow): Promise<{ url: string; expires_in: number }> {
+  async signedUrl(file: FileRow, downloadName = file.original_name): Promise<{ url: string; expires_in: number }> {
     return {
-      url: await this.storage.signedGetUrl(this.env.S3_BUCKET_PRIVATE, file.storage_key, file.original_name),
+      url: await this.storage.signedGetUrl(this.env.S3_BUCKET_PRIVATE, file.storage_key, downloadName),
       expires_in: SIGNED_URL_TTL_SECONDS,
     };
   }

@@ -4,3 +4,4 @@ export * from './env';
 export * from './health';
 export * from './orcid';
 export * from './submission';
+export * from './editorial';

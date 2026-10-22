@@ -151,3 +151,69 @@ decided during the build and is open to review.
   a notice to the section's editors and the EiC, excluding anyone who is an
   author of the paper. Mail failures are logged to `email_log` and never fail
   the action that triggered them.
+
+## 1c — Screening and reviewer management
+
+- **D-043 Screening queue** shows submissions in `submitted`/`screening` (with
+  views for under review, awaiting revision and closed) for the editor's scope:
+  everything for the EiC and Journal Manager, own sections for a section
+  editor. It never shows an editor a submission they submitted or co-authored,
+  and editors cannot open drafts.
+- **D-044 Similarity thresholds.** REQUIREMENTS.md §5.7 says "total index below
+  19%, no single source above 5%"; the schema comment in 001 says single
+  source "< 5.00". The requirements text was followed: **total < 19 and single
+  source ≤ 5** pass. Manual entry (default); recording it moves `submitted` →
+  `screening`. Recording is also allowed during review, which is how the
+  check is repeated before acceptance (see D-052).
+- **D-045 Send-to-review gate** (`assertCanSendToReview`) blocks with 422 when
+  similarity is missing or over threshold, and also when no anonymised
+  manuscript in the current round is releasable to reviewers (scrubbed or
+  cleared). Every reason is returned at once.
+- **D-046 Manual clearance.** An editor can release a file the scrubber could
+  not clear (comments/tracked changes, PDFs, images) with a note of what they
+  checked; recorded in `scrub_report` and the audit log. The title page can
+  never be cleared.
+- **D-047 Desk reject** is allowed from `submitted` or `screening` only. The
+  editor view carries a pre-filled letter (Phase 2 makes templates editable);
+  the decision is stored with the letter, the submission closed, and
+  `first_decision_at` set.
+- **D-048 Reviewer search** matches reviewing interests (substring, case
+  insensitive) or name, affiliation (substring) and country (exact), among
+  active users holding the reviewer role. Each result carries current load
+  (open assignments), reviews completed and invitations declined/unanswered in
+  the last 12 months, and its COI reasons. Conflicted reviewers are listed
+  last, flagged, and cannot be invited.
+- **D-049 COI check (default rules).** Blocked (422, gate
+  `conflict_of_interest`) when the reviewer is an author of the manuscript;
+  shares an institution with any author — affiliations compared after
+  lower-casing and stripping punctuation/accents, so exact-name matches only
+  ("UAF" and "University of Agriculture, Faisalabad" are not matched); or
+  co-authored with any author on a submission **to Agriome** in the last 3
+  years. External co-authorship (Scopus, ORCID works) is not checked; Phase 1
+  has no bibliographic data source.
+- **D-050 Invitations.** Response due 7 days after invitation (default). The
+  email carries title, abstract and section — never author names — and a link
+  to `/reviews/<assignment uuid>`, which requires the reviewer to sign in.
+  Accept/decline therefore needs an account, not a token in the link; the
+  reviewer role is only ever granted to account holders (F11). Accepting sets
+  the review due date to 21 days from acceptance (§2.2). Declining requires a
+  reason. The assigning editor is emailed either way.
+- **D-051 Replacement flow.** An editor marks an assignment `unresponsive` or
+  `cancelled` (with an optional reason) and invites someone else. Rows are
+  never deleted, so the editor view shows every invitation and its outcome.
+  The same reviewer cannot be invited twice in one round (the 001 unique key).
+- **D-052 Reminder scheduler.** One idempotent sweep (`RemindersService.run(now)`),
+  run hourly by a BullMQ job scheduler when `JOBS_ENABLED=true`. Invitation:
+  reminder 2 days before the response is due, an overdue reminder after, and
+  escalation to the editors 3 days after. Review: reminder 3 days before the
+  due date; after it the assignment becomes `overdue` and the reviewer gets an
+  overdue reminder; escalation 7 days after. Escalations go to the assigning
+  editor, the section editors and the EiC. Each message is sent once
+  (`reminders_sent`, `escalated_at`, both reset on acceptance). Tested by
+  calling the sweep with an advanced clock; **the BullMQ/Redis wiring itself
+  has not been run**, because Redis was unavailable (D-002).
+- **D-053 Reviewers never see original filenames.** Files reach reviewers as
+  `manuscript-round-1.docx`, `figure-round-1-2.png` and so on, both in the view
+  and in the download's Content-Disposition — authors often put their name in
+  the filename. A reviewer's first download moves the assignment to
+  `in_progress` and is audited.

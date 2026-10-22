@@ -1,0 +1,164 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { REVIEW_PERIOD_DAYS, type respondToInvitationSchema } from '@agriome/shared';
+import type { z } from 'zod';
+import { AuditService } from '../audit/audit.service';
+import type { AuthContext } from '../auth/auth-context';
+import { Database, type Queryable } from '../db/database';
+import { NotifyService } from '../mail/notify.service';
+import * as templates from '../mail/templates';
+import type { AssignmentRow } from '../editorial/reviewers.service';
+import type { SubmissionRow } from '../submissions/access.service';
+import { FilesService } from '../submissions/files.service';
+import {
+  REVIEWER_CAN_DOWNLOAD,
+  releasableFiles,
+  type ReportSource,
+  toReviewerView,
+  type ReviewerAssignmentView,
+} from './reviewer-view';
+
+@Injectable()
+export class ReviewerService {
+  constructor(
+    private readonly db: Database,
+    private readonly files: FilesService,
+    private readonly audit: AuditService,
+    private readonly notify: NotifyService,
+  ) {}
+
+  // Reviewer guard: a reviewer reaches only assignments made to them (403).
+  async own(auth: AuthContext, publicId: string, q: Queryable = this.db, lock = false): Promise<AssignmentRow> {
+    const a = await this.db.one<AssignmentRow>(
+      `SELECT a.*, r.round_number FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
+        WHERE a.public_id = $1${lock ? ' FOR UPDATE OF a' : ''}`,
+      [publicId],
+      q,
+    );
+    if (!a) throw new NotFoundException('No such review');
+    if (a.reviewer_id !== auth.user.id) throw new ForbiddenException('This review is not assigned to you');
+    return a;
+  }
+
+  async list(auth: AuthContext) {
+    const { rows } = await this.db.query(
+      `SELECT a.public_id AS id, a.status, r.round_number, a.invited_at, a.response_due, a.review_due,
+              a.completed_at, s.title
+         FROM review_assignments a
+         JOIN submission_rounds r ON r.id = a.round_id
+         JOIN submissions s ON s.id = a.submission_id
+        WHERE a.reviewer_id = $1
+        ORDER BY a.invited_at DESC`,
+      [auth.user.id],
+    );
+    return rows;
+  }
+
+  async view(auth: AuthContext, publicId: string): Promise<ReviewerAssignmentView> {
+    const a = await this.own(auth, publicId);
+    return this.buildView(a);
+  }
+
+  async buildView(a: AssignmentRow): Promise<ReviewerAssignmentView> {
+    const s = await this.db.one<SubmissionRow & { section_title: string }>(
+      `SELECT s.*, sec.title AS section_title FROM submissions s JOIN sections sec ON sec.id = s.section_id
+        WHERE s.id = $1`,
+      [a.submission_id],
+    );
+    const report = await this.db.one<ReportSource>(
+      `SELECT originality, design_soundness, statistics, conclusions, clarity, recommendation,
+              author_comments, editor_comments, conflict_declared, conflict_detail, submitted_at
+         FROM review_reports WHERE assignment_id = $1`,
+      [a.id],
+    );
+    return toReviewerView({
+      assignment: a,
+      submission: s!,
+      sectionTitle: s!.section_title,
+      files: await this.files.list(a.submission_id),
+      report: report ?? null,
+    });
+  }
+
+  async respond(auth: AuthContext, publicId: string, body: z.output<typeof respondToInvitationSchema>) {
+    const a = await this.db.tx(async (q) => {
+      const a = await this.own(auth, publicId, q, true);
+      if (a.status !== 'invited') throw new ConflictException(`This invitation is ${a.status}`);
+      if (body.accept) {
+        await q.query(
+          `UPDATE review_assignments
+              SET status = 'accepted', responded_at = now(), review_due = now() + make_interval(days => $2),
+                  reminders_sent = 0, last_reminder_at = NULL, escalated_at = NULL
+            WHERE id = $1`,
+          [a.id, REVIEW_PERIOD_DAYS],
+        );
+      } else {
+        await q.query(
+          `UPDATE review_assignments SET status = 'declined', responded_at = now(), decline_reason = $2 WHERE id = $1`,
+          [a.id, body.decline_reason ?? null],
+        );
+      }
+      await this.audit.record(
+        {
+          actorId: auth.user.id,
+          actorRole: 'reviewer',
+          action: body.accept ? 'review.accepted' : 'review.declined',
+          subjectType: 'submission',
+          subjectId: a.submission_id,
+          payload: { assignment_id: a.public_id, ...(body.accept ? {} : { reason: body.decline_reason }) },
+          meta: auth.meta,
+        },
+        q,
+      );
+      return a;
+    });
+    await this.tellEditor(a, body.accept ? 'Reviewer accepted the invitation' : 'Reviewer declined the invitation', body.decline_reason);
+  }
+
+  // Signed URL for a releasable file. Refused (403) for anything the reviewer
+  // view would not list: title page, unscrubbed files, files from a later
+  // round or not yet attached to a round, or before the invitation is accepted.
+  async fileUrl(auth: AuthContext, publicId: string, filePublicId: string) {
+    const a = await this.own(auth, publicId);
+    if (!REVIEWER_CAN_DOWNLOAD.includes(a.status)) {
+      throw new ForbiddenException('Files are available once you have accepted the invitation');
+    }
+    const all = await this.files.list(a.submission_id);
+    const file = releasableFiles(all, a.round_number).find((f) => f.public_id === filePublicId);
+    if (!file) throw new ForbiddenException('This file is not available to reviewers');
+    if (a.status === 'accepted') {
+      await this.db.query(`UPDATE review_assignments SET status = 'in_progress' WHERE id = $1 AND status = 'accepted'`, [a.id]);
+    }
+    const row = all.find((f) => f.public_id === filePublicId)!;
+    await this.audit.record({
+      actorId: auth.user.id,
+      actorRole: 'reviewer',
+      action: 'file.downloaded_by_reviewer',
+      subjectType: 'submission',
+      subjectId: a.submission_id,
+      payload: { assignment_id: a.public_id, file_id: filePublicId },
+      meta: auth.meta,
+    });
+    return this.files.signedUrl(row, file.name);
+  }
+
+  async tellEditor(a: AssignmentRow, event: string, detail?: string): Promise<void> {
+    const s = await this.db.one<{ reference: string }>('SELECT reference FROM submissions WHERE id = $1', [a.submission_id]);
+    await this.notify.toUser(
+      a.assigned_by,
+      'editor_notice',
+      () =>
+        templates.editorNotice({
+          reference: s?.reference ?? '',
+          event,
+          detail,
+          link: this.notify.link(`/editorial/submissions/${a.submission_id}`),
+        }),
+      { submissionId: a.submission_id, assignmentId: a.id },
+    );
+  }
+}

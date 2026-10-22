@@ -85,3 +85,40 @@ export async function submitted(t: TestApp, agent: TestAgent, author: TestUser, 
   const res = await agent.post(`/submissions/${id}/submit`).send({ checklist: FULL_CHECKLIST }).expect(200);
   return { id, reference: res.body.reference as string };
 }
+
+// A journal with one section, its section editor, an EiC and an author whose
+// manuscript has been submitted to that section.
+export async function editorialWorld(t: TestApp, slug = 'crop-physiology-stress') {
+  const { createUser, login } = await import('./helpers');
+  const section = await sectionId(t.db, slug);
+  const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
+  const editorAgent = await login(t, editor);
+  const author = await createUser(t.db);
+  const authorAgent = await login(t, author);
+  const { id, reference } = await submitted(t, authorAgent, author, { section: slug });
+  return { section, editor, editorAgent, author, authorAgent, id, reference };
+}
+
+// Records a passing similarity check and sends the submission to review.
+export async function sendToReview(editorAgent: TestAgent, id: string) {
+  await editorAgent.put(`/editorial/submissions/${id}/similarity`).send({ total: 8, max_source: 2 }).expect(204);
+  await editorAgent.post(`/editorial/submissions/${id}/send-to-review`).expect(204);
+}
+
+export async function reviewer(t: TestApp, options: Parameters<typeof import('./helpers').createUser>[1] = {}) {
+  const { createUser, login } = await import('./helpers');
+  const user = await createUser(t.db, {
+    roles: ['reviewer'],
+    reviewing_interests: ['drought tolerance', 'wheat physiology'],
+    ...options,
+  });
+  return { user, agent: await login(t, user) };
+}
+
+export async function invite(editorAgent: TestAgent, submissionId: string, reviewerId: string): Promise<string> {
+  const res = await editorAgent
+    .post(`/editorial/submissions/${submissionId}/assignments`)
+    .send({ reviewer_id: reviewerId })
+    .expect(201);
+  return res.body.id;
+}

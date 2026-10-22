@@ -1,0 +1,42 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { respondToInvitationSchema } from '@agriome/shared';
+import type { z } from 'zod';
+import type { AuthContext } from '../auth/auth-context';
+import { Auth, Roles } from '../auth/decorators';
+import { ZodPipe } from '../common/zod.pipe';
+import { ReviewerService } from './reviewer.service';
+
+const uuid = new ParseUUIDPipe({ version: '4' });
+
+// Reviewer routes. The reviewer guard (ReviewerService.own) refuses any
+// assignment not made to the caller (403).
+@Controller('reviewer/assignments')
+@Roles('reviewer')
+export class ReviewerController {
+  constructor(private readonly reviewer: ReviewerService) {}
+
+  @Get()
+  list(@Auth() auth: AuthContext) {
+    return this.reviewer.list(auth);
+  }
+
+  @Get(':id')
+  view(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.reviewer.view(auth, id);
+  }
+
+  @Post(':id/respond')
+  @HttpCode(204)
+  respond(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(respondToInvitationSchema)) body: z.output<typeof respondToInvitationSchema>,
+  ) {
+    return this.reviewer.respond(auth, id, body);
+  }
+
+  @Get(':id/files/:fileId/url')
+  fileUrl(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('fileId', uuid) fileId: string) {
+    return this.reviewer.fileUrl(auth, id, fileId);
+  }
+}
