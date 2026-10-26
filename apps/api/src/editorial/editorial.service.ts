@@ -19,6 +19,7 @@ import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
 import { TemplateService } from '../mail/template.service';
 import { reviewerCommentsBlock } from '../mail/templates';
+import { PublicationService } from '../publishing/publication.service';
 import { SettingsService } from '../settings/settings.service';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
 import { FilesService, toFileView } from '../submissions/files.service';
@@ -41,6 +42,7 @@ export class EditorialService {
     private readonly notify: NotifyService,
     private readonly templates: TemplateService,
     private readonly settings: SettingsService,
+    private readonly publication: PublicationService,
   ) {}
 
   async thresholds(q?: Queryable) {
@@ -211,6 +213,10 @@ export class EditorialService {
         thresholds: await this.thresholds(q),
         requiredReports: await this.settings.number('required_reports', 2, q),
       });
+      // HEC: in-house articles at most 10% of the year's acceptances.
+      if (body.decision === 'accept' && s.is_in_house) {
+        await this.publication.assertInHouseCap(await this.publication.journalYear(q), q);
+      }
 
       await q.query(
         `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author, internal_note)

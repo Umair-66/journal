@@ -549,3 +549,52 @@ decided during the build and is open to review.
 - **D-157 The production page** shows the next step for whoever opens it, the
   version history, the public galley URL, and the publish gate's live result
   (every failing check listed) before the publish button is enabled.
+
+## 3b — Gates and issues
+
+- **D-160 The publish gate is one function of an article id:**
+  `PublicationService.assertPublishable(articleId)` (apps/api), which gathers
+  the facts and calls the pure `publishGate(facts)`. It throws a typed
+  `PublishGateError` (a `GateError`, HTTP 422) whose `failed` array names
+  every failed check — `reports` (fewer than the required reports in the final
+  round), `accept_decision`, `doi`, `declarations` (any of the seven null or
+  blank), `galley`, `galley_reachable` — plus one addition,
+  `publication_not_blocked` (an admin block, D-127). It runs before anything
+  is written, so a refusal changes nothing (tested). Every path to publication
+  goes through it: online first, and each not-yet-published article when an
+  issue is published. Notices are published directly and are not gated.
+- **D-161 "Galley publicly reachable"** is checked by fetching the public
+  galley URL anonymously with redirects not followed: it must answer 200 with
+  `Content-Type: application/pdf` — what Google Scholar needs. A login page
+  (200, text/html) or a redirect fails. Tests stub `fetch` for that URL (the
+  default instruction); the real MinIO path was checked by the opt-in
+  infrastructure test (public bucket, anonymous 200).
+- **D-162 The issue gate** — built in 2b (D-130) as
+  `IssuesService.assertIssuePublishable(issueId, override?)` around the pure
+  `assertIssueGate`: under five research articles throws unless
+  `override: { justification }` is passed, which writes its own audit event.
+  Phase 3 hooks the publish gate into issue publication. Both have throws
+  tests for every failing condition and a passing test.
+- **D-163 The in-house cap** is
+  `PublicationService.assertInHouseCap(year)` around the pure
+  `inHouseCapGate`: it throws if accepting one more in-house article would make
+  in-house articles more than 10% (the `in_house_cap_percent` setting, which
+  cannot exceed 10) of the calendar year's accepted articles, counted in the
+  journal's time zone (Asia/Karachi). It runs on the accept decision for
+  in-house submissions only; other decisions are unaffected. The reading is
+  strict: the first acceptance of a year cannot be in-house unless at least
+  nine others precede it; an admin decision override (audited) is the escape
+  hatch.
+- **D-164 Issue countdown (default).** `IssueCountdownService.run(now)`
+  checks every unpublished issue scheduled for today or later; for one with
+  fewer research articles than the minimum it writes an `issue_alerts` row per
+  threshold crossed (6, 4, 2 weeks before the scheduled date), emails the
+  Editor-in-Chief and Journal Managers once per run naming the nearest new
+  threshold (via the editable `issue_countdown` template; Mailpit in dev), and
+  audits it. The table's unique key makes it idempotent. A daily BullMQ job
+  scheduler runs it; the infrastructure test confirms both schedulers
+  (reminders, issue countdown) register on the real Redis.
+- **D-165 Corrections, retractions and expressions of concern** were built
+  in 2b (D-128): a new article of kind `correction | retraction |
+  expression_of_concern`, its own DOI, linked both ways, the original kept
+  with `retracted_at` and a public banner. Ticked here as the Phase 3 item.

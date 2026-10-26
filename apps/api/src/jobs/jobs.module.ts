@@ -10,45 +10,55 @@ import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import type { ApiEnv } from '@agriome/shared';
 import { API_ENV } from '../config';
+import { IssueCountdownService } from './issue-countdown.service';
 import { RemindersService } from './reminders.service';
 
-const QUEUE = 'reminders';
-const EVERY_MS = 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 
-// Runs the reminder sweep hourly through BullMQ. A job scheduler (not a
-// setInterval) so that several api instances still run it once per hour.
+// The scheduled jobs, run through BullMQ job schedulers (not setInterval) so
+// that several api instances still run each once per period:
+//   reminders        hourly  review invitation and report reminders
+//   issue-countdown  daily   alerts for short issues at 6, 4 and 2 weeks
 // Disabled with JOBS_ENABLED=false (tests, and machines without Redis).
 @Injectable()
 export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(ReminderScheduler.name);
   private connection?: IORedis;
-  private queue?: Queue;
-  private worker?: Worker;
+  private readonly queues: Queue[] = [];
+  private readonly workers: Worker[] = [];
 
   constructor(
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly reminders: RemindersService,
+    private readonly countdown: IssueCountdownService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     if (!this.env.JOBS_ENABLED) return;
     this.connection = new IORedis(this.env.REDIS_URL, { maxRetriesPerRequest: null });
-    this.queue = new Queue(QUEUE, { connection: this.connection });
-    await this.queue.upsertJobScheduler('hourly-sweep', { every: EVERY_MS }, { name: 'sweep' });
-    this.worker = new Worker(QUEUE, () => this.reminders.run(new Date()), { connection: this.connection });
-    this.worker.on('failed', (_job, error) => this.logger.error(`reminder sweep failed: ${error.message}`));
-    this.logger.log('reminder scheduler started (hourly)');
+    await this.schedule('reminders', 'hourly-sweep', HOUR, () => this.reminders.run(new Date()));
+    await this.schedule('issue-countdown', 'daily-check', 24 * HOUR, () => this.countdown.run(new Date()));
+    this.logger.log('reminder scheduler started (hourly); issue countdown started (daily)');
+  }
+
+  private async schedule(name: string, id: string, every: number, run: () => Promise<unknown>) {
+    const queue = new Queue(name, { connection: this.connection! });
+    await queue.upsertJobScheduler(id, { every }, { name: id });
+    const worker = new Worker(name, run, { connection: this.connection! });
+    worker.on('failed', (_job, error) => this.logger.error(`${name} failed: ${error.message}`));
+    this.queues.push(queue);
+    this.workers.push(worker);
   }
 
   async onApplicationShutdown(): Promise<void> {
-    await this.worker?.close();
-    await this.queue?.close();
+    for (const w of this.workers) await w.close();
+    for (const q of this.queues) await q.close();
     this.connection?.disconnect();
   }
 }
 
 @Module({
-  providers: [RemindersService, ReminderScheduler],
-  exports: [RemindersService],
+  providers: [RemindersService, IssueCountdownService, ReminderScheduler],
+  exports: [RemindersService, IssueCountdownService],
 })
 export class JobsModule {}

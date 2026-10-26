@@ -77,24 +77,28 @@ describe.skipIf(!enabled)('real infrastructure', () => {
     });
     afterAll(() => redis.disconnect());
 
-    it('registers the hourly reminder sweep as a BullMQ job scheduler', async () => {
+    it('registers the reminder sweep and the issue countdown as BullMQ job schedulers', async () => {
       const { ReminderScheduler, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
         ReminderScheduler: m.ReminderScheduler,
         RemindersService: (await import('../src/jobs/reminders.service')).RemindersService,
       }));
       const { API_ENV } = await import('../src/config');
+      const { IssueCountdownService } = await import('../src/jobs/issue-countdown.service');
       const moduleRef = await Test.createTestingModule({
         providers: [
           ReminderScheduler,
           { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true } },
           { provide: RemindersService, useValue: { run: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
+          { provide: IssueCountdownService, useValue: { run: async () => [] } },
         ],
       }).compile();
       const scheduler = moduleRef.get(ReminderScheduler);
       await scheduler.onApplicationBootstrap();
       try {
-        const keys = await redis.keys('bull:reminders:*');
-        expect(keys.some((k) => k.includes('repeat'))).toBe(true);
+        for (const queue of ['reminders', 'issue-countdown']) {
+          const keys = await redis.keys(`bull:${queue}:*`);
+          expect(keys.some((k) => k.includes('repeat')), queue).toBe(true);
+        }
       } finally {
         await scheduler.onApplicationShutdown();
       }

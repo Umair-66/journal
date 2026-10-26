@@ -2,8 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type TestAgent from 'supertest/lib/agent';
 import { makeDocx, PDF_BYTES } from './docx';
 import { reviewed } from './fixtures';
-import { createTestApp, createUser, login, loginAs, sectionId, type TestApp, type TestUser } from './helpers';
-import { createArticle, createIssue } from './publishing-fixtures';
+import { createTestApp, login, loginAs, sectionId, type TestApp, type TestUser } from './helpers';
+import { createArticle } from './publishing-fixtures';
 
 let t: TestApp;
 let admin: TestAgent;

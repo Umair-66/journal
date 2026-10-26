@@ -172,11 +172,11 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 - [x] DOI minting: `10.PREFIX/agriome.vXiY.N`, stored on the article before any deposit
 - [x] Issue assembly: assign articles, order, set pages, assign issue DOI
 - [x] Online-first: an accepted article publishes with a DOI before its issue closes, then gains volume/issue/pages when the issue publishes
-- [ ] **Publish gate** implemented as one function. Blocks on: fewer than 2 submitted reports in the final round, no accept decision, missing DOI, any declaration null, no galley, galley not publicly reachable. Throws; state does not change.
-- [ ] **Issue gate:** fewer than 5 research articles → blocked. Override requires admin justification and is audited.
-- [ ] In-house cap: block acceptance when it would push the calendar year over 10%
-- [ ] Issue countdown job: alert at 6, 4 and 2 weeks when an issue is short
-- [ ] Correction, retraction and expression-of-concern flows produce a new citable item with its own DOI, linked both ways
+- [x] **Publish gate** implemented as one function. Blocks on: fewer than 2 submitted reports in the final round, no accept decision, missing DOI, any declaration null, no galley, galley not publicly reachable. Throws; state does not change.
+- [x] **Issue gate:** fewer than 5 research articles → blocked. Override requires admin justification and is audited.
+- [x] In-house cap: block acceptance when it would push the calendar year over 10%
+- [x] Issue countdown job: alert at 6, 4 and 2 weeks when an issue is short
+- [x] Correction, retraction and expression-of-concern flows produce a new citable item with its own DOI, linked both ways
 
 ## Phase 4 — Compliance interfaces
 
