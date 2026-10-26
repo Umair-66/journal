@@ -10,7 +10,8 @@
     "test": "vitest run",
     "user:create": "tsx src/scripts/create-user.ts",
     "totp": "tsx src/scripts/totp.ts",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "demo:e2e": "tsx src/scripts/demo-e2e.ts"
   },
   "dependencies": {
     "@agriome/shared": "workspace:*",

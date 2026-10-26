@@ -399,14 +399,14 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 1.3 | Screening, reviewer search, COI check, invitations | Uzair | Done |
 | 1.4 | Review form, isolation serializers, decisions, revision rounds | Uzair | Done |
 | 1.5 | Phase 1 demo to Dr Chachar — exit gate | Both | Not started |
-| 2.1 | Public portal, all policy routes, DOAJ checkpoints | Uzair | Not started |
-| 2.2 | Admin portal | Uzair | Not started |
-| 2.3 | Role dashboards | Uzair | Not started |
-| 3.1 | Production stages, galleys, DOI minting | Uzair | Not started |
-| 3.2 | Publish gate, issue gate, in-house cap | Uzair | Not started |
+| 2.1 | Public portal, all policy routes, DOAJ checkpoints | Uzair | Done |
+| 2.2 | Admin portal | Uzair | Done (deposit re-trigger BLOCKED until Phase 4) |
+| 2.3 | Role dashboards | Uzair | Done |
+| 3.1 | Production stages, galleys, DOI minting | Uzair | Done |
+| 3.2 | Publish gate, issue gate, in-house cap | Uzair | Done |
 | 4.1 | Scholar tags with fixture and snapshot test | Uzair | Not started |
 | 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Not started |
-| 4.3 | OAI-PMH with validator in CI | Uzair | Not started |
+| 4.3 | OAI-PMH with validator in CI | Uzair | In progress (endpoint and tests done; validator in CI needs staging) |
 | 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Not started |
 | 5.1 | Isolation and gate test suites green | Uzair | Not started |
 | 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |

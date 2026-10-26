@@ -123,10 +123,28 @@ presigned URLs, SMTP delivery to Mailpit, and the BullMQ scheduler on Redis.
 Run one package's tests with `pnpm --filter @agriome/api test` (or
 `@agriome/web`, `@agriome/shared`, `@agriome/db`).
 
+### End-to-end on the real stack
+
+With the compose stack and a built api running (`pnpm build`, then
+`node apps/api/dist/main.js`), `pnpm --filter @agriome/api demo:e2e` drives
+the whole publishing path through the api — registration, submission,
+screening, two reviews, acceptance, copyedit, proof, galley, DOI, online
+first, issue publication and a retraction — against real Postgres, MinIO,
+Mailpit and Redis. Run it on a fresh database (`docker compose down -v`, then
+`up -d` and `pnpm db:migrate`). Development only.
+
+### OAI-PMH
+
+The OAI-PMH endpoint is `/oai` (api), proxied at `<site>/oai`.
+`tools/oai-validate.sh http://localhost:4000/oai [identifier]` validates live
+responses against the official OAI-PMH and Dublin Core XML Schemas with
+xmllint in Docker.
+
 CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to
 `main`:
 
-1. **checks** — typecheck, lint, unit tests
+1. **checks** — typecheck, lint, unit and integration tests (with a
+   Postgres service)
 2. **migrations** — against a throwaway Postgres 15 service container: dry-run,
    apply, verify every table exists, re-run to confirm it is a no-op
 
