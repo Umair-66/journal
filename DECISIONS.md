@@ -374,3 +374,107 @@ decided during the build and is open to review.
 - **D-112 Galley links** are built from `PUBLIC_FILES_URL`, the public
   bucket's base URL as readers reach it (dev:
   `http://localhost:9000/agriome-public`).
+
+## 2b — Admin portal
+
+- **D-120 One guard, one rule.** Every `/admin/*` api route carries
+  `@Roles('site_admin', 'journal_manager')` (with MFA, D-023); the web
+  `/admin` layout redirects anyone else. Every action takes a `justification`
+  (10–2000 characters; 400 without it) and writes an audit event through one
+  helper (`AdminAudit`), in the same transaction as the change, with actor,
+  acting role and the justification in the payload. Phase 1's role grant and
+  revoke now require a justification too. Only a site admin may act on a site
+  admin account or grant that role.
+- **D-121 Users.** List and search (name, email, ORCID; role; status),
+  create (no password: the person gets a 72-hour single-use link to choose
+  one; using it also verifies the email), edit profile (including degrees and
+  reviewing interests — the first way to set interests outside the CLI), grant
+  and revoke roles, suspend (deactivates and ends every session; an admin
+  cannot suspend themself), reactivate, force a password reset (clears the
+  password, ends sessions, emails a 1-hour link), sign out everywhere, view
+  activity (everything the user did and everything done to the account).
+- **D-122 Merging duplicates.** `audit_events` is append-only and references
+  users, so a duplicate cannot be deleted. Merge moves every changeable
+  reference — submissions, handled submissions, contributor links, review
+  assignments, assignments made, decisions, uploads, roles (union) — to the
+  account kept, then deactivates the duplicate with `merged_into_id` set
+  (migration 007). It refuses if both accounts were invited to review the same
+  round (the unique key would collide). Audited on both accounts.
+- **D-123 Board listing is an admin act.** `board_listed_at` is set from the
+  user's admin page; the label says "only with written consent on file" and
+  the justification records it (REQUIREMENTS.md §11).
+- **D-124 Freezing a submission** (`frozen_at`) blocks every workflow write
+  — author edits, uploads, submission and resubmission; editorial similarity,
+  desk reject, send to review, invitations, cancellations, file clearance and
+  decisions; reviewer responses and reports — with 409 `code: 'frozen'`.
+  Reads still work, the reminder sweep skips frozen submissions, and admin
+  actions still apply (that is how a submission is unfrozen, withdrawn or
+  re-decided).
+- **D-125 Reassignment** changes the section and/or sets a **handling editor**
+  (new `submissions.handling_editor_id`). A handling editor reaches the
+  submission through the editorial routes even outside their section, sees it
+  in their queue and receives its notices. They must be an active editor and
+  not an author of the paper. The previous section's editor loses access when
+  the section changes.
+- **D-126 Decision override** records any decision kind with the letter,
+  bypassing the workflow gates; the internal note and the audit event both say
+  "admin override" with the justification. Open review invitations are
+  cancelled. A published article cannot be re-decided — it is corrected or
+  retracted instead.
+- **D-127 Withdraw, block publication, flag misconduct.** Withdrawal closes
+  the submission and cancels open reviews. Blocking publication sets
+  `publication_blocked_at`, which the Phase 3 publish gate refuses. A
+  misconduct flag is visible to editors (and notifies them), never to the
+  author.
+- **D-128 Notices** (correction, retraction, expression of concern) are new
+  article rows with their own DOI (D-111), published at once, linked to the
+  original; only a published article with a DOI can receive one, never a
+  notice. A retraction sets the original's `retracted_at` (public banner,
+  struck-through title, text kept); a second retraction is refused. The
+  submitting author is emailed. Audited against both the article and its
+  submission.
+- **D-129 "Re-trigger a failed deposit" is BLOCKED.** No deposit integration
+  exists yet: Crossref, DOAJ and preservation deposits are Phase 4 and need
+  real credentials, and CLAUDE.md forbids depositing from anywhere but
+  production. The delivery-plan item was split so the rest of it could be
+  ticked; the deposit part is marked `BLOCKED` with that reason.
+- **D-130 Issues.** Create (volume/number unique), edit title and scheduled
+  date, move `future` → `in_preparation`, add accepted articles, remove one
+  (only while it has no DOI — a DOI encodes its issue and is permanent),
+  reorder and paginate (every article listed once; page ranges ascending and
+  non-overlapping), publish. Publishing runs the **issue gate**
+  (`assertIssueGate`, wrapped by `IssuesService.assertIssuePublishable(issueId)`):
+  fewer research articles than the minimum (5) blocks with 422 unless
+  `override: { justification }` is given, which writes its own
+  `admin.issue_gate_overridden` event with the counts; an empty issue, an
+  article without a DOI, or an already-published issue blocks regardless.
+  Phase 3 adds DOI minting on assignment and the per-article publish gate
+  through hooks.
+- **D-131 Configuration** — every change audited with before and after:
+  sections (create, edit; scope, abbreviation, open/closed, order); article
+  types (labels, word limits, abstract limit — the submission wizard enforces
+  the edited limit); review form **wording only** (labels and guidance — the
+  fields are fixed columns and changing them is a migration, CLAUDE.md);
+  settings; email and letter templates; policy and site pages (markdown).
+- **D-132 Settings with legal floors.** Thresholds are now read from
+  `journal_settings` by the gates (similarity, reports required, invitation
+  and review periods, in-house cap, issue minimum). Values HEC/DOAJ require
+  can be tightened, never relaxed: reports required ≥ 2, research articles
+  per issue ≥ 5, in-house cap ≤ 10%. ISSNs are validated (format and check
+  character), the `0000-0000` placeholder still accepted.
+- **D-133 Templates.** Every email and letter is a registry entry with named
+  `{{placeholders}}`; an admin override replaces the default, deleting it
+  restores the default. Overrides may only use the template's own
+  placeholders (400 otherwise), so an edit cannot pull a reviewer's name into
+  an author's email. The From address and the no-Reply-To rule are fixed in
+  code, not in templates.
+- **D-134 Audit log** — filter by action prefix, actor, subject type and id,
+  date range and free text (payload, subject, actor name); 100 per page; CSV
+  export (up to 50,000 rows) with every cell quoted and leading `= + - @`
+  neutralised against spreadsheet formula injection. There is no write route;
+  the trigger refuses UPDATE and DELETE.
+- **D-135 Admin web UI** is one generic `AdminAction` form (fields plus a
+  mandatory justification, plus a confirm tick for destructive actions) used
+  across users, submissions, articles, issues and configuration, and an
+  ordering widget for issues. Functional, not designed. Render smoke tests
+  cover every admin page.

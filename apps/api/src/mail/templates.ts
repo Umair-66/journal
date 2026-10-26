@@ -1,153 +1,224 @@
-// Plain-text templates. Phase 2 moves editable copy into the admin portal;
-// until then the wording lives here. No template ever names a reviewer to an
-// author or an author to a reviewer.
-
-const SIGNATURE = '\n\n—\nAgriome — Journal of Agricultural Biosciences\nThis mailbox is not monitored.';
+// Every email and letter the platform writes, as editable templates.
+//
+// The admin portal can override any of them (email_templates); these are the
+// defaults. Placeholders are {{name}}; each template lists the variables it
+// receives. No template ever names a reviewer to an author or an author to a
+// reviewer — the variables passed in make that impossible.
 
 export interface Rendered {
   subject: string;
   text: string;
 }
 
-export function verifyEmail(p: { givenName: string; link: string }): Rendered {
-  return {
+export interface TemplateDef {
+  kind: 'email' | 'letter';
+  description: string;
+  variables: string[];
+  subject: string;
+  body: string;
+}
+
+export const SIGNATURE = '\n\n—\nAgriome — Journal of Agricultural Biosciences\nThis mailbox is not monitored.';
+
+export const TEMPLATES = {
+  verify_email: {
+    kind: 'email',
+    description: 'Sent on registration: confirm the email address.',
+    variables: ['given_name', 'link'],
     subject: 'Confirm your email address',
-    text:
-      `Dear ${p.givenName},\n\nPlease confirm your email address to finish setting up your Agriome account:\n\n${p.link}\n\n` +
-      `The link expires in 24 hours. If you did not create an account, ignore this message.` +
-      SIGNATURE,
-  };
-}
-
-export function passwordReset(p: { givenName: string; link: string }): Rendered {
-  return {
+    body:
+      'Dear {{given_name}},\n\nPlease confirm your email address to finish setting up your Agriome account:\n\n{{link}}\n\n' +
+      'The link expires in 24 hours. If you did not create an account, ignore this message.',
+  },
+  password_reset: {
+    kind: 'email',
+    description: 'Password reset link (also used when an admin forces a reset).',
+    variables: ['given_name', 'link'],
     subject: 'Reset your password',
-    text:
-      `Dear ${p.givenName},\n\nA password reset was requested for your Agriome account. To choose a new password, open:\n\n${p.link}\n\n` +
-      `The link expires in 1 hour and works once. If you did not ask for this, ignore this message; your password is unchanged.` +
-      SIGNATURE,
-  };
+    body:
+      'Dear {{given_name}},\n\nA password reset was requested for your Agriome account. To choose a new password, open:\n\n{{link}}\n\n' +
+      'The link expires in 1 hour and works once. If you did not ask for this, ignore this message; your password is unchanged.',
+  },
+  account_created: {
+    kind: 'email',
+    description: 'Sent when a Journal Manager creates an account: choose a password.',
+    variables: ['given_name', 'link'],
+    subject: 'Your Agriome account',
+    body:
+      'Dear {{given_name}},\n\nAn account has been created for you on the Agriome editorial system. To choose a password and sign in, open:\n\n{{link}}\n\n' +
+      'The link expires in 72 hours and works once.',
+  },
+  submission_confirmation: {
+    kind: 'email',
+    description: 'To the submitting author when a manuscript is submitted.',
+    variables: ['given_name', 'reference', 'title', 'link'],
+    subject: 'Submission received: {{reference}}',
+    body:
+      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" to Agriome. Its reference is {{reference}}; please quote it in any correspondence.\n\n' +
+      'The editors will screen it for scope, completeness and similarity, and you will hear from us when a decision is made. You can follow its progress at:\n\n{{link}}',
+  },
+  co_author_notice: {
+    kind: 'email',
+    description: 'To every other listed author when a manuscript is submitted.',
+    variables: ['given_name', 'reference', 'title'],
+    subject: 'You are listed as an author on {{reference}}',
+    body:
+      'Dear {{given_name}},\n\nA manuscript listing you as an author, "{{title}}", has been submitted to Agriome under reference {{reference}}.\n\n' +
+      'If you did not agree to be an author of this work, please tell the journal through the contact details on agriome.org, quoting the reference.',
+  },
+  decision_letter: {
+    kind: 'email',
+    description: 'Carries an editorial decision letter to the author.',
+    variables: ['letter', 'reference', 'title', 'link'],
+    subject: 'Decision on {{reference}}',
+    body: '{{letter}}\n\nManuscript: {{reference}} — "{{title}}"\nView the full decision: {{link}}',
+  },
+  review_invitation: {
+    kind: 'email',
+    description: 'Invites a reviewer. Title and abstract only — never the authors.',
+    variables: ['given_name', 'title', 'abstract', 'section', 'respond_by', 'review_days', 'link'],
+    subject: 'Invitation to review for Agriome: "{{title}}"',
+    body:
+      'Dear {{given_name}},\n\nThe editors invite you to review the following manuscript for the {{section}} section of Agriome. ' +
+      'Review is double-anonymous: you will not learn who the authors are and they will not learn who you are.\n\n' +
+      'Title: {{title}}\n\nAbstract:\n{{abstract}}\n\n' +
+      'Please accept or decline by {{respond_by}}. If you accept, the review is due {{review_days}} days later.\n\n' +
+      'Accept or decline here (sign-in required):\n{{link}}\n\n' +
+      'If you have a conflict of interest with this work, please decline.',
+  },
+  invitation_reminder: {
+    kind: 'email',
+    description: 'Reminder before the invitation response is due.',
+    variables: ['given_name', 'title', 'respond_by', 'link'],
+    subject: 'Reminder: review invitation awaiting your response',
+    body:
+      'Dear {{given_name}},\n\nWe have not yet had your response to our invitation to review "{{title}}". Please respond by {{respond_by}}.\n\nAccept or decline here:\n{{link}}',
+  },
+  invitation_overdue: {
+    kind: 'email',
+    description: 'Reminder after the invitation response was due.',
+    variables: ['given_name', 'title', 'respond_by', 'link'],
+    subject: 'Overdue: please respond to a review invitation',
+    body:
+      'Dear {{given_name}},\n\nWe have not yet had your response to our invitation to review "{{title}}". A response was due on {{respond_by}}.\n\nAccept or decline here:\n{{link}}',
+  },
+  review_reminder: {
+    kind: 'email',
+    description: 'Reminder before a review is due.',
+    variables: ['given_name', 'title', 'due_date', 'link'],
+    subject: 'Reminder: your review for Agriome is due soon',
+    body: 'Dear {{given_name}},\n\nThis is a reminder about your review of "{{title}}", due on {{due_date}}.\n\nSubmit your report here:\n{{link}}',
+  },
+  review_overdue: {
+    kind: 'email',
+    description: 'Reminder after a review was due.',
+    variables: ['given_name', 'title', 'due_date', 'link'],
+    subject: 'Overdue: your review for Agriome',
+    body: 'Dear {{given_name}},\n\nThis is a reminder about your review of "{{title}}", which was due on {{due_date}}.\n\nSubmit your report here:\n{{link}}',
+  },
+  review_cancelled: {
+    kind: 'email',
+    description: 'Tells a reviewer their review is no longer needed.',
+    variables: ['given_name'],
+    subject: 'Review no longer needed',
+    body:
+      'Dear {{given_name}},\n\nThe editors no longer need your review of the manuscript we invited you to assess. Thank you for your time; there is nothing further for you to do.',
+  },
+  revision_confirmation: {
+    kind: 'email',
+    description: 'To the author when a revision is resubmitted.',
+    variables: ['given_name', 'reference', 'title', 'link'],
+    subject: 'Revision received: {{reference}}',
+    body: 'Dear {{given_name}},\n\nThank you for your revised manuscript "{{title}}" ({{reference}}). It has been returned to review.\n\n{{link}}',
+  },
+  editor_notice: {
+    kind: 'email',
+    description: 'Workflow notices to editors (new submission, reviewer responses, escalations…).',
+    variables: ['reference', 'event', 'detail', 'link'],
+    subject: '[{{reference}}] {{event}}',
+    body: '{{event}}.\n\n{{detail}}\n\nOpen the submission:\n{{link}}',
+  },
+  production_notice: {
+    kind: 'email',
+    description: 'Production steps: copyedit or proof ready for the author, author response, publication.',
+    variables: ['given_name', 'reference', 'title', 'event', 'detail', 'link'],
+    subject: '[{{reference}}] {{event}}',
+    body: 'Dear {{given_name}},\n\n{{event}}: "{{title}}".\n\n{{detail}}\n\n{{link}}',
+  },
+  issue_countdown: {
+    kind: 'email',
+    description: 'Alert when a scheduled issue is short of research articles.',
+    variables: ['issue', 'scheduled_for', 'weeks', 'count', 'minimum', 'link'],
+    subject: 'Issue {{issue}} is short: {{count}} of {{minimum}} research articles, {{weeks}} weeks to go',
+    body:
+      'Issue {{issue}} is scheduled for {{scheduled_for}}, {{weeks}} weeks from now. It has {{count}} accepted research article(s); ' +
+      'HEC requires at least {{minimum}} per issue.\n\nAssemble the issue:\n{{link}}',
+  },
+  letter_desk_reject: {
+    kind: 'letter',
+    description: 'Pre-filled desk-rejection letter. The editor edits it before sending.',
+    variables: ['given_name', 'title', 'reference'],
+    subject: '',
+    body:
+      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" ({{reference}}) to Agriome.\n\n' +
+      'After editorial screening we have decided not to send this manuscript for peer review. ' +
+      "[State the reason: outside the journal's scope / does not meet the article-type requirements / similarity above the journal's threshold / incomplete submission.]\n\n" +
+      'This decision is final for this version of the manuscript. We are grateful for your interest in the journal.\n\nYours sincerely,\nThe Editors',
+  },
+  letter_accept: {
+    kind: 'letter',
+    description: 'Pre-filled acceptance letter. {{reviewer_comments}} lists the reviewers’ comments for the author as Reviewer 1, 2…',
+    variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
+    subject: '',
+    body:
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nWe are pleased to tell you that your manuscript has been accepted for publication in Agriome.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
+  },
+  letter_minor_revision: {
+    kind: 'letter',
+    description: 'Pre-filled minor-revision letter.',
+    variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
+    subject: '',
+    body:
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nThe reviewers and editors consider your manuscript suitable for publication after minor revision. ' +
+      'Please address the comments below and upload a revised manuscript with a point-by-point response.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
+  },
+  letter_major_revision: {
+    kind: 'letter',
+    description: 'Pre-filled major-revision letter.',
+    variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
+    subject: '',
+    body:
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nThe reviewers and editors consider that your manuscript requires major revision before it can be considered further. ' +
+      'Please address the comments below and upload a revised manuscript with a point-by-point response. The revision will be returned to the reviewers.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
+  },
+  letter_reject: {
+    kind: 'letter',
+    description: 'Pre-filled rejection-after-review letter.',
+    variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
+    subject: '',
+    body:
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nAfter peer review we have decided not to publish your manuscript in Agriome. ' +
+      'The reviewers’ comments are below; we hope you find them useful.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
+  },
+} satisfies Record<string, TemplateDef>;
+
+export type TemplateKey = keyof typeof TEMPLATES;
+export type TemplateVars = Record<string, string | number | null | undefined>;
+
+export function isTemplateKey(key: string): key is TemplateKey {
+  return Object.prototype.hasOwnProperty.call(TEMPLATES, key);
 }
 
-export function submissionConfirmation(p: {
-  givenName: string;
-  reference: string;
-  title: string;
-  link: string;
-}): Rendered {
-  return {
-    subject: `Submission received: ${p.reference}`,
-    text:
-      `Dear ${p.givenName},\n\nThank you for submitting "${p.title}" to Agriome. Its reference is ${p.reference}; please quote it in any correspondence.\n\n` +
-      `The editors will screen it for scope, completeness and similarity, and you will hear from us when a decision is made. You can follow its progress at:\n\n${p.link}` +
-      SIGNATURE,
-  };
+// {{name}} → value. Unknown placeholders render empty; blank lines left by an
+// empty value are collapsed.
+export function fill(text: string, vars: TemplateVars): string {
+  return text
+    .replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, name: string) => String(vars[name] ?? ''))
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-export function coAuthorNotice(p: { givenName: string; reference: string; title: string }): Rendered {
-  return {
-    subject: `You are listed as an author on ${p.reference}`,
-    text:
-      `Dear ${p.givenName},\n\nA manuscript listing you as an author, "${p.title}", has been submitted to Agriome under reference ${p.reference}.\n\n` +
-      `If you did not agree to be an author of this work, please tell the journal by replying through the contact details on agriome.org, quoting the reference.` +
-      SIGNATURE,
-  };
-}
-
-export function decisionLetter(p: { reference: string; title: string; letter: string; link: string }): Rendered {
-  return {
-    subject: `Decision on ${p.reference}`,
-    text: `${p.letter}\n\nManuscript: ${p.reference} — "${p.title}"\nView the full decision: ${p.link}` + SIGNATURE,
-  };
-}
-
-export function reviewInvitation(p: {
-  givenName: string;
-  title: string;
-  abstract: string;
-  sectionTitle: string;
-  respondBy: string;
-  reviewDays: number;
-  link: string;
-}): Rendered {
-  return {
-    subject: `Invitation to review for Agriome: "${p.title}"`,
-    text:
-      `Dear ${p.givenName},\n\nThe editors invite you to review the following manuscript for the ${p.sectionTitle} section of Agriome. ` +
-      `Review is double-anonymous: you will not learn who the authors are and they will not learn who you are.\n\n` +
-      `Title: ${p.title}\n\nAbstract:\n${p.abstract}\n\n` +
-      `Please accept or decline by ${p.respondBy}. If you accept, the review is due ${p.reviewDays} days later.\n\n` +
-      `Accept or decline here (sign-in required):\n${p.link}\n\n` +
-      `If you have a conflict of interest with this work, please decline.` +
-      SIGNATURE,
-  };
-}
-
-export function invitationReminder(p: { givenName: string; title: string; respondBy: string; link: string; overdue: boolean }): Rendered {
-  return {
-    subject: p.overdue
-      ? `Overdue: please respond to a review invitation`
-      : `Reminder: review invitation awaiting your response`,
-    text:
-      `Dear ${p.givenName},\n\nWe have not yet had your response to our invitation to review "${p.title}". ` +
-      (p.overdue ? `A response was due on ${p.respondBy}.` : `Please respond by ${p.respondBy}.`) +
-      `\n\nAccept or decline here:\n${p.link}` +
-      SIGNATURE,
-  };
-}
-
-export function reviewReminder(p: { givenName: string; title: string; dueDate: string; link: string; overdue: boolean }): Rendered {
-  return {
-    subject: p.overdue ? `Overdue: your review for Agriome` : `Reminder: your review for Agriome is due soon`,
-    text:
-      `Dear ${p.givenName},\n\nThis is a reminder about your review of "${p.title}", ` +
-      (p.overdue ? `which was due on ${p.dueDate}.` : `due on ${p.dueDate}.`) +
-      `\n\nSubmit your report here:\n${p.link}` +
-      SIGNATURE,
-  };
-}
-
-export function editorNotice(p: { reference: string; event: string; detail?: string; link: string }): Rendered {
-  return {
-    subject: `[${p.reference}] ${p.event}`,
-    text: `${p.event}.${p.detail ? `\n\n${p.detail}` : ''}\n\nOpen the submission:\n${p.link}` + SIGNATURE,
-  };
-}
-
-export function deskRejectTemplate(p: { givenName: string; title: string; reference: string }): string {
-  return (
-    `Dear ${p.givenName},\n\n` +
-    `Thank you for submitting "${p.title}" (${p.reference}) to Agriome.\n\n` +
-    `After editorial screening we have decided not to send this manuscript for peer review. ` +
-    `[State the reason: outside the journal's scope / does not meet the article-type requirements / similarity above the journal's threshold / incomplete submission.]\n\n` +
-    `This decision is final for this version of the manuscript. We are grateful for your interest in the journal.\n\n` +
-    `Yours sincerely,\nThe Editors`
-  );
-}
-
-export function decisionTemplate(p: {
-  givenName: string;
-  title: string;
-  reference: string;
-  decision: 'accept' | 'minor_revision' | 'major_revision' | 'reject';
-  reviewerComments: string[];
-}): string {
-  const opening: Record<typeof p.decision, string> = {
-    accept: 'We are pleased to tell you that your manuscript has been accepted for publication in Agriome.',
-    minor_revision:
-      'The reviewers and editors consider your manuscript suitable for publication after minor revision. Please address the comments below and upload a revised manuscript with a point-by-point response.',
-    major_revision:
-      'The reviewers and editors consider that your manuscript requires major revision before it can be considered further. Please address the comments below and upload a revised manuscript with a point-by-point response. The revision will be returned to the reviewers.',
-    reject:
-      'After peer review we have decided not to publish your manuscript in Agriome. The reviewers’ comments are below; we hope you find them useful.',
-  };
-  const comments = p.reviewerComments
-    .map((text, i) => `Reviewer ${i + 1}:\n${text}`)
-    .join('\n\n');
-  return (
-    `Dear ${p.givenName},\n\n` +
-    `Re: "${p.title}" (${p.reference})\n\n${opening[p.decision]}` +
-    (comments ? `\n\n${comments}` : '') +
-    `\n\nYours sincerely,\nThe Editors`
-  );
+// "Reviewer 1:\n…\n\nReviewer 2:\n…" — numbered, never named.
+export function reviewerCommentsBlock(comments: string[]): string {
+  return comments.map((text, i) => `Reviewer ${i + 1}:\n${text}`).join('\n\n');
 }

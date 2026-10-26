@@ -10,9 +10,10 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthContext } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
-import * as templates from '../mail/templates';
+import { SettingsService } from '../settings/settings.service';
 import type { AssignmentRow } from '../editorial/reviewers.service';
 import type { SubmissionRow } from '../submissions/access.service';
+import { AccessService } from '../submissions/access.service';
 import { FilesService } from '../submissions/files.service';
 import {
   REVIEW_IN_PROGRESS,
@@ -30,6 +31,8 @@ export class ReviewerService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly settings: SettingsService,
+    private readonly access: AccessService,
   ) {}
 
   // Reviewer guard: a reviewer reaches only assignments made to them (403).
@@ -43,6 +46,15 @@ export class ReviewerService {
     if (!a) throw new NotFoundException('No such review');
     if (a.reviewer_id !== auth.user.id) throw new ForbiddenException('This review is not assigned to you');
     return a;
+  }
+
+  private async assertWritable(a: AssignmentRow, q: Queryable): Promise<void> {
+    const s = await this.db.one<{ frozen_at: Date | null; frozen_reason: string | null }>(
+      'SELECT frozen_at, frozen_reason FROM submissions WHERE id = $1',
+      [a.submission_id],
+      q,
+    );
+    if (s) this.access.assertWritable(s);
   }
 
   async list(auth: AuthContext) {
@@ -88,6 +100,7 @@ export class ReviewerService {
   async respond(auth: AuthContext, publicId: string, body: z.output<typeof respondToInvitationSchema>) {
     const a = await this.db.tx(async (q) => {
       const a = await this.own(auth, publicId, q, true);
+      await this.assertWritable(a, q);
       if (a.status !== 'invited') throw new ConflictException(`This invitation is ${a.status}`);
       if (body.accept) {
         await q.query(
@@ -95,7 +108,7 @@ export class ReviewerService {
               SET status = 'accepted', responded_at = now(), review_due = now() + make_interval(days => $2),
                   reminders_sent = 0, last_reminder_at = NULL, escalated_at = NULL
             WHERE id = $1`,
-          [a.id, REVIEW_PERIOD_DAYS],
+          [a.id, await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS, q)],
         );
       } else {
         await q.query(
@@ -125,6 +138,7 @@ export class ReviewerService {
   async submitReport(auth: AuthContext, publicId: string, body: z.output<typeof reviewReportSchema>) {
     const a = await this.db.tx(async (q) => {
       const a = await this.own(auth, publicId, q, true);
+      await this.assertWritable(a, q);
       if (!REVIEW_IN_PROGRESS.includes(a.status)) {
         throw new ConflictException(
           a.status === 'submitted' ? 'Your report has already been submitted' : `This review is ${a.status}`,
@@ -203,16 +217,15 @@ export class ReviewerService {
 
   async tellEditor(a: AssignmentRow, event: string, detail?: string): Promise<void> {
     const s = await this.db.one<{ reference: string }>('SELECT reference FROM submissions WHERE id = $1', [a.submission_id]);
-    await this.notify.toUser(
+    await this.notify.user(
       a.assigned_by,
       'editor_notice',
-      () =>
-        templates.editorNotice({
-          reference: s?.reference ?? '',
-          event,
-          detail,
-          link: this.notify.link(`/editorial/submissions/${a.submission_id}`),
-        }),
+      () => ({
+        reference: s?.reference ?? '',
+        event,
+        detail: detail ?? '',
+        link: this.notify.link(`/editorial/submissions/${a.submission_id}`),
+      }),
       { submissionId: a.submission_id, assignmentId: a.id },
     );
   }

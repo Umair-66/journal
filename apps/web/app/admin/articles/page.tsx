@@ -1,0 +1,72 @@
+import Link from 'next/link';
+import { NOTICE_KINDS, NOTICE_LABELS, type ArticleKind } from '@agriome/shared';
+import { AdminAction } from '@/components/admin-action';
+import { Badge, Table, formatDate, label } from '@/components/ui';
+import { load } from '@/lib/server-api';
+
+export const dynamic = 'force-dynamic';
+
+interface Row {
+  id: string;
+  kind: ArticleKind;
+  title: string;
+  doi: string | null;
+  slug: string;
+  published_at: string | null;
+  retracted_at: string | null;
+  concern_at: string | null;
+  reference: string | null;
+  stage: string | null;
+  volume: number | null;
+  issue: number | null;
+}
+
+export default async function AdminArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams;
+  const rows = await load<Row[]>(`/admin/articles${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  return (
+    <section className="space-y-4">
+      <h1 className="text-2xl font-semibold">Published articles</h1>
+      <p className="text-sm text-muted">
+        A correction, retraction or expression of concern is published as a separate notice with its own DOI. The
+        original stays online and is linked to it; a retraction puts a banner on the original.
+      </p>
+      <form method="get" className="font-sans text-sm">
+        <input name="q" defaultValue={q} placeholder="Title, DOI or reference" className="rounded border border-stone px-2 py-1" />{' '}
+        <button className="rounded bg-field px-3 py-1 text-white">Search</button>
+      </form>
+      <Table head={['Article', 'DOI', 'Issue', 'Published', 'Status', 'Notice']}>
+        {rows.map((a) => (
+          <tr key={a.id} className="border-b border-stone align-top">
+            <td className="px-2 py-1">
+              {a.published_at ? <Link href={`/articles/${a.slug}`}>{a.title}</Link> : a.title}
+              <div className="text-xs text-muted">{a.reference ?? label(a.kind)}</div>
+            </td>
+            <td className="px-2 py-1 text-xs">{a.doi ?? '—'}</td>
+            <td className="px-2 py-1">{a.volume !== null ? `${a.volume}(${a.issue})` : '—'}</td>
+            <td className="px-2 py-1">{formatDate(a.published_at)}</td>
+            <td className="space-x-1 px-2 py-1">
+              {a.kind !== 'article' && <Badge>{label(a.kind)}</Badge>}
+              {a.retracted_at && <Badge>retracted</Badge>}
+              {a.concern_at && <Badge>concern</Badge>}
+            </td>
+            <td className="px-2 py-1">
+              {a.kind === 'article' && a.published_at && (
+                <AdminAction
+                  label="Publish a notice"
+                  variant="danger"
+                  path={`/admin/articles/${a.id}/notices`}
+                  fields={[
+                    { name: 'kind', label: 'Kind', type: 'select', options: NOTICE_KINDS.map((k) => ({ value: k, label: NOTICE_LABELS[k] })) },
+                    { name: 'notice_text', label: 'Notice text (published)', type: 'textarea', required: true },
+                  ]}
+                  confirm="The notice is published immediately with its own DOI and cannot be withdrawn."
+                />
+              )}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  );
+}

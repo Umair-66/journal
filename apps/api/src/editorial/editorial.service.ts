@@ -17,7 +17,9 @@ import {
 } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
-import * as templates from '../mail/templates';
+import { TemplateService } from '../mail/template.service';
+import { reviewerCommentsBlock } from '../mail/templates';
+import { SettingsService } from '../settings/settings.service';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
 import { FilesService, toFileView } from '../submissions/files.service';
 import { assertCanDecide, assertCanDeskReject, assertCanSendToReview } from '../workflow/gates';
@@ -37,7 +39,16 @@ export class EditorialService {
     private readonly files: FilesService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly templates: TemplateService,
+    private readonly settings: SettingsService,
   ) {}
+
+  async thresholds(q?: Queryable) {
+    return {
+      total: await this.settings.number('similarity_total_max', 19, q),
+      maxSource: await this.settings.number('similarity_source_max', 5, q),
+    };
+  }
 
   // ----------------------------------------------------------- queue
 
@@ -58,7 +69,7 @@ export class EditorialService {
                   AND a.status = 'submitted') AS submitted_reviews
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
         WHERE s.stage = ANY($1::submission_stage[])
-          AND ($2 OR s.section_id = ANY($3::int[]))
+          AND ($2 OR s.section_id = ANY($3::int[]) OR s.handling_editor_id = $4)
           AND s.submitter_id <> $4
           AND NOT EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id
                            AND (c.user_id = $4 OR c.orcid = $5 OR c.email = $6))
@@ -73,6 +84,7 @@ export class EditorialService {
   async recordSimilarity(auth: AuthContext, id: string, body: z.output<typeof similaritySchema>) {
     await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q, true);
+      this.access.assertWritable(s);
       if (!['submitted', 'screening', 'under_review'].includes(s.stage)) {
         throw new ConflictException(`Similarity cannot be recorded while the submission is ${s.stage}`);
       }
@@ -90,6 +102,7 @@ export class EditorialService {
   async deskReject(auth: AuthContext, id: string, body: z.output<typeof deskRejectSchema>) {
     const s = await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q, true);
+      this.access.assertWritable(s);
       assertCanDeskReject(s.stage);
       await q.query(
         `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
@@ -115,11 +128,13 @@ export class EditorialService {
   async sendToReview(auth: AuthContext, id: string) {
     await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q, true);
+      this.access.assertWritable(s);
       assertCanSendToReview({
         stage: s.stage,
         similarityTotal: s.similarity_total === null ? null : Number(s.similarity_total),
         similarityMaxSource: s.similarity_max_source === null ? null : Number(s.similarity_max_source),
         hasReleasableManuscript: await this.hasReleasableManuscript(s, q),
+        thresholds: await this.thresholds(q),
       });
       await q.query(
         `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
@@ -148,6 +163,7 @@ export class EditorialService {
   async clearFile(auth: AuthContext, id: string, fileId: string, body: z.output<typeof clearFileSchema>) {
     await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q);
+      this.access.assertWritable(s);
       const file = await this.files.byPublicId(s.id, fileId, q);
       if (file.kind === 'title_page') throw new ConflictException('The title page is never released to reviewers');
       if (file.metadata_scrubbed_at) throw new ConflictException('This file is already cleared');
@@ -175,6 +191,7 @@ export class EditorialService {
   async decide(auth: AuthContext, id: string, body: z.output<typeof decisionSchema>) {
     const s = await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q, true);
+      this.access.assertWritable(s);
       const round = await this.db.one<{ id: string; opened_at: Date; reports: number }>(
         `SELECT r.id, r.opened_at,
                 (SELECT count(*)::int FROM review_assignments a
@@ -191,6 +208,8 @@ export class EditorialService {
           s.similarity_checked_at !== null && round !== undefined && s.similarity_checked_at >= round.opened_at,
         similarityTotal: s.similarity_total === null ? null : Number(s.similarity_total),
         similarityMaxSource: s.similarity_max_source === null ? null : Number(s.similarity_max_source),
+        thresholds: await this.thresholds(q),
+        requiredReports: await this.settings.number('required_reports', 2, q),
       });
 
       await q.query(
@@ -235,7 +254,12 @@ export class EditorialService {
 
   // Editors see both sides: authors and reviewers. Never sent to anyone else.
   async view(auth: AuthContext, id: string) {
-    const s = await this.access.asEditor(auth, id);
+    return this.viewRow(await this.access.asEditor(auth, id));
+  }
+
+  // The full editor view of a submission row, without the access check: the
+  // admin portal reaches it through its own guard.
+  async viewRow(s: SubmissionRow) {
     const [section, contributors, files, rounds, assignments, decisions, audit] = await Promise.all([
       this.db.one('SELECT id, title FROM sections WHERE id = $1', [s.section_id]),
       this.db.query(
@@ -279,6 +303,16 @@ export class EditorialService {
     const submitter = await this.db.one<{ given_name: string }>('SELECT given_name FROM users WHERE id = $1', [
       s.submitter_id,
     ]);
+    const letterVars = {
+      given_name: submitter?.given_name ?? 'Author',
+      title: s.title,
+      reference: s.reference ?? '',
+      reviewer_comments: reviewerCommentsBlock(
+        (assignments.rows as { round_number: number; author_comments: string | null }[])
+          .filter((a) => a.round_number === s.current_round && a.author_comments)
+          .map((a) => a.author_comments!),
+      ),
+    };
 
     return {
       id: s.id,
@@ -313,25 +347,20 @@ export class EditorialService {
       assignments: assignments.rows,
       decisions: decisions.rows,
       audit,
+      frozen: s.frozen_at !== null,
+      frozen_reason: s.frozen_reason,
+      publication_blocked: s.publication_blocked_at !== null,
+      misconduct_flagged: s.misconduct_flagged_at !== null,
+      misconduct_note: s.misconduct_note,
       templates: {
-        desk_reject: templates.deskRejectTemplate({
-          givenName: submitter?.given_name ?? 'Author',
-          title: s.title,
-          reference: s.reference ?? '',
-        }),
+        desk_reject: await this.templates.letter('letter_desk_reject', letterVars),
         decisions: Object.fromEntries(
-          POST_REVIEW_DECISIONS.map((decision) => [
-            decision,
-            templates.decisionTemplate({
-              givenName: submitter?.given_name ?? 'Author',
-              title: s.title,
-              reference: s.reference ?? '',
+          await Promise.all(
+            POST_REVIEW_DECISIONS.map(async (decision) => [
               decision,
-              reviewerComments: (assignments.rows as { round_number: number; author_comments: string | null }[])
-                .filter((a) => a.round_number === s.current_round && a.author_comments)
-                .map((a) => a.author_comments!),
-            }),
-          ]),
+              await this.templates.letter(`letter_${decision}`, letterVars),
+            ]),
+          ),
         ),
       },
     };
@@ -352,16 +381,10 @@ export class EditorialService {
   // ---------------------------------------------------------- helpers
 
   async sendLetter(s: SubmissionRow, letter: string): Promise<void> {
-    await this.notify.toUser(
+    await this.notify.user(
       s.submitter_id,
       'decision_letter',
-      () =>
-        templates.decisionLetter({
-          reference: s.reference ?? '',
-          title: s.title,
-          letter,
-          link: this.notify.link(`/submissions/${s.id}`),
-        }),
+      () => ({ reference: s.reference ?? '', title: s.title, letter, link: this.notify.link(`/submissions/${s.id}`) }),
       { submissionId: s.id },
     );
   }

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config';
@@ -26,6 +27,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     EditorialModule,
     JobsModule,
     PublicModule,
+    AdminModule,
   ],
   controllers: [HealthController, SectionsController],
 })

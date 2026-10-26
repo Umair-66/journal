@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertCanDecide,
+  assertIssueGate,
   assertCanDeskReject,
   assertCanInvite,
   assertCanSendToReview,
@@ -118,5 +119,39 @@ describe('assertCanDecide', () => {
 
   it('throws when the submission is not under review', () => {
     expect(() => assertCanDecide({ ...ok, stage: 'revision_requested' })).toThrow(GateError);
+  });
+});
+
+describe('assertIssueGate', () => {
+  const ok = {
+    status: 'in_preparation' as const,
+    researchArticles: 5,
+    minimumResearchArticles: 5,
+    articlesWithoutDoi: 0,
+    totalArticles: 6,
+  };
+
+  it('passes with five research articles', () => {
+    expect(() => assertIssueGate(ok)).not.toThrow();
+  });
+
+  it('throws with four research articles', () => {
+    expect(() => assertIssueGate({ ...ok, researchArticles: 4 })).toThrow(/at least 5 are required/);
+  });
+
+  it('passes short with an override justification', () => {
+    expect(() => assertIssueGate({ ...ok, researchArticles: 4, override: { justification: 'Inaugural issue' } })).not.toThrow();
+  });
+
+  it('throws when an article has no DOI, override or not', () => {
+    expect(() => assertIssueGate({ ...ok, articlesWithoutDoi: 1, override: { justification: 'x'.repeat(10) } })).toThrow(/no DOI/);
+  });
+
+  it('throws when empty', () => {
+    expect(() => assertIssueGate({ ...ok, totalArticles: 0, researchArticles: 0, override: { justification: 'x'.repeat(10) } })).toThrow(/no articles/);
+  });
+
+  it('throws when already published', () => {
+    expect(() => assertIssueGate({ ...ok, status: 'published' })).toThrow(/already published/);
   });
 });

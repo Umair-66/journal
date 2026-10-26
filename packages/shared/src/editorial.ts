@@ -5,8 +5,19 @@ import { decisionKindSchema, recommendationSchema, uuidSchema } from './domain';
 // single source above 5%. Changing either needs Dr Chachar's instruction.
 export const SIMILARITY_THRESHOLDS = { total: 19, maxSource: 5 } as const;
 
-export function similarityWithinThreshold(total: number, maxSource: number): boolean {
-  return total < SIMILARITY_THRESHOLDS.total && maxSource <= SIMILARITY_THRESHOLDS.maxSource;
+export interface SimilarityThresholds {
+  total: number;
+  maxSource: number;
+}
+
+// Thresholds are editable in the admin portal (journal_settings); the
+// approved values are the default.
+export function similarityWithinThreshold(
+  total: number,
+  maxSource: number,
+  thresholds: SimilarityThresholds = SIMILARITY_THRESHOLDS,
+): boolean {
+  return total < thresholds.total && maxSource <= thresholds.maxSource;
 }
 
 // Days, REQUIREMENTS.md §2.2 and DELIVERY_PLAN 1c.

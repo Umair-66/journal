@@ -19,7 +19,7 @@ import { actingRole, type AuthContext } from '../auth/auth-context';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { OBJECT_STORAGE, type ObjectStorage, SIGNED_URL_TTL_SECONDS } from '../storage/storage.service';
-import type { SubmissionRow } from './access.service';
+import { AccessService, type SubmissionRow } from './access.service';
 import { InvalidDocxError, scrubDocx, type ScrubReport } from './scrubber';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -80,6 +80,7 @@ export class FilesService {
     private readonly audit: AuditService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly access: AccessService,
   ) {}
 
   // An author's upload. Every .docx is scrubbed before it is stored; the
@@ -91,6 +92,7 @@ export class FilesService {
     kind: FileKind,
     file: UploadedFile | undefined,
   ): Promise<SubmissionFileView> {
+    this.access.assertWritable(submission);
     if (!file) throw new BadRequestException('No file attached');
     const rule = AUTHOR_FILE_RULES[kind];
     if (!rule) throw new ForbiddenException(`Authors cannot upload ${kind} files`);
@@ -180,6 +182,7 @@ export class FilesService {
 
   // Authors may withdraw a file only before it has been attached to a round.
   async deleteByAuthor(auth: AuthContext, submission: SubmissionRow, publicId: string): Promise<void> {
+    this.access.assertWritable(submission);
     await this.db.tx(async (q) => {
       const file = await this.byPublicId(submission.id, publicId, q);
       if (file.round_id !== null) throw new ConflictException('This file is part of the record and cannot be removed');

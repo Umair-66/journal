@@ -130,6 +130,8 @@ describe('issues and articles', () => {
   it('home shows the latest issue and recent articles', async () => {
     const issue = await createIssue(t.db, { status: 'published' });
     const a = await createArticle(t.db, { issueId: issue.id });
+    // Other suites publish too; make this the newest.
+    await t.db.query('UPDATE articles SET published_at = now() WHERE id = $1', [a.id]);
     const res = await t.http().get('/public/home').expect(200);
     expect(res.body.recent.map((r: { slug: string }) => r.slug)).toContain(a.slug);
     expect(res.body.latest_issue).not.toBeNull();

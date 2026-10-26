@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import {
   ABSTRACT_WORD_LIMITS,
-  abstractWithinLimit,
+  wordCount,
+  type ArticleType,
   formatReference,
   IN_HOUSE_ROLES,
   type ContributorView,
@@ -20,7 +21,6 @@ import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
-import * as templates from '../mail/templates';
 import { AccessService, type SubmissionRow } from './access.service';
 import { AuthorViewService } from './views/author-view';
 
@@ -101,13 +101,14 @@ export class SubmissionsService {
   async updateMetadata(auth: AuthContext, id: string, body: MetadataBody): Promise<void> {
     await this.db.tx(async (q) => {
       const s = await this.draft(auth, id, q);
-      if (!abstractWithinLimit(body.abstract, s.article_type)) {
+      const limit = await this.abstractLimit(s.article_type, q);
+      if (wordCount(body.abstract) > limit) {
         throw new BadRequestException({
           message: 'Validation failed',
           issues: [
             {
               path: 'abstract',
-              message: `The abstract for this article type is limited to ${ABSTRACT_WORD_LIMITS[s.article_type]} words`,
+              message: `The abstract for this article type is limited to ${limit} words`,
             },
           ],
         });
@@ -189,16 +190,10 @@ export class SubmissionsService {
     });
 
     const { reference, submission } = result;
-    await this.notify.toUser(
+    await this.notify.user(
       auth.user.id,
       'submission_confirmation',
-      (u) =>
-        templates.submissionConfirmation({
-          givenName: u.given_name,
-          reference,
-          title: submission.title,
-          link: this.notify.link(`/submissions/${submission.id}`),
-        }),
+      () => ({ reference, title: submission.title, link: this.notify.link(`/submissions/${submission.id}`) }),
       { submissionId: submission.id },
     );
     await this.notifyCoAuthors(submission, reference, auth.user.email);
@@ -210,7 +205,9 @@ export class SubmissionsService {
   async missingItems(s: SubmissionRow, q: Queryable = this.db): Promise<string[]> {
     const missing: string[] = [];
     if (!s.title || !s.abstract) missing.push('title and abstract');
-    if (s.abstract && !abstractWithinLimit(s.abstract, s.article_type)) missing.push('abstract within the word limit');
+    if (s.abstract && wordCount(s.abstract) > (await this.abstractLimit(s.article_type, q))) {
+      missing.push('abstract within the word limit');
+    }
     const contributors = await this.db.one<{ n: number }>(
       'SELECT count(*)::int AS n FROM contributors WHERE submission_id = $1',
       [s.id],
@@ -253,10 +250,10 @@ export class SubmissionsService {
       [s.id, submitterEmail],
     );
     for (const c of rows) {
-      await this.notify.toEmail(
+      await this.notify.email(
         c.email,
         'co_author_notice',
-        templates.coAuthorNotice({ givenName: c.given_name, reference, title: s.title }),
+        { given_name: c.given_name, reference, title: s.title },
         { submissionId: s.id },
       );
     }
@@ -283,8 +280,19 @@ export class SubmissionsService {
 
   // ------------------------------------------------------------- helpers
 
+  // From article_type_settings (editable in the admin portal); §2.4 default.
+  private async abstractLimit(type: ArticleType, q: Queryable = this.db): Promise<number> {
+    const row = await this.db.one<{ abstract_words: number }>(
+      'SELECT abstract_words FROM article_type_settings WHERE article_type = $1',
+      [type],
+      q,
+    );
+    return row?.abstract_words ?? ABSTRACT_WORD_LIMITS[type];
+  }
+
   private async draft(auth: AuthContext, id: string, q: Queryable, lock = false): Promise<SubmissionRow> {
     const s = await this.access.asSubmitter(auth, id, q, lock);
+    this.access.assertWritable(s);
     if (s.stage !== 'incomplete') throw new ConflictException('This submission has already been submitted');
     return s;
   }

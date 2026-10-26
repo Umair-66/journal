@@ -32,6 +32,7 @@ export class RevisionService {
   async resubmit(auth: AuthContext, id: string): Promise<{ round: number; reinvited: number }> {
     const result = await this.db.tx(async (q) => {
       const s = await this.access.asSubmitter(auth, id, q, true);
+      this.access.assertWritable(s);
       if (s.stage !== 'revision_requested') {
         throw new ConflictException('No revision has been requested for this submission');
       }
@@ -113,15 +114,13 @@ export class RevisionService {
       `Revision received (round ${result.s.current_round})`,
       `${result.invited.length} previous reviewer(s) re-invited automatically. Re-run the similarity check before accepting.`,
     );
-    await this.notify.toUser(
+    await this.notify.user(
       auth.user.id,
       'revision_confirmation',
-      (u) => ({
-        subject: `Revision received: ${result.s.reference}`,
-        text:
-          `Dear ${u.given_name},\n\nThank you for your revised manuscript "${result.s.title}" (${result.s.reference}). ` +
-          `It has been returned to review.\n\n${this.notify.link(`/submissions/${result.s.id}`)}` +
-          '\n\n—\nAgriome — Journal of Agricultural Biosciences\nThis mailbox is not monitored.',
+      () => ({
+        reference: result.s.reference ?? '',
+        title: result.s.title,
+        link: this.notify.link(`/submissions/${result.s.id}`),
       }),
       { submissionId: result.s.id },
     );

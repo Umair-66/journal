@@ -23,7 +23,10 @@ export interface ReviewerAssignment {
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
-  const a = await load<ReviewerAssignment>(`/reviewer/assignments/${id}`);
+  const [a, form] = await Promise.all([
+    load<ReviewerAssignment>(`/reviewer/assignments/${id}`),
+    load<{ field: string; label: string; help_text: string }[]>('/reviewer/assignments/form'),
+  ]);
   const working = ['accepted', 'in_progress', 'overdue'].includes(a.status);
 
   return (
@@ -50,7 +53,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           <ReviewerFiles id={a.id} files={a.files} />
         </Card>
       )}
-      {working && <ReportForm id={a.id} />}
+      {working && <ReportForm id={a.id} form={form} />}
       {a.status === 'submitted' && <Card title="Your report">Submitted {formatDate(a.completed_at)}. Thank you.</Card>}
     </Page>
   );

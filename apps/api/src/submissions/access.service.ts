@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { ArticleType, SubmissionStage } from '@agriome/shared';
 import { Database, type Queryable } from '../db/database';
 import { type AuthContext, editorSections, hasJournalWideEditorialRole } from '../auth/auth-context';
@@ -31,6 +31,13 @@ export interface SubmissionRow {
   similarity_checked_at: Date | null;
   is_in_house: boolean;
   checklist: Record<string, boolean> | null;
+  frozen_at: Date | null;
+  frozen_reason: string | null;
+  handling_editor_id: string | null;
+  publication_blocked_at: Date | null;
+  publication_block_reason: string | null;
+  misconduct_flagged_at: Date | null;
+  misconduct_note: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -78,8 +85,10 @@ export class AccessService {
     return row;
   }
 
-  assertEditorialScope(auth: AuthContext, row: { section_id: number }): void {
+  assertEditorialScope(auth: AuthContext, row: { section_id: number; handling_editor_id?: string | null }): void {
     if (hasJournalWideEditorialRole(auth)) return;
+    // An admin may hand a submission to a named editor outside its section.
+    if (row.handling_editor_id && row.handling_editor_id === auth.user.id) return;
     if (!editorSections(auth).includes(row.section_id)) {
       throw new ForbiddenException('This submission is not in your section');
     }
@@ -97,5 +106,16 @@ export class AccessService {
       q,
     );
     return hit !== undefined;
+  }
+
+  // A submission an admin has frozen accepts no workflow change from anyone
+  // until it is unfrozen. Reads still work.
+  assertWritable(row: { frozen_at: Date | null; frozen_reason: string | null }): void {
+    if (row.frozen_at) {
+      throw new ConflictException({
+        code: 'frozen',
+        message: `This submission is frozen by the journal administrators${row.frozen_reason ? `: ${row.frozen_reason}` : ''}`,
+      });
+    }
   }
 }

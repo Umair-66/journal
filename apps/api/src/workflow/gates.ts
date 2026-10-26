@@ -3,6 +3,7 @@ import {
   POST_REVIEW_DECISIONS,
   SIMILARITY_THRESHOLDS,
   similarityWithinThreshold,
+  type SimilarityThresholds,
   type SubmissionStage,
 } from '@agriome/shared';
 
@@ -32,19 +33,21 @@ export interface ScreeningFacts {
   similarityMaxSource: number | null;
   // An anonymised manuscript in the current round with metadata_scrubbed_at set.
   hasReleasableManuscript: boolean;
+  thresholds?: SimilarityThresholds;
 }
 
 // Screening → review. Blocks when the similarity check is missing or over the
 // thresholds (19% total / 5% single source), or when there is no manuscript a
 // reviewer could be given.
 export function assertCanSendToReview(f: ScreeningFacts): void {
+  const limits = f.thresholds ?? SIMILARITY_THRESHOLDS;
   const recorded = f.similarityTotal !== null && f.similarityMaxSource !== null;
   check('send_to_review', [
     !SCREENABLE.includes(f.stage) && `The submission is ${f.stage}, not awaiting screening.`,
     !recorded && 'The similarity check has not been recorded.',
     recorded &&
-      !similarityWithinThreshold(f.similarityTotal!, f.similarityMaxSource!) &&
-      `Similarity is over the threshold (total must be below ${SIMILARITY_THRESHOLDS.total}%, no single source above ${SIMILARITY_THRESHOLDS.maxSource}%).`,
+      !similarityWithinThreshold(f.similarityTotal!, f.similarityMaxSource!, limits) &&
+      `Similarity is over the threshold (total must be below ${limits.total}%, no single source above ${limits.maxSource}%).`,
     !f.hasReleasableManuscript &&
       'No anonymised manuscript is cleared for reviewers (its document properties have not been removed).',
   ]);
@@ -72,6 +75,8 @@ export interface DecisionFacts {
   similarityCheckedThisRound: boolean;
   similarityTotal: number | null;
   similarityMaxSource: number | null;
+  thresholds?: SimilarityThresholds;
+  requiredReports?: number;
 }
 
 // A decision after peer review needs at least two reports from the current
@@ -79,17 +84,44 @@ export interface DecisionFacts {
 // similarity check made in the current round and within the thresholds —
 // "screened on receipt and again before acceptance" (§5.7).
 export function assertCanDecide(f: DecisionFacts): void {
+  const required = f.requiredReports ?? 2;
   const reasons: (string | false)[] = [
     f.stage !== 'under_review' && `A decision can only be made while the submission is under review (it is ${f.stage}).`,
-    f.submittedReports < 2 && `At least two review reports are required in this round; ${f.submittedReports} submitted.`,
+    f.submittedReports < required &&
+      `At least ${required === 2 ? 'two' : required} review reports are required in this round; ${f.submittedReports} submitted.`,
   ];
   if (f.decision === 'accept') {
     reasons.push(
       !f.similarityCheckedThisRound && 'Re-run the similarity check on this round’s manuscript before accepting.',
       f.similarityCheckedThisRound &&
-        !similarityWithinThreshold(f.similarityTotal ?? 100, f.similarityMaxSource ?? 100) &&
+        !similarityWithinThreshold(f.similarityTotal ?? 100, f.similarityMaxSource ?? 100, f.thresholds) &&
         'Similarity is over the threshold.',
     );
   }
   check('decision', reasons);
+}
+
+export interface IssueFacts {
+  status: 'future' | 'in_preparation' | 'published';
+  researchArticles: number;
+  minimumResearchArticles: number;
+  articlesWithoutDoi: number;
+  totalArticles: number;
+  // An admin's justification for publishing short. Allows publication under
+  // the minimum, and only that.
+  override?: { justification: string };
+}
+
+// Issue gate (DELIVERY_PLAN 3, HEC §5.3): fewer research articles than the
+// minimum (five) blocks publication unless an admin overrides with a
+// justification, which the caller audits. Nothing else can be overridden.
+export function assertIssueGate(f: IssueFacts): void {
+  check('issue', [
+    f.status === 'published' && 'The issue is already published.',
+    f.totalArticles === 0 && 'The issue has no articles.',
+    f.articlesWithoutDoi > 0 && `${f.articlesWithoutDoi} article(s) in the issue have no DOI yet.`,
+    f.researchArticles < f.minimumResearchArticles &&
+      !f.override &&
+      `The issue has ${f.researchArticles} research article(s); at least ${f.minimumResearchArticles} are required (HEC). An administrator may override with a justification.`,
+  ]);
 }

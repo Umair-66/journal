@@ -5,11 +5,11 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS, type ReviewStatus } from '@agriome/shared';
+import { SettingsService } from '../settings/settings.service';
 import { AuditService, type AuditEvent } from '../audit/audit.service';
 import { type AuthContext, editorialRole } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
-import * as templates from '../mail/templates';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
 import { assertCanInvite, assertNoConflict } from '../workflow/gates';
 
@@ -59,6 +59,7 @@ export class ReviewersService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly settings: SettingsService,
   ) {}
 
   // ------------------------------------------------------------ search
@@ -182,6 +183,7 @@ export class ReviewersService {
   async invite(auth: AuthContext, submissionId: string, reviewerId: string) {
     const { assignment, s } = await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, submissionId, q, true);
+      this.access.assertWritable(s);
       assertCanInvite(s.stage);
 
       const isReviewer = await this.db.one(
@@ -225,12 +227,14 @@ export class ReviewersService {
     q: Queryable,
     payload: Record<string, unknown> = {},
   ) {
+    const respondDays = await this.settings.number('invitation_response_days', INVITATION_RESPONSE_DAYS, q);
+    const reviewDays = await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS, q);
     const { rows } = await q.query<AssignmentRow>(
       `INSERT INTO review_assignments (submission_id, round_id, reviewer_id, assigned_by, response_due, review_due)
        VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3, $4,
                now() + make_interval(days => $5), now() + make_interval(days => $5 + $6))
        RETURNING *, $2::int AS round_number`,
-      [s.id, s.current_round, reviewerId, assignedBy, INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS],
+      [s.id, s.current_round, reviewerId, assignedBy, respondDays, reviewDays],
     );
     const assignment = rows[0]!;
     await this.audit.record(
@@ -248,19 +252,18 @@ export class ReviewersService {
 
   async sendInvitation(a: AssignmentRow, s: SubmissionRow): Promise<void> {
     const section = await this.db.one<{ title: string }>('SELECT title FROM sections WHERE id = $1', [s.section_id]);
-    await this.notify.toUser(
+    const reviewDays = await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS);
+    await this.notify.user(
       a.reviewer_id,
       'review_invitation',
-      (u) =>
-        templates.reviewInvitation({
-          givenName: u.given_name,
-          title: s.title,
-          abstract: s.abstract,
-          sectionTitle: section?.title ?? '',
-          respondBy: a.response_due.toUTCString(),
-          reviewDays: REVIEW_PERIOD_DAYS,
-          link: this.notify.link(`/reviews/${a.public_id}`),
-        }),
+      () => ({
+        title: s.title,
+        abstract: s.abstract,
+        section: section?.title ?? '',
+        respond_by: a.response_due.toUTCString(),
+        review_days: reviewDays,
+        link: this.notify.link(`/reviews/${a.public_id}`),
+      }),
       { submissionId: s.id, assignmentId: a.id },
     );
   }
@@ -271,17 +274,10 @@ export class ReviewersService {
   // who was asked, and what became of it, is part of the record.
   async cancel(auth: AuthContext, publicId: string, reason?: string) {
     const a = await this.close(auth, publicId, 'cancelled', ['invited', 'accepted', 'in_progress', 'overdue'], reason);
-    await this.notify.toUser(
-      a.reviewer_id,
-      'review_cancelled',
-      (u) => ({
-        subject: 'Review no longer needed',
-        text:
-          `Dear ${u.given_name},\n\nThe editors no longer need your review of the manuscript we invited you to assess. ` +
-          `Thank you for your time; there is nothing further for you to do.\n\n—\nAgriome — Journal of Agricultural Biosciences\nThis mailbox is not monitored.`,
-      }),
-      { submissionId: a.submission_id, assignmentId: a.id },
-    );
+    await this.notify.user(a.reviewer_id, 'review_cancelled', () => ({}), {
+      submissionId: a.submission_id,
+      assignmentId: a.id,
+    });
   }
 
   async markUnresponsive(auth: AuthContext, publicId: string, reason?: string) {
@@ -331,7 +327,7 @@ export class ReviewersService {
       q,
     );
     if (!a) throw new NotFoundException('No such assignment');
-    await this.access.asEditor(auth, a.submission_id, q);
+    this.access.assertWritable(await this.access.asEditor(auth, a.submission_id, q));
     return a;
   }
 }

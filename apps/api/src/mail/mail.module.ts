@@ -4,6 +4,7 @@ import type { ApiEnv } from '@agriome/shared';
 import { API_ENV } from '../config';
 import { MAIL_TRANSPORT, MailerService, type MailTransport } from './mailer.service';
 import { NotifyService } from './notify.service';
+import { TemplateService } from './template.service';
 
 @Global()
 @Module({
@@ -21,7 +22,8 @@ import { NotifyService } from './notify.service';
     },
     MailerService,
     NotifyService,
+    TemplateService,
   ],
-  exports: [MailerService, NotifyService],
+  exports: [MailerService, NotifyService, TemplateService],
 })
 export class MailModule {}

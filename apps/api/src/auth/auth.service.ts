@@ -18,8 +18,7 @@ import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../common/request';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
-import { MailerService } from '../mail/mailer.service';
-import * as templates from '../mail/templates';
+import { NotifyService } from '../mail/notify.service';
 import { type AuthContext, mfaRequired } from './auth-context';
 import {
   decryptSecret,
@@ -62,7 +61,7 @@ export class AuthService {
     private readonly db: Database,
     private readonly sessions: SessionsService,
     private readonly audit: AuditService,
-    private readonly mailer: MailerService,
+    private readonly notify: NotifyService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -228,11 +227,10 @@ export class AuthService {
   }
 
   private async sendVerification(email: string, givenName: string, token: string): Promise<void> {
-    const mail = templates.verifyEmail({
-      givenName,
+    await this.notify.email(email, 'verify_email', {
+      given_name: givenName,
       link: `${this.env.WEB_URL}/verify-email?token=${encodeURIComponent(token)}`,
     });
-    await this.mailer.send({ template: 'verify_email', to: email, ...mail });
   }
 
   // --------------------------------------------------------- password reset
@@ -253,12 +251,17 @@ export class AuthService {
     });
     if (!user) return;
 
-    const token = await this.issueToken(user.id, 'password_reset', RESET_TOKEN_HOURS);
-    const mail = templates.passwordReset({
-      givenName: user.given_name,
+    await this.sendPasswordLink(user.id, 'password_reset', RESET_TOKEN_HOURS);
+  }
+
+  // A single-use link to choose a password: a reset, or the welcome message
+  // for an account a Journal Manager created (72 hours). Call after the
+  // user row is committed: the mail lookup runs outside any transaction.
+  async sendPasswordLink(userId: string, template: 'password_reset' | 'account_created', hours: number): Promise<void> {
+    const token = await this.issueToken(userId, 'password_reset', hours);
+    await this.notify.user(userId, template, () => ({
       link: `${this.env.WEB_URL}/reset-password?token=${encodeURIComponent(token)}`,
-    });
-    await this.mailer.send({ template: 'password_reset', to: user.email, ...mail });
+    }));
   }
 
   // Sets the new password and revokes every session the user has.
@@ -266,7 +269,11 @@ export class AuthService {
     const passwordHash = await hashPassword(password);
     await this.db.tx(async (q) => {
       const userId = await this.consumeToken(token, 'password_reset', q);
-      await q.query('UPDATE users SET password_hash = $2 WHERE id = $1', [userId, passwordHash]);
+      // Using an emailed link proves the address, so it also verifies it.
+      await q.query(
+        'UPDATE users SET password_hash = $2, email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1',
+        [userId, passwordHash],
+      );
       await q.query(
         `UPDATE user_tokens SET used_at = now()
           WHERE user_id = $1 AND kind = 'password_reset' AND used_at IS NULL`,

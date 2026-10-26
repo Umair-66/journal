@@ -3,7 +3,7 @@ import { AuditService } from '../audit/audit.service';
 import { Database } from '../db/database';
 import type { AssignmentRow } from '../editorial/reviewers.service';
 import { NotifyService } from '../mail/notify.service';
-import * as templates from '../mail/templates';
+import type { TemplateKey, TemplateVars } from '../mail/templates';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -52,7 +52,8 @@ export class RemindersService {
          JOIN submission_rounds r ON r.id = a.round_id
          JOIN submissions s ON s.id = a.submission_id
         WHERE a.status IN ('invited', 'accepted', 'in_progress', 'overdue')
-          AND s.stage = 'under_review'`,
+          AND s.stage = 'under_review'
+          AND s.frozen_at IS NULL`,
     );
 
     for (const a of rows) {
@@ -71,18 +72,14 @@ export class RemindersService {
     const respondBy = a.response_due.toUTCString();
 
     if (now.getTime() > due && a.reminders_sent < 2) {
-      await this.remind(a, now, 2, 'invitation_overdue', (u) =>
-        templates.invitationReminder({ givenName: u.given_name, title: a.title, respondBy, link, overdue: true }),
-      );
+      await this.remind(a, now, 2, 'invitation_overdue', { title: a.title, respond_by: respondBy, link });
       result.reminders++;
     } else if (
       now.getTime() <= due &&
       due - now.getTime() <= REMINDER_SCHEDULE.invitationBeforeDays * DAY &&
       a.reminders_sent === 0
     ) {
-      await this.remind(a, now, 1, 'invitation_before_due', (u) =>
-        templates.invitationReminder({ givenName: u.given_name, title: a.title, respondBy, link, overdue: false }),
-      );
+      await this.remind(a, now, 1, 'invitation_reminder', { title: a.title, respond_by: respondBy, link });
       result.reminders++;
     }
 
@@ -104,15 +101,11 @@ export class RemindersService {
         result.markedOverdue++;
       }
       if (a.reminders_sent < 2) {
-        await this.remind(a, now, 2, 'review_overdue', (u) =>
-          templates.reviewReminder({ givenName: u.given_name, title: a.title, dueDate, link, overdue: true }),
-        );
+        await this.remind(a, now, 2, 'review_overdue', { title: a.title, due_date: dueDate, link });
         result.reminders++;
       }
     } else if (due - now.getTime() <= REMINDER_SCHEDULE.reviewBeforeDays * DAY && a.reminders_sent === 0) {
-      await this.remind(a, now, 1, 'review_before_due', (u) =>
-        templates.reviewReminder({ givenName: u.given_name, title: a.title, dueDate, link, overdue: false }),
-      );
+      await this.remind(a, now, 1, 'review_reminder', { title: a.title, due_date: dueDate, link });
       result.reminders++;
     }
 
@@ -126,15 +119,15 @@ export class RemindersService {
     a: Row,
     now: Date,
     count: number,
-    kind: string,
-    render: (u: { given_name: string; email: string }) => templates.Rendered,
+    kind: TemplateKey,
+    vars: TemplateVars,
   ) {
     await this.db.query(
       'UPDATE review_assignments SET reminders_sent = $2, last_reminder_at = $3 WHERE id = $1',
       [a.id, count, now],
     );
     await this.system(a, 'review.reminder_sent', { kind });
-    await this.notify.toUser(a.reviewer_id, `reminder_${kind}`, render, {
+    await this.notify.user(a.reviewer_id, kind, () => vars, {
       submissionId: a.submission_id,
       assignmentId: a.id,
     });
@@ -153,15 +146,10 @@ export class RemindersService {
     );
     if (assigner) recipients.set(assigner.email, assigner.given_name);
     for (const email of recipients.keys()) {
-      await this.notify.toEmail(
+      await this.notify.email(
         email,
-        'review_escalation',
-        templates.editorNotice({
-          reference: a.reference,
-          event,
-          detail,
-          link: this.notify.link(`/editorial/submissions/${a.submission_id}`),
-        }),
+        'editor_notice',
+        { reference: a.reference, event, detail, link: this.notify.link(`/editorial/submissions/${a.submission_id}`) },
         { submissionId: a.submission_id, assignmentId: a.id },
       );
     }

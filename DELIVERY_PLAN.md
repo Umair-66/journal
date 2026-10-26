@@ -144,13 +144,14 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Admin portal (`agriome.org/admin`)
 
-- [ ] Users: list, search, create, assign and revoke roles per section, suspend, reactivate, force password reset, revoke sessions, view activity log, merge duplicates
-- [ ] Submissions: view all regardless of stage, suspend (freeze), withdraw, reassign section or editor, override decision with mandatory justification, hard-block publication, flag misconduct
-- [ ] Published articles: correction, retraction, expression of concern — original stays online with watermark and a separate citable notice; re-trigger a failed deposit
-- [ ] Issues: create, schedule, assemble, reorder, publish; blocked under five research articles unless overridden with justification
-- [ ] Configuration: sections, article types, review form fields, thresholds, email templates, policy pages (markdown editor)
-- [ ] Audit log: searchable, filterable, exportable; read-only
-- [ ] Every admin action is itself an audit event with the justification text
+- [x] Users: list, search, create, assign and revoke roles per section, suspend, reactivate, force password reset, revoke sessions, view activity log, merge duplicates
+- [x] Submissions: view all regardless of stage, suspend (freeze), withdraw, reassign section or editor, override decision with mandatory justification, hard-block publication, flag misconduct
+- [x] Published articles: correction, retraction, expression of concern — original stays online with watermark and a separate citable notice
+- [ ] BLOCKED: Published articles: re-trigger a failed deposit — no deposit integration exists until Phase 4 (Crossref, DOAJ and preservation need real credentials; CLAUDE.md forbids deposits outside production). See DECISIONS.md D-129.
+- [x] Issues: create, schedule, assemble, reorder, publish; blocked under five research articles unless overridden with justification
+- [x] Configuration: sections, article types, review form fields, thresholds, email templates, policy pages (markdown editor)
+- [x] Audit log: searchable, filterable, exportable; read-only
+- [x] Every admin action is itself an audit event with the justification text
 
 ### Workflow portal (`agriome.org/journal`)
 

@@ -299,14 +299,14 @@ describe('role administration', () => {
     const { agent } = await loginAs(t, { roles: ['journal_manager'] });
     const target = await createUser(t.db);
 
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(204);
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(409);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer', justification: 'Approved by the EiC for the review panel.' }).expect(204);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer', justification: 'Approved by the EiC for the review panel.' }).expect(409);
     const section = await sectionId(t.db);
     await agent
       .post(`/admin/users/${target.id}/roles`)
-      .send({ role: 'section_editor', section_id: section })
+      .send({ role: 'section_editor', section_id: section, justification: 'Approved by the EiC for the review panel.' })
       .expect(204);
-    await agent.delete(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(204);
+    await agent.delete(`/admin/users/${target.id}/roles`).send({ role: 'reviewer', justification: 'Approved by the EiC for the review panel.' }).expect(204);
 
     const actions = await auditActions(t.db, target.id);
     expect(actions.filter((a) => a === 'role.granted')).toHaveLength(2);
@@ -316,7 +316,7 @@ describe('role administration', () => {
   it('answers 403 when an author tries to grant a role', async () => {
     const { agent } = await loginAs(t, { roles: ['author'] });
     const target = await createUser(t.db);
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(403);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer', justification: 'Approved by the EiC for the review panel.' }).expect(403);
   });
 
   it('answers 403 when a section editor tries to grant a role', async () => {
@@ -324,22 +324,29 @@ describe('role administration', () => {
       roles: [{ role: 'section_editor', section_id: await sectionId(t.db) }],
     });
     const target = await createUser(t.db);
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(403);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer', justification: 'Approved by the EiC for the review panel.' }).expect(403);
   });
 
   it('answers 403 when a Journal Manager tries to grant site admin', async () => {
     const { agent } = await loginAs(t, { roles: ['journal_manager'] });
     const target = await createUser(t.db);
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'site_admin' }).expect(403);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'site_admin', justification: 'Approved by the EiC for the review panel.' }).expect(403);
+  });
+
+  it('requires a justification for every role change', async () => {
+    const { agent } = await loginAs(t, { roles: ['journal_manager'] });
+    const target = await createUser(t.db);
+    const res = await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'reviewer' }).expect(400);
+    expect(res.body.issues[0].path).toBe('justification');
   });
 
   it('requires a section for section editor, and only for section editor', async () => {
     const { agent } = await loginAs(t, { roles: ['journal_manager'] });
     const target = await createUser(t.db);
-    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'section_editor' }).expect(400);
+    await agent.post(`/admin/users/${target.id}/roles`).send({ role: 'section_editor', justification: 'Approved by the EiC for the review panel.' }).expect(400);
     await agent
       .post(`/admin/users/${target.id}/roles`)
-      .send({ role: 'reviewer', section_id: await sectionId(t.db) })
+      .send({ role: 'reviewer', section_id: await sectionId(t.db), justification: 'Approved by the EiC for the review panel.' })
       .expect(400);
   });
 });

@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
+import { Database } from '../db/database';
 import { ReviewerService } from './reviewer.service';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -13,7 +14,17 @@ const uuid = new ParseUUIDPipe({ version: '4' });
 @Controller('reviewer/assignments')
 @Roles('reviewer')
 export class ReviewerController {
-  constructor(private readonly reviewer: ReviewerService) {}
+  constructor(
+    private readonly reviewer: ReviewerService,
+    private readonly db: Database,
+  ) {}
+
+  // Labels and guidance for the review form (editable in the admin portal).
+  @Get('form')
+  async form() {
+    const { rows } = await this.db.query('SELECT field, label, help_text FROM review_form_settings ORDER BY sort_order');
+    return rows;
+  }
 
   @Get()
   list(@Auth() auth: AuthContext) {

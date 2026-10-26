@@ -96,8 +96,13 @@ export function ReviewerFiles({
 
 // The approved review form: five 1–5 scores, recommendation, comments for the
 // author, comments for the editor only, and a conflict declaration.
-export function ReportForm({ id }: { id: string }) {
+export function ReportForm({ id, form }: { id: string; form: { field: string; label: string; help_text: string }[] }) {
   const action = useAction();
+  // Wording from the admin portal; the built-in labels if a field is missing.
+  const text = (field: string, fallback: string) => {
+    const f = form.find((x) => x.field === field);
+    return { label: f?.label ?? fallback, hint: f?.help_text || undefined };
+  };
   const router = useRouter();
   const [conflict, setConflict] = useState(false);
 
@@ -125,7 +130,7 @@ export function ReportForm({ id }: { id: string }) {
         {action.error && <Alert>{action.error}</Alert>}
         <div className="grid gap-3 sm:grid-cols-2">
           {Object.entries(REVIEW_SCORES).map(([key, name]) => (
-            <Field key={key} label={`${name} (1 = poor, 5 = excellent)`} error={f[key]}>
+            <Field key={key} label={`${text(key, name).label} (1 = poor, 5 = excellent)`} hint={text(key, name).hint} error={f[key]}>
               <Select name={key} defaultValue="" required>
                 <option value="" disabled>
                   —
@@ -139,7 +144,7 @@ export function ReportForm({ id }: { id: string }) {
             </Field>
           ))}
         </div>
-        <Field label="Recommendation" error={f.recommendation}>
+        <Field label={text('recommendation', 'Recommendation').label} error={f.recommendation}>
           <Select name="recommendation" defaultValue="" required>
             <option value="" disabled>
               —
@@ -151,10 +156,10 @@ export function ReportForm({ id }: { id: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Comments for the author" error={f.author_comments} hint="Sent to the author without your name.">
+        <Field label={text('author_comments', 'Comments for the author').label} error={f.author_comments} hint={text('author_comments', '').hint}>
           <Textarea name="author_comments" rows={10} required />
         </Field>
-        <Field label="Confidential comments for the editor" error={f.editor_comments} hint="Never shown to the author.">
+        <Field label={text('editor_comments', 'Confidential comments for the editor').label} error={f.editor_comments} hint={text('editor_comments', '').hint}>
           <Textarea name="editor_comments" rows={5} />
         </Field>
         <label className="flex items-center gap-2 text-sm">
