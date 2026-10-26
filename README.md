@@ -57,6 +57,10 @@ missing. A unit test asserts `.env.example` satisfies those schemas.
 
 Stop with `docker compose down`; add `-v` to wipe the volumes.
 
+If another PostgreSQL already listens on 5432 (a Windows service, say), set
+`POSTGRES_PORT=5433` in `.env` and use that port in `DATABASE_URL` and
+`TEST_DATABASE_URL`.
+
 ## First users
 
 Self-registration creates authors (and readers) only. Create the first
@@ -111,6 +115,10 @@ The api's integration tests run against a real PostgreSQL named by
 **drops and recreates** that database on every run and refuses unless its
 name ends in `_test`. Mail is captured in-process and object storage is an
 in-memory double, so Redis, MinIO and Mailpit are not needed for tests.
+
+With the compose stack running, `INFRA_TESTS=1 pnpm --filter @agriome/api
+test test/infra.spec.ts` also checks the real services: MinIO buckets and
+presigned URLs, SMTP delivery to Mailpit, and the BullMQ scheduler on Redis.
 
 Run one package's tests with `pnpm --filter @agriome/api test` (or
 `@agriome/web`, `@agriome/shared`, `@agriome/db`).

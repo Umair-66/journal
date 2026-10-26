@@ -1,0 +1,103 @@
+import { randomUUID } from 'node:crypto';
+import { Test } from '@nestjs/testing';
+import IORedis from 'ioredis';
+import nodemailer from 'nodemailer';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parseApiEnv } from '../src/config';
+import { S3Storage } from '../src/storage/storage.service';
+
+// Opt-in: runs against the real docker-compose services (MinIO, Mailpit,
+// Redis). `INFRA_TESTS=1 pnpm --filter @agriome/api test test/infra.spec.ts`.
+// Skipped in the normal suite and in CI, which have no MinIO or Mailpit.
+const enabled = process.env.INFRA_TESTS === '1';
+const MAILPIT_API = process.env.MAILPIT_API ?? 'http://localhost:8025/api/v1';
+
+describe.skipIf(!enabled)('real infrastructure', () => {
+  // setup-env.ts overrides these for the doubles; restore the .env values.
+  const env = parseApiEnv({
+    ...process.env,
+    S3_ACCESS_KEY_ID: process.env.INFRA_S3_ACCESS_KEY_ID ?? 'agriome',
+    S3_SECRET_ACCESS_KEY: process.env.INFRA_S3_SECRET_ACCESS_KEY ?? 'agriome-dev-secret',
+  });
+
+  describe('MinIO', () => {
+    const storage = new S3Storage(env);
+
+    it('stores a private object and serves it only through a signed URL', async () => {
+      const key = `infra-test/${randomUUID()}.txt`;
+      await storage.put(env.S3_BUCKET_PRIVATE, key, Buffer.from('private manuscript'), 'text/plain');
+      expect((await storage.get(env.S3_BUCKET_PRIVATE, key)).toString()).toBe('private manuscript');
+
+      const signed = await storage.signedGetUrl(env.S3_BUCKET_PRIVATE, key, 'paper.txt');
+      const ok = await fetch(signed);
+      expect(ok.status).toBe(200);
+      expect(await ok.text()).toBe('private manuscript');
+      expect(ok.headers.get('content-disposition')).toBe('attachment; filename="paper.txt"');
+
+      const anonymous = await fetch(`${env.S3_ENDPOINT}/${env.S3_BUCKET_PRIVATE}/${key}`);
+      expect(anonymous.status).toBe(403);
+    });
+
+    it('serves the public bucket anonymously (galleys)', async () => {
+      const key = `infra-test/${randomUUID()}.pdf`;
+      await storage.put(env.S3_BUCKET_PUBLIC, key, Buffer.from('%PDF-1.4'), 'application/pdf');
+      const res = await fetch(`${env.S3_ENDPOINT}/${env.S3_BUCKET_PUBLIC}/${key}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/pdf');
+    });
+  });
+
+  describe('Mailpit', () => {
+    it('delivers over SMTP from noreply@agriome.org with no Reply-To', async () => {
+      const subject = `infra-test ${randomUUID()}`;
+      const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: false });
+      await transport.sendMail({
+        from: { name: 'Agriome', address: env.MAIL_FROM },
+        to: 'someone@example.org',
+        subject,
+        text: 'hello',
+      });
+      const search = (await (await fetch(`${MAILPIT_API}/search?query=${encodeURIComponent(`subject:"${subject}"`)}`)).json()) as {
+        messages: { ID: string }[];
+      };
+      expect(search.messages).toHaveLength(1);
+      const headers = (await (await fetch(`${MAILPIT_API}/message/${search.messages[0]!.ID}/headers`)).json()) as Record<
+        string,
+        string[]
+      >;
+      expect(headers.From).toEqual(['Agriome <noreply@agriome.org>']);
+      expect(headers['Reply-To']).toBeUndefined();
+    });
+  });
+
+  describe('Redis / BullMQ', () => {
+    let redis: IORedis;
+    beforeAll(() => {
+      redis = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
+    });
+    afterAll(() => redis.disconnect());
+
+    it('registers the hourly reminder sweep as a BullMQ job scheduler', async () => {
+      const { ReminderScheduler, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
+        ReminderScheduler: m.ReminderScheduler,
+        RemindersService: (await import('../src/jobs/reminders.service')).RemindersService,
+      }));
+      const { API_ENV } = await import('../src/config');
+      const moduleRef = await Test.createTestingModule({
+        providers: [
+          ReminderScheduler,
+          { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true } },
+          { provide: RemindersService, useValue: { run: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
+        ],
+      }).compile();
+      const scheduler = moduleRef.get(ReminderScheduler);
+      await scheduler.onApplicationBootstrap();
+      try {
+        const keys = await redis.keys('bull:reminders:*');
+        expect(keys.some((k) => k.includes('repeat'))).toBe(true);
+      } finally {
+        await scheduler.onApplicationShutdown();
+      }
+    });
+  });
+});

@@ -66,7 +66,6 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 - [x] Monorepo: `apps/web` (Next.js), `apps/api` (NestJS), `packages/shared` (types, validators), `packages/db` (migrations)
 - [x] Docker Compose for local: Postgres 15, Redis, MinIO, Mailpit
-  - Note: verified against a local Postgres; compose stack not yet run — Docker Desktop broken on this machine, fix before Phase 1.
 - [x] CI: typecheck, lint, unit, migration dry-run on every PR
 - [x] `REQUIREMENTS.md` and `CLAUDE.md` committed at the root
 - [x] Initial migration applied (the schema already written)

@@ -8,14 +8,24 @@ decided during the build and is open to review.
 
 - **D-001 Tracking row 0.1 set to Done** on Uzair's instruction at the start of
   Phase 1. No sign-off document is held in the repository.
-- **D-002 Docker unavailable on the build machine.** Docker Desktop's WSL
-  engine has no distribution and does not start. Every database step and
-  integration test in Phase 1 ran against a local PostgreSQL 15.18 on
-  `localhost:55432` (embedded binaries, started with `pg_ctl`). Redis, MinIO and
-  Mailpit were **not** available locally: storage is covered by an in-memory
-  double plus an offline presigner test (D-040), mail by a capturing transport
-  that renders real RFC 822 messages (D-064), and the reminder sweep by direct
-  calls with an advanced clock (D-052). The compose stack itself is still unverified.
+- **D-002 Docker — unavailable in Phase 1, fixed on 2026-10-26.** During
+  Phase 1, Docker Desktop's WSL engine had no distribution and did not start,
+  so every database step ran against a local PostgreSQL 15.18 on port 55432
+  and storage, mail and jobs were covered by doubles (D-040, D-064, D-052).
+  At the start of Phase 2, `wsl --install --no-distribution` was rejected by the
+  old inbox WSL ("unrecognized option: no-distribution"), but `wsl --update`
+  installed the Store WSL; after `wsl --shutdown` and a Docker Desktop
+  restart the engine came up (24.0.6) and created `docker-desktop`. The
+  compose stack now runs; migrations and the full suite pass on its Postgres;
+  and an opt-in infrastructure test (`INFRA_TESTS=1`, `test/infra.spec.ts`)
+  passes against real MinIO (private/public buckets, presigned GET), Mailpit
+  (SMTP delivery, From and no Reply-To checked via its API) and Redis (the
+  BullMQ job scheduler registers). A manual api run on the stack delivered a
+  verification email to Mailpit and stored a scrubbed upload in MinIO.
+- **D-003 Compose Postgres host port is configurable** (`POSTGRES_PORT`,
+  default 5432). This machine runs its own PostgreSQL 17 Windows service on
+  5432 (the cause of the "permission denied" bind seen in Phase 0), so the
+  local `.env` uses 5433. The service was left alone.
 
 ## Stack and infrastructure
 
