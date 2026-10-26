@@ -155,8 +155,8 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Workflow portal (`agriome.org/journal`)
 
-- [ ] Dashboards per role: author (my submissions), reviewer (my reviews, due dates), section editor (my section's queue), EiC (everything, with stage counts)
-- [ ] Role switcher for users holding more than one role
+- [x] Dashboards per role: author (my submissions), reviewer (my reviews, due dates), section editor (my section's queue), EiC (everything, with stage counts)
+- [x] Role switcher for users holding more than one role
 
 ## Phase 3 — Production and publishing
 

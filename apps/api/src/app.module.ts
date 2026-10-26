@@ -7,6 +7,7 @@ import { DatabaseModule } from './db/database';
 import { EditorialModule } from './editorial/editorial.module';
 import { HealthController } from './health/health.controller';
 import { JobsModule } from './jobs/jobs.module';
+import { JournalModule } from './journal/journal.module';
 import { MailModule } from './mail/mail.module';
 import { PublicModule } from './public/public.module';
 import { SectionsController } from './sections/sections.controller';
@@ -28,6 +29,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     JobsModule,
     PublicModule,
     AdminModule,
+    JournalModule,
   ],
   controllers: [HealthController, SectionsController],
 })

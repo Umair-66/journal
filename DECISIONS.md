@@ -478,3 +478,26 @@ decided during the build and is open to review.
   across users, submissions, articles, issues and configuration, and an
   ordering widget for issues. Functional, not designed. Render smoke tests
   cover every admin page.
+
+## 2c — Workflow dashboards
+
+- **D-140 Dashboards at `/journal/<role>`** for author, reviewer, section
+  editor, Editor-in-Chief and Journal Manager. The api serves a dashboard only
+  for a role the user holds (403 otherwise) and scopes it exactly as the
+  Phase 1 guards do: own submissions; own assignments; own sections plus any
+  submission they handle; everything for the EiC and Journal Manager — and an
+  editor never sees, from the editorial side, a paper they are an author of.
+  Copyeditors, layout editors and proofreaders get their worklists in Phase 3's
+  production pages rather than a separate dashboard.
+- **D-141 What each shows.** Author: what needs their action (finish a draft,
+  revise, approve a copyedit, sign off a proof) and every submission by stage.
+  Reviewer: invitations and reviews in hand with due dates, overdue counted.
+  Editors: a "needs attention" list (awaiting screening; needs reviewers;
+  reports in and ready for a decision; reviewer overdue; accepted and ready
+  for production) and stage counts per section. EiC and Journal Manager also
+  see upcoming issues against the five-research-article minimum, and the
+  year's in-house share against the 10% cap.
+- **D-142 Role switcher.** A user with several roles sees a "View as" link
+  per dashboard; `/journal` opens the most senior one. Switching changes the
+  view only — every api call is still authorised on its own merits, so the
+  switcher grants nothing.
