@@ -598,3 +598,52 @@ decided during the build and is open to review.
   in 2b (D-128): a new article of kind `correction | retraction |
   expression_of_concern`, its own DOI, linked both ways, the original kept
   with `retracted_at` and a public banner. Ticked here as the Phase 3 item.
+
+## 4a — OAI-PMH (the only Phase 4 work started)
+
+- **D-170 Scope.** OAI-PMH 2.0 only, as instructed. Crossref, Google Scholar
+  tags, DOAJ export and preservation deposits are not started: they need real
+  credentials, and nothing may be deposited outside production (CLAUDE.md).
+- **D-171 Endpoint.** `GET` or `POST` (form-encoded) at `/oai` on the api,
+  public; the web app rewrites `agriome.org/oai` to it so harvesters use the
+  journal's own address. All six verbs. Protocol errors are XML `<error>`
+  elements with HTTP 200, as the spec requires; on `badVerb` and
+  `badArgument` the `<request>` element carries no attributes.
+- **D-172 Records** are published articles **and notices** (corrections,
+  retractions, expressions of concern are citable items with DOIs).
+  Identifiers are `oai:agriome.org:<DOI suffix>`, stable for the life of the
+  DOI. Datestamps are second-granularity UTC: the publication time, or the
+  retraction time for a retracted article. Nothing unpublished or
+  future-dated is ever exposed.
+- **D-173 Retractions are deleted records.** A retracted article is reported
+  with `<header status="deleted">` and no metadata, dated at retraction;
+  `deletedRecord` is `persistent`. The article page itself stays online with
+  its banner, and its retraction notice is a normal record linked to it by
+  `dc:relation`.
+- **D-174 Sets** are the sections (`setSpec` = section slug, with the scope
+  as `setDescription`); a notice belongs to its original's section.
+- **D-175 Dublin Core mapping.** title; creator "Family, Given" per author;
+  subject per keyword plus the section; description = abstract (or notice
+  text); publisher = the publisher setting (a placeholder until set); date =
+  publication date; type `Text` and the info:eu-repo semantics type; format
+  `application/pdf`; identifier = article URL and `https://doi.org/<DOI>`;
+  source = journal title with volume/issue/pages, and the online ISSN; language
+  `en`; relation (notices → original); rights = the CC BY 4.0 URL.
+- **D-176 Resumption tokens** are stateless (the query and an offset,
+  base64url-encoded), 100 records a page, with `completeListSize` and
+  `cursor`, and an empty token on the last page of a split list. A token that
+  does not decode, or points past the end, is `badResumptionToken`; a token
+  with any other argument is `badArgument`. `ListSets` is never split.
+- **D-177 `adminEmail`.** OAI-PMH requires a valid address and the contact
+  email is still the `[Contact email]` placeholder; until a real one is set,
+  `Identify` reports `MAIL_FROM` (noreply@agriome.org). No address was
+  invented. Found by schema validation.
+- **D-178 Validation.** Integration tests cover every verb and error code,
+  parse every response and check it is well-formed. In addition,
+  `tools/oai-validate.sh` validates live responses against the official
+  OAI-PMH, oai_dc, oai-identifier and simple Dublin Core XML Schemas with
+  xmllint in Docker (a wrapper schema imports all four, so the strict
+  wildcards inside `<metadata>` and `<description>` are validated too): all
+  nine response types validate. The Open Archives online validator and a
+  nightly harvest job (the remaining Phase 4 OAI items) need a public staging
+  URL and were not attempted.

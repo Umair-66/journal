@@ -21,7 +21,18 @@ describe('public site', () => {
       publisher_city: '[City]',
       publisher_country: 'Pakistan',
     });
-    expect(res.body.sections).toHaveLength(7);
+    // The seven seeded sections (other suites may add their own).
+    expect(res.body.sections.map((s: { slug: string }) => s.slug)).toEqual(
+      expect.arrayContaining([
+        'crop-genetics-genomics',
+        'plant-breeding-germplasm',
+        'crop-physiology-stress',
+        'plant-nutrition-soil',
+        'agricultural-biotechnology',
+        'plant-protection',
+        'horticulture-postharvest',
+      ]),
+    );
   });
 
   it('lists every required policy, each at its own slug', async () => {

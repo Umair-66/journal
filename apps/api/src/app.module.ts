@@ -9,6 +9,7 @@ import { HealthController } from './health/health.controller';
 import { JobsModule } from './jobs/jobs.module';
 import { JournalModule } from './journal/journal.module';
 import { MailModule } from './mail/mail.module';
+import { OaiModule } from './oai/oai.module';
 import { PublicModule } from './public/public.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { SectionsController } from './sections/sections.controller';
@@ -32,6 +33,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     PublishingModule,
     AdminModule,
     JournalModule,
+    OaiModule,
   ],
   controllers: [HealthController, SectionsController],
 })

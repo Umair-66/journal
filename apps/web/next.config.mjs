@@ -20,7 +20,11 @@ const nextConfig = {
   // The browser talks to the api through this origin, so the session cookie
   // is first-party and the api never needs to be exposed separately.
   async rewrites() {
-    return [{ source: '/api/:path*', destination: `${process.env.API_URL}/:path*` }];
+    return [
+      { source: '/api/:path*', destination: `${process.env.API_URL}/:path*` },
+      // OAI-PMH is served at agriome.org/oai, as harvesters expect.
+      { source: '/oai', destination: `${process.env.API_URL}/oai` },
+    ];
   },
 };
 

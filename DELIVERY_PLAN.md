@@ -206,9 +206,9 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### OAI-PMH
 
-- [ ] Controller implementing Identify, ListMetadataFormats, ListSets, ListIdentifiers, ListRecords, GetRecord
-- [ ] Dublin Core (`oai_dc`) output mapped from articles; sets per section
-- [ ] Resumption tokens, `from`/`until`, deleted-record support for retractions
+- [x] Controller implementing Identify, ListMetadataFormats, ListSets, ListIdentifiers, ListRecords, GetRecord
+- [x] Dublin Core (`oai_dc`) output mapped from articles; sets per section
+- [x] Resumption tokens, `from`/`until`, deleted-record support for retractions
 - [ ] Open Archives validator run against staging in CI
 - [ ] Nightly harvest job asserts record count matches `articles`
 
