@@ -13,6 +13,7 @@ const valid = {
   S3_SECRET_ACCESS_KEY: 'secret',
   S3_BUCKET_PRIVATE: 'agriome-private',
   S3_BUCKET_PUBLIC: 'agriome-public',
+  PUBLIC_FILES_URL: 'http://localhost:9000/agriome-public',
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
   MAIL_FROM: 'noreply@agriome.org',

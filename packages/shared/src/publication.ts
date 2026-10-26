@@ -1,0 +1,128 @@
+import type { ArticleType } from './domain';
+
+export const ARTICLE_KINDS = ['article', 'correction', 'retraction', 'expression_of_concern'] as const;
+export type ArticleKind = (typeof ARTICLE_KINDS)[number];
+
+export const NOTICE_KINDS = ['correction', 'retraction', 'expression_of_concern'] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+export const NOTICE_LABELS: Record<NoticeKind, string> = {
+  correction: 'Correction',
+  retraction: 'Retraction',
+  expression_of_concern: 'Expression of concern',
+};
+
+// 10.PREFIX/agriome.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3. The prefix
+// comes from DOI_PREFIX and stays 10.XXXXX until Crossref assigns one.
+export function articleDoi(prefix: string, volume: number, issue: number, n: number): string {
+  return `${prefix}/agriome.v${volume}i${issue}.${n}`;
+}
+
+// A notice's DOI extends the original's: .c1, .c2 for corrections, .r for the
+// retraction, .e1 for expressions of concern. A notice is published at once
+// and need not belong to an issue, so it cannot use the issue pattern.
+export function noticeDoi(originalDoi: string, kind: NoticeKind, n: number): string {
+  if (kind === 'retraction') return `${originalDoi}.r`;
+  return `${originalDoi}.${kind === 'correction' ? 'c' : 'e'}${n}`;
+}
+
+export function doiSuffix(doi: string): string {
+  return doi.slice(doi.indexOf('/') + 1);
+}
+
+// The public article URL key: the DOI suffix, e.g. "agriome.v1i2.3".
+export function articleSlug(doi: string): string {
+  return doiSuffix(doi).toLowerCase();
+}
+
+export interface SiteInfo {
+  issn_online: string;
+  issn_print: string;
+  publisher_name: string;
+  publisher_street: string;
+  publisher_city: string;
+  publisher_country: string;
+  contact_email: string;
+  funding_source: string;
+  policies: { slug: string; title: string }[];
+  sections: { id: number; slug: string; title: string; scope: string }[];
+}
+
+export interface PublicAuthor {
+  given_name: string;
+  family_name: string;
+  affiliation: string;
+  orcid: string;
+  is_corresponding: boolean;
+}
+
+export interface PublicArticleSummary {
+  slug: string;
+  kind: ArticleKind;
+  title: string;
+  authors: { given_name: string; family_name: string }[];
+  doi: string | null;
+  published_at: string;
+  section: string | null;
+  article_type: ArticleType | null;
+  volume: number | null;
+  issue: number | null;
+  first_page: number | null;
+  last_page: number | null;
+  retracted: boolean;
+}
+
+export interface PublicArticle extends PublicArticleSummary {
+  abstract: string | null;
+  notice_text: string | null;
+  keywords: string[];
+  authors: PublicAuthor[];
+  licence: string;
+  year: number | null;
+  received_at: string | null;
+  accepted_at: string | null;
+  galley_url: string | null;
+  declarations: {
+    conflict_statement: string | null;
+    funding_statement: string | null;
+    data_statement: string | null;
+    ethics_approval: string | null;
+    biosafety_approval: string | null;
+    ai_disclosure: string | null;
+  } | null;
+  retracted_at: string | null;
+  concern_at: string | null;
+  // Notices about this article, and — for a notice — the article it concerns.
+  notices: { slug: string; kind: ArticleKind; title: string; doi: string | null; published_at: string }[];
+  concerns: { slug: string; title: string; doi: string | null } | null;
+}
+
+export interface PublicIssue {
+  volume: number;
+  number: number;
+  year: number;
+  title: string | null;
+  published_at: string;
+  doi: string | null;
+  articles: PublicArticleSummary[];
+}
+
+export interface PublicIssueSummary {
+  volume: number;
+  number: number;
+  year: number;
+  title: string | null;
+  published_at: string;
+  article_count: number;
+}
+
+export interface BoardMember {
+  given_name: string;
+  family_name: string;
+  degrees: string | null;
+  affiliation: string | null;
+  country: string | null;
+  orcid: string | null;
+  role: 'editor_in_chief' | 'journal_manager' | 'section_editor';
+  section: string | null;
+}

@@ -1,52 +1,35 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import type { Metadata, Viewport } from 'next';
+import { Archivo, Spectral } from 'next/font/google';
 import type { ReactNode } from 'react';
-import { EDITORIAL_ROLES, type MeResponse, type RoleName } from '@agriome/shared';
-import { LogoutButton } from '@/components/logout-button';
+import { SiteFooter, SiteHeader } from '@/components/site-chrome';
+import { siteInfo } from '@/lib/public-api';
 import { getMe } from '@/lib/server-api';
 import './globals.css';
 
+// REQUIREMENTS.md §8.1: Spectral for headings and body, Archivo for interface,
+// labels and tables. Self-hosted by next/font; no request to Google at runtime.
+const spectral = Spectral({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-spectral', display: 'swap' });
+const archivo = Archivo({ subsets: ['latin'], variable: '--font-archivo', display: 'swap' });
+
 export const metadata: Metadata = {
-  title: 'AGRIOME — Journal of Agricultural Biosciences',
+  title: { default: 'AGRIOME — Journal of Agricultural Biosciences', template: '%s · AGRIOME' },
+  description:
+    'Agriome — Journal of Agricultural Biosciences: a peer-reviewed, open-access journal of agriculture and plant science.',
 };
 
-function holds(me: MeResponse, ...roles: readonly RoleName[]) {
-  return me.roles.some((r) => roles.includes(r.role));
-}
+export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const me = await getMe();
+  const [me, site] = await Promise.all([getMe(), siteInfo()]);
   return (
-    <html lang="en">
-      <body className="min-h-screen">
-        <header className="border-b border-stone bg-ink text-sheet">
-          <nav className="mx-auto flex max-w-4xl flex-wrap items-center gap-4 px-4 py-3 text-sm [&_a]:text-sheet [&_a]:no-underline">
-            <Link href="/" className="font-semibold">
-              AGRIOME
-            </Link>
-            {me && (
-              <>
-                {holds(me, 'author') && <Link href="/submissions">My submissions</Link>}
-                {holds(me, 'reviewer') && <Link href="/reviews">My reviews</Link>}
-                {holds(me, ...EDITORIAL_ROLES) && <Link href="/editorial">Editorial</Link>}
-                {holds(me, 'journal_manager', 'site_admin') && <Link href="/admin/roles">Roles</Link>}
-                <span className="ml-auto" />
-                <Link href="/account">
-                  {me.given_name} {me.family_name}
-                </Link>
-                <LogoutButton />
-              </>
-            )}
-            {!me && (
-              <>
-                <span className="ml-auto" />
-                <Link href="/login">Sign in</Link>
-                <Link href="/register">Register</Link>
-              </>
-            )}
-          </nav>
-        </header>
-        <main>{children}</main>
+    <html lang="en" className={`${spectral.variable} ${archivo.variable}`}>
+      <body className="min-h-screen font-serif">
+        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-sheet focus:p-2">
+          Skip to content
+        </a>
+        <SiteHeader me={me} />
+        <main id="main">{children}</main>
+        <SiteFooter site={site} />
       </body>
     </html>
   );

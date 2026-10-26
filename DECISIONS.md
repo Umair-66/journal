@@ -299,3 +299,78 @@ decided during the build and is open to review.
   Manager because it carries reviewer identity; the export itself is audited.
   Standard PDF fonts cannot render non-Latin script (Urdu); titles and
   abstracts are in English by requirement.
+
+## 2a — Public portal
+
+- **D-100 Every public page is a server component with `dynamic =
+  'force-dynamic'`** — rendered on each request from the api, no client-side
+  data fetching, so crawlers see complete HTML. Public data comes from
+  `/public/*` api routes that need no session.
+- **D-101 Page content lives in the database** (`site_pages`, migration 006)
+  as markdown, so the admin portal can edit it (2b). Markdown is rendered with
+  `marked` with raw HTML escaped, links restricted to http(s), mailto,
+  site-relative and fragment URLs, and images dropped.
+- **D-102 Policies: twelve, each at `/policies/<slug>`** — the eleven in the
+  delivery plan plus a separate peer-review policy (REQUIREMENTS.md §5.6 lists
+  one; DOAJ checks it). `/policies` is an index of links only, never a
+  combined page. The text was drafted from REQUIREMENTS.md §5.7, §5.6 and §4;
+  **every policy and the author guidelines carry `[DRAFT — needs EiC
+  approval]`**. The aims and scope page is built from §1, §2.2 and §2.3,
+  which are signed off, so it carries no draft marker.
+- **D-103 Placeholders, never values.** `journal_settings` holds ISSN online
+  and print `0000-0000`, `[Publisher name]`, `[Street address]`, `[City]`,
+  Pakistan, `[Contact email]` and `[Funding source — to be stated by the
+  Editor-in-Chief]`; the preservation provider in the archiving policy is
+  `[Preservation provider — Portico or CLOCKSS, to be contracted]`. The footer
+  shows `ISSN 0000-0000 (Online) · ISSN 0000-0000 (Print)` on every page.
+- **D-104 Editorial board** renders from users holding editor_in_chief,
+  journal_manager (shown as "Managing Editor") or section_editor — but **only
+  those with `board_listed_at` set**. REQUIREMENTS.md §11 forbids listing
+  anyone who has not consented in writing; an admin sets the flag (2b).
+  Name, degrees (new `users.degrees`), affiliation, country and ORCID; no
+  photos, no email.
+- **D-105 Public article payload** is an allowlist: title, authors (name,
+  affiliation, ORCID — not email), abstract, keywords, DOI, licence, dates,
+  issue/pages, PDF link, the six published declarations, and linked notices.
+  Never the cover letter, reference, submission id, storage key or anything
+  from review. A test caught and fixed an early version that spread the
+  database row into the response.
+- **D-106 Article URLs** are `/articles/<DOI suffix>` (e.g.
+  `/articles/agriome.v1i2.3`): stable, readable, and derived from the
+  permanent identifier. Issues are `/issues/<volume>/<number>`. Neither
+  exposes a database id.
+- **D-107 Search** is Postgres full-text search: `articles.search_vector`
+  (title and author names weighted A, keywords B, abstract or notice text C),
+  refreshed by `refresh_article_search()` when an article is published,
+  queried with `websearch_to_tsquery` in both `english` (stemmed) and `simple`
+  (exact, for names) configurations, GIN-indexed. Only published articles are
+  searchable. 200-character query limit.
+- **D-108 Brand.** The §8.1 palette as Tailwind theme variables; Spectral
+  (headings and body) and Archivo (interface, labels, tables) self-hosted
+  through `next/font` — no request to Google at runtime. Base element styles
+  sit in `@layer base` so utilities override them (an unlayered `a` colour
+  first made the header links fail contrast).
+- **D-109 Accessibility and mobile.** Lighthouse 13.5 accessibility (mobile
+  emulation, Chrome) scores **100 on all 15 public and sign-in pages** after
+  fixing contrast, tap-target size and heading order. Mobile layout was
+  checked with puppeteer-core at a true 390×844 device emulation: no page
+  scrolls horizontally. A plain headless `--window-size=390` screenshot
+  appears clipped because headless Chrome enforces a wider minimum window; it
+  is not a layout bug. Neither tool is a project dependency — both ran from a
+  scratch directory.
+- **D-110 Notices and the article model** (migration 006): articles gain
+  `kind` (article, correction, retraction, expression_of_concern),
+  `related_article_id`, notice `title`/`notice_text`, `retracted_at`,
+  `concern_at`, `issue_position` and `search_vector`; `submission_id` and
+  `doi` become nullable (notices have no submission; a DOI is minted later in
+  production). A CHECK keeps the two shapes apart. Article types get an
+  editable `article_type_settings` table seeded from §2.4. Issues gain a
+  `public_id` UUID for admin URLs.
+- **D-111 DOIs.** Articles: `10.PREFIX/agriome.v{volume}i{issue}.{n}` (the
+  delivery plan's pattern) with the prefix from `DOI_PREFIX`, default
+  `10.XXXXX`. Notices are published at once and need not belong to an issue,
+  so their DOI extends the original's: `….c1`, `….c2` (corrections), `….r`
+  (retraction), `….e1` (expression of concern).
+- **D-112 Galley links** are built from `PUBLIC_FILES_URL`, the public
+  bucket's base URL as readers reach it (dev:
+  `http://localhost:9000/agriome-public`).

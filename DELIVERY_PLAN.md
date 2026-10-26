@@ -131,16 +131,16 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Public portal (`agriome.org`)
 
-- [ ] SSR on every page — Scholar and DOAJ crawl HTML, not JavaScript
-- [ ] Home, aims and scope, editorial board (name, affiliation, ORCID, photo optional), contact with full street address
-- [ ] One route per policy page: ethics, authorship, COI, plagiarism, corrections, data, AI, fees, complaints, licensing, archiving. **Distinct URLs — DOAJ scores a combined page lower.**
-- [ ] Author guidelines, article types, submission checklist
-- [ ] Issue archive, issue page, article page with abstract, authors, DOI, licence, PDF link
-- [ ] Search across title, abstract, keywords, authors
-- [ ] ISSN displayed in the footer of every page, print and online separately
-- [ ] Brand applied: palette and type from §8.1 of the requirements
-- [ ] Mobile layout verified
-- [ ] Lighthouse accessibility ≥ 90
+- [x] SSR on every page — Scholar and DOAJ crawl HTML, not JavaScript
+- [x] Home, aims and scope, editorial board (name, affiliation, ORCID, photo optional), contact with full street address
+- [x] One route per policy page: ethics, authorship, COI, plagiarism, corrections, data, AI, fees, complaints, licensing, archiving. **Distinct URLs — DOAJ scores a combined page lower.**
+- [x] Author guidelines, article types, submission checklist
+- [x] Issue archive, issue page, article page with abstract, authors, DOI, licence, PDF link
+- [x] Search across title, abstract, keywords, authors
+- [x] ISSN displayed in the footer of every page, print and online separately
+- [x] Brand applied: palette and type from §8.1 of the requirements
+- [x] Mobile layout verified
+- [x] Lighthouse accessibility ≥ 90
 
 ### Admin portal (`agriome.org/admin`)
 

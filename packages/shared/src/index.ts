@@ -5,3 +5,4 @@ export * from './health';
 export * from './orcid';
 export * from './submission';
 export * from './editorial';
+export * from './publication';

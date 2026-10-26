@@ -7,7 +7,9 @@ import { EditorialModule } from './editorial/editorial.module';
 import { HealthController } from './health/health.controller';
 import { JobsModule } from './jobs/jobs.module';
 import { MailModule } from './mail/mail.module';
+import { PublicModule } from './public/public.module';
 import { SectionsController } from './sections/sections.controller';
+import { SettingsModule } from './settings/settings.service';
 import { StorageModule } from './storage/storage.service';
 import { SubmissionsModule } from './submissions/submissions.module';
 
@@ -15,6 +17,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
   imports: [
     ConfigModule,
     DatabaseModule,
+    SettingsModule,
     AuditModule,
     MailModule,
     StorageModule,
@@ -22,6 +25,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     SubmissionsModule,
     EditorialModule,
     JobsModule,
+    PublicModule,
   ],
   controllers: [HealthController, SectionsController],
 })

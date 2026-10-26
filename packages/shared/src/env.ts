@@ -34,6 +34,14 @@ export const apiEnvSchema = z.object({
   S3_BUCKET_PRIVATE: z.string().min(1),
   // Published galleys. Must be reachable unauthenticated (Scholar requirement).
   S3_BUCKET_PUBLIC: z.string().min(1),
+  // Public base URL of the public bucket, as readers reach it. Galley links
+  // are built from it.
+  PUBLIC_FILES_URL: z.url(),
+  // Crossref DOI prefix. Placeholder until membership is granted (CLAUDE.md).
+  DOI_PREFIX: z
+    .string()
+    .regex(/^10\.[^/\s]+$/, 'must look like 10.XXXXX')
+    .default('10.XXXXX'),
 
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int().positive(),
