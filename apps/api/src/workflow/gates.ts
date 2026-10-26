@@ -3,6 +3,7 @@ import {
   POST_REVIEW_DECISIONS,
   SIMILARITY_THRESHOLDS,
   similarityWithinThreshold,
+  type PublishCheck,
   type SimilarityThresholds,
   type SubmissionStage,
 } from '@agriome/shared';
@@ -123,5 +124,77 @@ export function assertIssueGate(f: IssueFacts): void {
     f.researchArticles < f.minimumResearchArticles &&
       !f.override &&
       `The issue has ${f.researchArticles} research article(s); at least ${f.minimumResearchArticles} are required (HEC). An administrator may override with a justification.`,
+  ]);
+}
+
+// ------------------------------------------------------- publish gate
+
+export interface PublishFacts {
+  submittedReportsFinalRound: number;
+  requiredReports: number;
+  hasAcceptDecision: boolean;
+  doi: string | null;
+  // Every declaration the author made; all must be present.
+  declarations: Record<string, string | null>;
+  galleyKey: string | null;
+  // Result of fetching the public galley URL; null if there is no galley.
+  galleyReachable: boolean | null;
+  publicationBlocked: boolean;
+}
+
+export class PublishGateError extends GateError {
+  constructor(
+    readonly failed: PublishCheck[],
+    reasons: string[],
+  ) {
+    super('publish', reasons);
+    this.failed = failed;
+  }
+
+  override getResponse() {
+    return { ...(super.getResponse() as object), failed: this.failed };
+  }
+}
+
+// The publish gate (DELIVERY_PLAN 3). Pure: given the facts, either returns
+// or throws a PublishGateError naming every failed check. Callers run it
+// before changing anything, so a refused publication changes nothing.
+export function publishGate(f: PublishFacts): void {
+  const checks: [PublishCheck, boolean, string][] = [
+    ['reports', f.submittedReportsFinalRound >= f.requiredReports, `At least ${f.requiredReports} review reports are required in the final round; ${f.submittedReportsFinalRound} submitted.`],
+    ['accept_decision', f.hasAcceptDecision, 'There is no accept decision.'],
+    ['doi', f.doi !== null && f.doi.length > 0, 'No DOI has been minted (place the article in an issue).'],
+    [
+      'declarations',
+      Object.values(f.declarations).every((v) => v !== null && v.trim().length > 0),
+      `Missing declarations: ${Object.entries(f.declarations).filter(([, v]) => !v || !v.trim()).map(([k]) => k).join(', ')}.`,
+    ],
+    ['galley', f.galleyKey !== null, 'There is no galley PDF.'],
+    ['galley_reachable', f.galleyKey === null || f.galleyReachable === true, 'The galley PDF is not publicly reachable.'],
+    ['publication_not_blocked', !f.publicationBlocked, 'An administrator has blocked publication.'],
+  ];
+  const failed = checks.filter(([, ok]) => !ok);
+  if (failed.length > 0) throw new PublishGateError(failed.map(([name]) => name), failed.map(([, , reason]) => reason));
+}
+
+// ------------------------------------------------------ in-house cap
+
+export interface InHouseFacts {
+  year: number;
+  acceptedThisYear: number;
+  inHouseThisYear: number;
+  capPercent: number;
+}
+
+// HEC §5.3: in-house articles at most 10% of a calendar year's accepted
+// articles. Throws if accepting one more in-house article would take the year
+// over the cap. Strict: early in a year a single in-house acceptance is over
+// 10% until enough others have been accepted; an admin override is the way
+// round it, and is audited.
+export function inHouseCapGate(f: InHouseFacts): void {
+  const after = ((f.inHouseThisYear + 1) / (f.acceptedThisYear + 1)) * 100;
+  check('in_house_cap', [
+    after > f.capPercent &&
+      `Accepting this in-house article would make ${f.inHouseThisYear + 1} of ${f.acceptedThisYear + 1} accepted articles in ${f.year} in-house (${after.toFixed(1)}%), over the ${f.capPercent}% cap.`,
   ]);
 }

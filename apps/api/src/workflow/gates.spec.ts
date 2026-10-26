@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   assertCanDecide,
   assertIssueGate,
+  inHouseCapGate,
+  publishGate,
+  PublishGateError,
+  type PublishFacts,
   assertCanDeskReject,
   assertCanInvite,
   assertCanSendToReview,
@@ -153,5 +157,93 @@ describe('assertIssueGate', () => {
 
   it('throws when already published', () => {
     expect(() => assertIssueGate({ ...ok, status: 'published' })).toThrow(/already published/);
+  });
+});
+
+describe('publishGate', () => {
+  const ok: PublishFacts = {
+    submittedReportsFinalRound: 2,
+    requiredReports: 2,
+    hasAcceptDecision: true,
+    doi: '10.XXXXX/agriome.v1i1.1',
+    declarations: { conflict_statement: 'None.', funding_statement: 'Grant.', data_statement: 'NCBI.', ethics_approval: 'N/A', biosafety_approval: 'N/A', ai_disclosure: 'None.', cover_letter: 'Cover.' },
+    galleyKey: 'galleys/x.pdf',
+    galleyReachable: true,
+    publicationBlocked: false,
+  };
+
+  function failed(facts: PublishFacts): string[] {
+    try {
+      publishGate(facts);
+    } catch (e) {
+      if (e instanceof PublishGateError) return e.failed;
+      throw e;
+    }
+    return [];
+  }
+
+  it('passes when every check holds', () => {
+    expect(() => publishGate(ok)).not.toThrow();
+  });
+
+  it('throws with one review in the final round', () => {
+    expect(failed({ ...ok, submittedReportsFinalRound: 1 })).toEqual(['reports']);
+  });
+
+  it('throws with no accept decision', () => {
+    expect(failed({ ...ok, hasAcceptDecision: false })).toEqual(['accept_decision']);
+  });
+
+  it('throws with no DOI', () => {
+    expect(failed({ ...ok, doi: null })).toEqual(['doi']);
+  });
+
+  it('throws when any declaration is null or blank', () => {
+    expect(failed({ ...ok, declarations: { ...ok.declarations, funding_statement: null } })).toEqual(['declarations']);
+    expect(failed({ ...ok, declarations: { ...ok.declarations, ai_disclosure: '  ' } })).toEqual(['declarations']);
+  });
+
+  it('throws with no galley', () => {
+    expect(failed({ ...ok, galleyKey: null, galleyReachable: null })).toEqual(['galley']);
+  });
+
+  it('throws when the galley is not publicly reachable', () => {
+    expect(failed({ ...ok, galleyReachable: false })).toEqual(['galley_reachable']);
+  });
+
+  it('throws when an admin has blocked publication', () => {
+    expect(failed({ ...ok, publicationBlocked: true })).toEqual(['publication_not_blocked']);
+  });
+
+  it('names every failed check at once, in a typed error', () => {
+    const error = (() => {
+      try {
+        publishGate({ ...ok, doi: null, galleyKey: null, galleyReachable: null, hasAcceptDecision: false });
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(error).toBeInstanceOf(PublishGateError);
+    expect(error).toBeInstanceOf(GateError);
+    expect((error as PublishGateError).failed).toEqual(['accept_decision', 'doi', 'galley']);
+    expect((error as PublishGateError).getResponse()).toMatchObject({ gate: 'publish', failed: ['accept_decision', 'doi', 'galley'] });
+  });
+});
+
+describe('inHouseCapGate', () => {
+  it('passes while the year stays at or under 10%', () => {
+    expect(() => inHouseCapGate({ year: 2027, acceptedThisYear: 19, inHouseThisYear: 1, capPercent: 10 })).not.toThrow(); // 2 of 20
+  });
+
+  it('throws when one more would take the year over 10%', () => {
+    expect(() => inHouseCapGate({ year: 2027, acceptedThisYear: 18, inHouseThisYear: 1, capPercent: 10 })).toThrow(/over the 10% cap/); // 2 of 19
+  });
+
+  it('throws for the first acceptance of a year if it is in-house', () => {
+    expect(() => inHouseCapGate({ year: 2027, acceptedThisYear: 0, inHouseThisYear: 0, capPercent: 10 })).toThrow(GateError);
+  });
+
+  it('allows the tenth article to be the first in-house one', () => {
+    expect(() => inHouseCapGate({ year: 2027, acceptedThisYear: 9, inHouseThisYear: 0, capPercent: 10 })).not.toThrow(); // 1 of 10
   });
 });

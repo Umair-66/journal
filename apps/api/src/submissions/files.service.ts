@@ -180,6 +180,53 @@ export class FilesService {
     });
   }
 
+  // A production file from staff: a copyedited manuscript (.docx) or a proof
+  // (.pdf). Production follows acceptance, when the paper is no longer
+  // anonymous, so these are not scrubbed — and never released to reviewers
+  // (not a reviewer file kind). Attached to the final review round.
+  async uploadProduction(
+    auth: AuthContext,
+    submission: SubmissionRow,
+    kind: 'copyedited' | 'proof',
+    file: UploadedFile | undefined,
+    q: Queryable,
+  ): Promise<FileRow> {
+    if (!file) throw new BadRequestException('No file attached');
+    const extension = kind === 'copyedited' ? 'docx' : 'pdf';
+    const name = file.originalname.normalize('NFC').replace(/[\\/\0]/g, '_').slice(0, 255);
+    if (!name.toLowerCase().endsWith(`.${extension}`)) {
+      throw new UnprocessableEntityException(`A ${kind === 'copyedited' ? 'copyedited manuscript' : 'proof'} must be a .${extension} file`);
+    }
+    if (!MAGIC[extension]!.some((m) => file.buffer.subarray(0, m.length).equals(m))) {
+      throw new UnprocessableEntityException(`The file's contents are not a valid .${extension}`);
+    }
+    const sha256 = createHash('sha256').update(file.buffer).digest('hex');
+    const publicId = randomUUID();
+    const key = `submissions/${submission.id}/${publicId}.${extension}`;
+    await this.storage.put(this.env.S3_BUCKET_PRIVATE, key, file.buffer, CONTENT_TYPES[extension]!);
+    const { rows } = await q.query<FileRow>(
+      `INSERT INTO submission_files
+         (public_id, submission_id, round_id, kind, original_name, storage_key, mime_type, size_bytes, sha256, uploaded_by)
+       VALUES ($1, $2, (SELECT id FROM submission_rounds WHERE submission_id = $2 AND round_number = $3),
+               $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *, $3::int AS round_number`,
+      [publicId, submission.id, submission.current_round, kind, name, key, CONTENT_TYPES[extension], file.buffer.length, sha256, auth.user.id],
+    );
+    return rows[0]!;
+  }
+
+  async byId(id: string, q: Queryable = this.db): Promise<FileRow> {
+    const row = await this.db.one<FileRow>('SELECT *, NULL::int AS round_number FROM submission_files WHERE id = $1', [id], q);
+    if (!row) throw new NotFoundException('No such file');
+    return row;
+  }
+
+  // Copies a private file into the public bucket (galleys).
+  async publishCopy(file: FileRow, publicKey: string): Promise<void> {
+    const body = await this.storage.get(this.env.S3_BUCKET_PRIVATE, file.storage_key);
+    await this.storage.put(this.env.S3_BUCKET_PUBLIC, publicKey, body, file.mime_type);
+  }
+
   // Authors may withdraw a file only before it has been attached to a round.
   async deleteByAuthor(auth: AuthContext, submission: SubmissionRow, publicId: string): Promise<void> {
     this.access.assertWritable(submission);

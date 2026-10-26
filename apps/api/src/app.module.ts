@@ -10,6 +10,7 @@ import { JobsModule } from './jobs/jobs.module';
 import { JournalModule } from './journal/journal.module';
 import { MailModule } from './mail/mail.module';
 import { PublicModule } from './public/public.module';
+import { PublishingModule } from './publishing/publishing.module';
 import { SectionsController } from './sections/sections.controller';
 import { SettingsModule } from './settings/settings.service';
 import { StorageModule } from './storage/storage.service';
@@ -28,6 +29,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     EditorialModule,
     JobsModule,
     PublicModule,
+    PublishingModule,
     AdminModule,
     JournalModule,
   ],

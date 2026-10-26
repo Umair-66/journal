@@ -36,6 +36,20 @@ export interface AuthorSubmissionView {
   // Comments the reviewers wrote for the author, released once the editor has
   // decided on that round. "Reviewer 1", "Reviewer 2" — numbered per round.
   reviews: { round_number: number; reviewer: string; comments: string }[];
+  // Copyedits and proofs sent to the author, newest last.
+  production: {
+    id: string;
+    stage: 'copyediting' | 'proofreading';
+    version: number;
+    file_id: string;
+    file_name: string;
+    uploaded_at: string;
+    note: string | null;
+    author_response: 'approved' | 'changes_requested' | null;
+    author_comment: string | null;
+    editor_signed_off: boolean;
+  }[];
+  article: { doi: string | null; slug: string; published_at: string | null } | null;
 }
 
 @Injectable()
@@ -82,6 +96,22 @@ export class AuthorViewService {
       [s.id],
     );
 
+    const { rows: production } = await this.db.query<{
+      id: string; stage: 'copyediting' | 'proofreading'; version: number; file_id: string; file_name: string;
+      uploaded_at: Date; note: string | null; author_response: 'approved' | 'changes_requested' | null;
+      author_comment: string | null; editor_signed_off_at: Date | null;
+    }>(
+      `SELECT p.public_id AS id, p.stage, p.version, f.public_id AS file_id, f.original_name AS file_name, p.uploaded_at,
+              p.note, p.author_response, p.author_comment, p.editor_signed_off_at
+         FROM production_rounds p JOIN submission_files f ON f.id = p.file_id
+        WHERE p.submission_id = $1 ORDER BY p.stage, p.version`,
+      [s.id],
+    );
+    const article = await this.db.one<{ doi: string | null; slug: string; published_at: Date | null }>(
+      'SELECT doi, slug, published_at FROM articles WHERE submission_id = $1',
+      [s.id],
+    );
+
     return {
       id: s.id,
       reference: s.reference,
@@ -116,6 +146,21 @@ export class AuthorViewService {
         reviewer: `Reviewer ${r.n}`,
         comments: r.author_comments,
       })),
+      production: production.map((p) => ({
+        id: p.id,
+        stage: p.stage,
+        version: p.version,
+        file_id: p.file_id,
+        file_name: p.file_name,
+        uploaded_at: p.uploaded_at.toISOString(),
+        note: p.note,
+        author_response: p.author_response,
+        author_comment: p.author_comment,
+        editor_signed_off: p.editor_signed_off_at !== null,
+      })),
+      article: article
+        ? { doi: article.doi, slug: article.slug, published_at: article.published_at?.toISOString() ?? null }
+        : null,
     };
   }
 }

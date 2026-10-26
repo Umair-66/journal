@@ -36,6 +36,9 @@ export interface ArticleOptions {
   galley?: boolean;
   inHouse?: boolean;
   acceptedAt?: string;
+  // Two submitted reports and an accept decision (default), as the publish
+  // gate requires.
+  reviewed?: boolean;
 }
 
 // A submission that went all the way through, with its article row.
@@ -65,6 +68,29 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
     ],
   );
   const submissionId = subs[0]!.id;
+  if (options.reviewed !== false) {
+    const { rows: round } = await db.query<{ id: string }>(
+      `INSERT INTO submission_rounds (submission_id, round_number) VALUES ($1, 1) RETURNING id`,
+      [submissionId],
+    );
+    for (let i = 0; i < 2; i++) {
+      const reviewer = await createUser(db, { roles: ['reviewer'] });
+      const { rows: a } = await db.query<{ id: string }>(
+        `INSERT INTO review_assignments (submission_id, round_id, reviewer_id, assigned_by, status, response_due, review_due, completed_at)
+         VALUES ($1, $2, $3, $4, 'submitted', now(), now(), now()) RETURNING id`,
+        [submissionId, round[0]!.id, reviewer.id, submitter.id],
+      );
+      await db.query(
+        `INSERT INTO review_reports (assignment_id, author_comments, recommendation) VALUES ($1, 'Fine.', 'accept')`,
+        [a[0]!.id],
+      );
+    }
+    await db.query(
+      `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
+       VALUES ($1, $2, $3, 'accept', 'Accepted.')`,
+      [submissionId, round[0]!.id, submitter.id],
+    );
+  }
   const authors = options.authors ?? [{ given_name: 'Ayesha', family_name: 'Malik' }];
   for (const [i, a] of authors.entries()) {
     await db.query(

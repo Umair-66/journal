@@ -33,6 +33,19 @@ export interface AuthorSubmission {
   missing: string[];
   decisions: { round_number: number; decision: DecisionKind; letter_to_author: string; decided_at: string }[];
   reviews: { round_number: number; reviewer: string; comments: string }[];
+  production: {
+    id: string;
+    stage: 'copyediting' | 'proofreading';
+    version: number;
+    file_id: string;
+    file_name: string;
+    uploaded_at: string;
+    note: string | null;
+    author_response: 'approved' | 'changes_requested' | null;
+    author_comment: string | null;
+    editor_signed_off: boolean;
+  }[];
+  article: { doi: string | null; slug: string; published_at: string | null } | null;
 }
 
 export interface SubmissionSummary {

@@ -179,7 +179,7 @@ export async function login(t: TestApp, user: TestUser, { mfa = true } = {}): Pr
 
 export async function loginAs(t: TestApp, options: UserOptions = {}) {
   const needsMfa = (options.roles ?? []).some((r) =>
-    ['site_admin', 'journal_manager', 'editor_in_chief', 'section_editor'].includes(
+    ['site_admin', 'journal_manager', 'editor_in_chief', 'section_editor', 'copyeditor', 'layout_editor', 'proofreader'].includes(
       typeof r === 'string' ? r : r.role,
     ),
   );

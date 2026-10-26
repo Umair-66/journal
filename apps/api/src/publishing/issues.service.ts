@@ -24,7 +24,8 @@ export interface IssueRow {
 // Issue hooks Phase 3 plugs into: DOI minting when an article joins an issue,
 // and the per-article publish gate when the issue goes out.
 export interface IssueHooks {
-  onAssigned?(articleId: string, issue: IssueRow, q: Queryable): Promise<void>;
+  // Returns details (e.g. the DOI minted) recorded with the audit event.
+  onAssigned?(articleId: string, issue: IssueRow, q: Queryable): Promise<Record<string, unknown> | void>;
   beforePublish?(articleId: string, q: Queryable): Promise<void>;
 }
 
@@ -134,8 +135,8 @@ export class IssuesService {
         [issue.id],
       );
       await q.query('UPDATE articles SET issue_id = $2, issue_position = $3 WHERE id = $1', [articleId, issue.id, rows[0]!.next]);
-      await this.hooks.onAssigned?.(articleId, issue, q);
-      await this.log.record(auth, { action: 'admin.issue_article_added', subjectType: 'issue', subjectId: publicId, justification, payload: { article_id: articleId } }, q);
+      const minted = (await this.hooks.onAssigned?.(articleId, issue, q)) ?? {};
+      await this.log.record(auth, { action: 'admin.issue_article_added', subjectType: 'issue', subjectId: publicId, justification, payload: { article_id: articleId, ...minted } }, q);
     });
   }
 

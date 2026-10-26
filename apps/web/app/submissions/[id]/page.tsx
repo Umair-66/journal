@@ -4,6 +4,7 @@ import { FileList } from '@/components/file-upload';
 import { Alert, Badge, Card, Page, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
 import type { AuthorSubmission } from '@/lib/types';
+import { ProductionPanel } from './production-panel';
 import { RevisionPanel } from './revision-panel';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +39,12 @@ export default async function SubmissionPage({
       </p>
 
       {s.stage === 'revision_requested' && <RevisionPanel submission={s} />}
+      {s.production.length > 0 && <ProductionPanel submission={s} />}
+      {s.article?.published_at && (
+        <Alert kind="success">
+          Published. <a href={`/articles/${s.article.slug}`}>View the article</a>
+        </Alert>
+      )}
 
       {s.decisions.length > 0 && (
         <Card title="Decisions">

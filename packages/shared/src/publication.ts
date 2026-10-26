@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ArticleType } from './domain';
 
 export const ARTICLE_KINDS = ['article', 'correction', 'retraction', 'expression_of_concern'] as const;
@@ -126,3 +127,34 @@ export interface BoardMember {
   role: 'editor_in_chief' | 'journal_manager' | 'section_editor';
   section: string | null;
 }
+
+// ------------------------------------------------------------ production
+
+export const PRODUCTION_STAGES = ['copyediting', 'proofreading'] as const;
+export type ProductionStage = (typeof PRODUCTION_STAGES)[number];
+
+export const productionResponseSchema = z
+  .object({
+    approve: z.boolean(),
+    comment: z.string().trim().max(20_000).optional(),
+  })
+  .refine((v) => v.approve || (v.comment ?? '').length >= 5, {
+    path: ['comment'],
+    message: 'Say what needs to change',
+  });
+
+export const productionUploadNoteSchema = z.object({
+  note: z.string().trim().max(5000).optional(),
+});
+
+// The publish gate's checks, by name. A failed gate reports which.
+export const PUBLISH_CHECKS = [
+  'reports',
+  'accept_decision',
+  'doi',
+  'declarations',
+  'galley',
+  'galley_reachable',
+  'publication_not_blocked',
+] as const;
+export type PublishCheck = (typeof PUBLISH_CHECKS)[number];

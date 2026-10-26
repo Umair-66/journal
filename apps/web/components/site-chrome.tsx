@@ -33,6 +33,7 @@ export function SiteHeader({ me }: { me: MeResponse | null }) {
               {holds(me, 'author') && <li><Link href="/submissions">My submissions</Link></li>}
               {holds(me, 'reviewer') && <li><Link href="/reviews">My reviews</Link></li>}
               {holds(me, ...EDITORIAL_ROLES) && <li><Link href="/editorial">Editorial</Link></li>}
+              {holds(me, ...EDITORIAL_ROLES, 'copyeditor', 'layout_editor', 'proofreader') && <li><Link href="/production">Production</Link></li>}
               {holds(me, 'journal_manager', 'site_admin') && <li><Link href="/admin">Admin</Link></li>}
               <li className="ml-auto"><Link href="/account">{me.given_name} {me.family_name}</Link></li>
               <li className="text-stone"><LogoutButton /></li>

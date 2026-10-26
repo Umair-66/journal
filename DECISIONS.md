@@ -501,3 +501,51 @@ decided during the build and is open to review.
   per dashboard; `/journal` opens the most senior one. Switching changes the
   view only — every api call is still authorised on its own merits, so the
   switcher grants nothing.
+
+## 3a — Production stages
+
+- **D-150 Production rounds (default pattern).** Copyedits and proofs are
+  versioned rounds in `production_rounds` (migration 008), like review rounds:
+  staff upload a version, the author approves it or asks for changes with a
+  comment, and a new version is a new row — the history is kept. A new
+  version cannot be uploaded while the author has not answered the current
+  one, nor after it is approved. Every step is audited and the author is
+  emailed.
+- **D-151 Who does what.** Editors (EiC, Journal Manager, the section's
+  editor or the handling editor) can do everything and alone start production
+  and move copyediting → proofreading. Copyeditors upload copyedits; layout
+  editors upload proofs and publish the galley; proofreaders (or editors) give
+  the editor-side proof sign-off. Production staff are journal-wide and see
+  author identities — production follows acceptance, when review is over.
+  Nobody acts on a paper they are an author of. Each guard has 403 tests.
+  Copyeditors, layout editors and proofreaders need MFA (D-023).
+- **D-152 File types.** Copyedits are .docx, proofs .pdf, both checked by
+  magic bytes, stored in the private bucket and attached to the final review
+  round. They are not scrubbed (no longer blind) and are never reviewer file
+  kinds.
+- **D-153 The galley is the signed-off proof.** When the current proof has
+  both the author's approval and an editor's sign-off, publishing the galley
+  copies that exact PDF to the public bucket at `galleys/<article uuid>.pdf`
+  (the default key) and moves the submission to `scheduled`. The key is an
+  unguessable UUID; the object is publicly readable from then on, a few days
+  before the article page goes live — accepted as the cost of the publish gate
+  being able to check the real public URL before publication.
+- **D-154 The article row exists from the start of production**, with a
+  `pending-<uuid>` slug and no DOI, so it can be placed in an issue and carry
+  its galley.
+- **D-155 DOI minting (default).** `DOI_PREFIX/agriome.v{volume}i{issue}.{n}`,
+  minted when the article is placed in an issue (the DOI encodes the issue),
+  stored on the article and never changed; nothing is deposited anywhere. `n`
+  counts minted DOIs in the issue and skips any number already used, so a
+  number is never reused. The issue's own DOI
+  (`DOI_PREFIX/agriome.v{volume}i{issue}`) is minted with its first article.
+  The public slug becomes the DOI suffix. An article with a DOI cannot be
+  removed from its issue (D-130).
+- **D-156 Online first (default).** An article in an issue, with a DOI and a
+  public galley, can be published before the issue, through the publish gate.
+  Its page shows "Online first" — no volume, issue or pages — until the issue
+  is published, then shows them. Publishing an issue publishes its remaining
+  articles through the same gate.
+- **D-157 The production page** shows the next step for whoever opens it, the
+  version history, the public galley URL, and the publish gate's live result
+  (every failing check listed) before the publish button is enabled.

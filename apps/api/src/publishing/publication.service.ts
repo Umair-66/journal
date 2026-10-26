@@ -1,6 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ArticleKind } from '@agriome/shared';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { ApiEnv, ArticleKind } from '@agriome/shared';
+import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
+import { SettingsService } from '../settings/settings.service';
+import { inHouseCapGate, publishGate, type PublishFacts } from '../workflow/gates';
 
 export interface ArticleRow {
   id: string;
@@ -22,18 +25,116 @@ export interface ArticleRow {
   issue_position: number | null;
 }
 
+// Reference numbers and the in-house cap follow the journal's calendar year.
+export const JOURNAL_TIMEZONE = 'Asia/Karachi';
+
+const DECLARATION_COLUMNS = [
+  'cover_letter',
+  'conflict_statement',
+  'funding_statement',
+  'data_statement',
+  'ethics_approval',
+  'biosafety_approval',
+  'ai_disclosure',
+] as const;
+
 // Making an article public. Every path to publication — online first, an
-// issue going out, a notice — ends here, so the side effects are the same:
-// the date is set once, the submission reaches its final stage, and the
-// article becomes searchable.
+// issue going out, a notice — ends in markPublished, so the side effects are
+// the same: the date is set once, the submission reaches its final stage, and
+// the article becomes searchable.
 @Injectable()
 export class PublicationService {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly settings: SettingsService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
+  ) {}
 
   async article(id: string, q: Queryable = this.db, lock = false): Promise<ArticleRow> {
     const row = await this.db.one<ArticleRow>(`SELECT * FROM articles WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id], q);
     if (!row) throw new NotFoundException('No such article');
     return row;
+  }
+
+  galleyUrl(key: string): string {
+    return `${this.env.PUBLIC_FILES_URL}/${key}`;
+  }
+
+  // Google Scholar fetches citation_pdf_url anonymously and gives up on a
+  // redirect or a login page: the galley must answer 200 with a PDF, directly.
+  async galleyReachable(key: string): Promise<boolean> {
+    try {
+      const res = await fetch(this.galleyUrl(key), { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+      await res.body?.cancel();
+      return res.status === 200 && (res.headers.get('content-type') ?? '').startsWith('application/pdf');
+    } catch {
+      return false;
+    }
+  }
+
+  async publishFacts(articleId: string, q: Queryable = this.db): Promise<PublishFacts> {
+    const a = await this.article(articleId, q);
+    const s = await this.db.one<Record<string, string | null> & { current_round: number; publication_blocked_at: Date | null }>(
+      `SELECT * FROM submissions WHERE id = $1`,
+      [a.submission_id],
+      q,
+    );
+    if (!s) throw new NotFoundException('The article has no submission');
+    const reports = await this.db.one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
+        WHERE a.submission_id = $1 AND r.round_number = $2 AND a.status = 'submitted'`,
+      [a.submission_id, s.current_round],
+      q,
+    );
+    const accept = await this.db.one(
+      `SELECT 1 FROM editorial_decisions WHERE submission_id = $1 AND decision = 'accept'`,
+      [a.submission_id],
+      q,
+    );
+    return {
+      submittedReportsFinalRound: reports!.n,
+      requiredReports: await this.settings.number('required_reports', 2, q),
+      hasAcceptDecision: accept !== undefined,
+      doi: a.doi,
+      declarations: Object.fromEntries(DECLARATION_COLUMNS.map((c) => [c, s[c] ?? null])),
+      galleyKey: a.galley_key,
+      galleyReachable: a.galley_key ? await this.galleyReachable(a.galley_key) : null,
+      publicationBlocked: s.publication_blocked_at !== null,
+    };
+  }
+
+  // The publish gate as one function of an article id (DELIVERY_PLAN 3).
+  // Throws PublishGateError naming every failed check; changes nothing.
+  async assertPublishable(articleId: string, q: Queryable = this.db): Promise<void> {
+    publishGate(await this.publishFacts(articleId, q));
+  }
+
+  // The in-house cap as a function of the year: throws if accepting one more
+  // in-house article would take the year over the cap.
+  async assertInHouseCap(year: number, q: Queryable = this.db): Promise<void> {
+    const counts = await this.db.one<{ accepted: number; in_house: number }>(
+      `SELECT count(*)::int AS accepted, count(*) FILTER (WHERE is_in_house)::int AS in_house
+         FROM submissions
+        WHERE accepted_at IS NOT NULL
+          AND extract(year FROM accepted_at AT TIME ZONE '${JOURNAL_TIMEZONE}') = $1`,
+      [year],
+      q,
+    );
+    inHouseCapGate({
+      year,
+      acceptedThisYear: counts!.accepted,
+      inHouseThisYear: counts!.in_house,
+      capPercent: await this.settings.number('in_house_cap_percent', 10, q),
+    });
+  }
+
+  async journalYear(q: Queryable = this.db): Promise<number> {
+    const row = await this.db.one<{ year: number }>(
+      `SELECT extract(year FROM now() AT TIME ZONE '${JOURNAL_TIMEZONE}')::int AS year`,
+      [],
+      q,
+    );
+    return row!.year;
   }
 
   async markPublished(articleId: string, q: Queryable): Promise<void> {

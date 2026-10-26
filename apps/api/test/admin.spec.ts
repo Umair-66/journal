@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type TestAgent from 'supertest/lib/agent';
 import { contributor, editorialWorld, invite, reviewer, sendToReview, submitted } from './fixtures';
 import { createTestApp, createUser, login, loginAs, PASSWORD, randomOrcid, sectionId, type TestApp, uniqueEmail } from './helpers';
@@ -17,6 +17,19 @@ beforeAll(async () => {
 afterAll(async () => {
   await t.close();
 });
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+// Publishing an issue runs the publish gate, which fetches each galley.
+function galleysReachable() {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) =>
+    String(input).startsWith(String(process.env.PUBLIC_FILES_URL))
+      ? new Response('%PDF-1.4', { status: 200, headers: { 'content-type': 'application/pdf' } })
+      : real(input as RequestInfo, init),
+  ));
+}
 
 const WHY = 'Requested in writing by the Editor-in-Chief.';
 
@@ -432,6 +445,7 @@ describe('issues', () => {
 
   it('publishes short only with an override, auditing the override justification separately', async () => {
     const { pub, ids } = await issueWith(4);
+    galleysReachable();
     await admin.post(`/admin/issues/${pub}/publish`).send({ justification: WHY, override: { justification: 'Inaugural issue; board approved four papers.' } }).expect(204);
     const override = await expectAudit(pub, 'admin.issue_gate_overridden', 'Inaugural issue; board approved four papers.');
     expect(override.payload).toMatchObject({ research_articles: 4, minimum: 5 });
@@ -442,6 +456,7 @@ describe('issues', () => {
 
   it('publishes a full issue, making its articles public in order', async () => {
     const { issue, pub, ids } = await issueWith(5);
+    galleysReachable();
     await admin.post(`/admin/issues/${pub}/publish`).send({ justification: WHY }).expect(204);
     await expectAudit(pub, 'admin.issue_published');
     const res = await t.http().get(`/public/issues/${issue.volume}/${issue.number}`).expect(200);
