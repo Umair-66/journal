@@ -35,6 +35,14 @@ describe('.env.example', () => {
 });
 
 describe('apiEnvSchema', () => {
+  it('refuses to run production with rate limits off, deposit checks skipped, or Crossref production outside production', () => {
+    const base = readEnvExample();
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', RATE_LIMIT_ENABLED: 'false' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'true' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'development', CROSSREF_SANDBOX: 'false' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', CROSSREF_SANDBOX: 'false' }).success).toBe(true);
+  });
+
   it('rejects a missing DATABASE_URL', () => {
     const { DATABASE_URL: _omitted, ...rest } = readEnvExample();
     expect(apiEnvSchema.safeParse(rest).success).toBe(false);

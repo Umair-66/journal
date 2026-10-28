@@ -19,7 +19,7 @@
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
     "tailwindcss": "^4.3.3",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@next/env": "^15.5.27",

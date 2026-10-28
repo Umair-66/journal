@@ -21,6 +21,20 @@ const nextConfig = {
   // JavaScript, Googlebot included. Google Scholar reads citation_* tags from
   // <head> only, so every client gets blocking metadata in <head>.
   htmlLimitedBots: /.*/,
+  // Security headers on every page. HSTS is added by Caddy in deployment.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+        ],
+      },
+    ];
+  },
   // The browser talks to the api through this origin, so the session cookie
   // is first-party and the api never needs to be exposed separately.
   async rewrites() {

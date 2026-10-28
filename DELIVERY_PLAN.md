@@ -258,13 +258,13 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Gate tests
 
-- [ ] Publish with one review → throws
-- [ ] Publish with no DOI → throws
-- [ ] Publish with Crossref unconfirmed → throws
-- [ ] Publish with unreachable PDF → throws
-- [ ] Issue with four research articles → blocked; override logs justification
-- [ ] Acceptance pushing in-house over 10% → blocked
-- [ ] Audit event UPDATE or DELETE → database raises
+- [x] Publish with one review → throws
+- [x] Publish with no DOI → throws
+- [x] Publish with Crossref unconfirmed → throws
+- [x] Publish with unreachable PDF → throws
+- [x] Issue with four research articles → blocked; override logs justification
+- [x] Acceptance pushing in-house over 10% → blocked
+- [x] Audit event UPDATE or DELETE → database raises
 
 ### End-to-end (Playwright)
 
@@ -275,10 +275,11 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Hardening pass
 
-- [ ] Dependency audit, OWASP top-10 review, rate limiting on auth and upload
+- [x] Dependency audit, OWASP top-10 review, rate limiting on auth and upload (SECURITY_REVIEW.md)
 - [ ] External penetration test or structured internal one with the findings tracked to closure
 - [ ] Load: 50 concurrent users submitting and reviewing — the ceiling is 30, this is margin
-- [ ] Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads**
+- [x] Backup and restore scripts (`scripts/backup.sh`, `restore.sh`), restore into a fresh database checked in CI (`restore-drill.sh`)
+- [ ] BLOCKED: Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads** — needs the VPS and an off-site target (deploy/README §7)
 - [ ] Log aggregation and alerting wired: deposit failures, gate failures, issue countdown, job queue depth
 
 ## Phase 6 — Beta

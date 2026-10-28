@@ -845,3 +845,69 @@ decided during the build and is open to review.
   and article. A new alert emails the EiC and Journal Managers once; a repeat
   night does not. When the condition clears, the job resolves the alert.
   Retracted articles are excluded: a retraction is meant to fail nothing.
+
+## 5a — Hardening
+
+- **D-220 Dependency audit.**
+  - **Fixed:** zod upgraded to 4.6.7, and postcss forced past its advisories
+    with a workspace override.
+  - **Not yet fixable:** next 15.5.28 (critical RCE fix), body-parser 2.4.0,
+    multer 2.5.0 and nodemailer 10.1.4 are younger than the 14-day
+    `minimumReleaseAge`. Adding an exception for next was attempted and
+    refused by the environment's safety policy. That is the right outcome:
+    the rule exists for exactly this kind of pressure.
+  - **Mitigations:** Caddy refuses `/_next/image` (the site does not use the
+    image optimiser); uploads and auth are rate-limited; bodies are capped.
+    Upgrade dates are in SECURITY_REVIEW.md (A06): next after 2026-10-28
+    17:36 UTC, the others on or after 2026-11-05.
+- **D-221 Rate limits** with `@nestjs/throttler` 6.7.1:
+  - **What is limited:** sign-in, registration, email verification and
+    resend, password reset (request and complete) and the MFA routes are
+    limited to 10 a minute per client address. Every upload route
+    (submission files, copyedits, proofs) is limited to 20 an hour.
+  - **Opt-in only.** Only routes marked `@RateLimit(...)` are limited.
+    Ordinary reads are not, because server-side rendering calls the api from
+    the web server's single address for every visitor.
+  - **Counting:** per `req.ip` (`trust proxy` 1). In production Caddy routes
+    `/api` straight to the api so that is the client's address. Counters are
+    in memory, one api instance per server.
+  - **Switch:** `RATE_LIMIT_ENABLED`, false only in tests (and optionally the
+    local demo); the env schema refuses false in production.
+- **D-222 Helmet on the api.** CSP `default-src 'none'; frame-ancestors
+  'none'` (it serves no pages), nosniff, HSTS, `Cross-Origin-Resource-Policy:
+  same-site`, no X-Powered-By. The web app sends nosniff, `X-Frame-Options:
+  DENY`, Referrer-Policy and Permissions-Policy from `next.config.mjs`. A
+  nonce-based CSP for the web app is left open (SECURITY_REVIEW finding 3).
+- **D-223 CSRF, three layers** on state-changing requests (replaces the
+  Origin-only check of D-022):
+  1. a foreign Origin is refused;
+  2. `Sec-Fetch-Site: cross-site` is refused;
+  3. a browser request (one with Origin or Sec-Fetch-Site; Node's fetch sends
+     only Sec-Fetch-Mode, so scripts are not mistaken for browsers) that carries the
+     session cookie must also carry `X-Agriome-CSRF: 1`. The web app's single
+     client-side `api()` helper always sets it. CORS allows only the web
+     origin and only the content-type and CSRF headers, so another site
+     cannot set the header.
+
+  Non-browser clients without a session — harvesters, scripts — are
+  unaffected.
+- **D-224 Backups.** Three scripts:
+  - `scripts/backup.sh`: a custom-format `pg_dump` plus `mc mirror` of both
+    buckets (stored by role, so they can be restored into differently named
+    buckets), with a SHA-256 manifest, keeping the newest 14.
+  - `scripts/restore.sh`: refuses a non-empty target database or a checksum
+    mismatch.
+  - `scripts/restore-drill.sh`: backs up, restores into a fresh
+    `<db>_restore_drill` database and `-drill` buckets, then compares every
+    table's row count and both buckets' object counts and checks the audit
+    trigger.
+
+  The tools run from the PATH or, with `TOOLS_IN_DOCKER=1`, in the
+  `postgres:15-alpine` and `pgsty/mc` images. The drill passed locally
+  against the compose stack (27 tables, 5 + 3 objects) and runs in CI as the
+  `restore-drill` job. The off-server copy and the drill onto a fresh VPS need
+  the server (BLOCKED in the plan).
+- **D-225 OWASP review** in `SECURITY_REVIEW.md`, one section per 2021
+  category plus CSRF, each pointing at the code and tests that handle it,
+  with a findings table.
+

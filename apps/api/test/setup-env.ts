@@ -22,12 +22,15 @@ const defaults: Record<string, string> = {
   SMTP_PORT: '1025',
   MAIL_FROM: 'noreply@agriome.org',
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
-  // Most suites publish without depositing; test/deposits.spec.ts turns the
-  // deposit checks on.
-  PUBLISH_GATE_SKIP_DEPOSITS: 'true',
 };
 for (const [key, value] of Object.entries(defaults)) process.env[key] ??= value;
 
 process.env.NODE_ENV = 'test';
 process.env.JOBS_ENABLED = 'false';
+// Most suites publish without depositing; test/deposits.spec.ts and
+// test/compliance.spec.ts turn the deposit checks on.
+process.env.PUBLISH_GATE_SKIP_DEPOSITS = 'true';
+// The suite signs in hundreds of times from one address; test/rate-limit.spec.ts
+// turns the limits on.
+process.env.RATE_LIMIT_ENABLED = 'false';
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;

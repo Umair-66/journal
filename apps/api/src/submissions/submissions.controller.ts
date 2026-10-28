@@ -28,6 +28,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { AccessService } from './access.service';
 import { FilesService, type UploadedFile as Upload } from './files.service';
 import { SubmissionsService } from './submissions.service';
+import { RateLimit } from '../common/rate-limit';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
@@ -83,6 +84,7 @@ export class SubmissionsController {
 
   @Post(':id/files')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  @RateLimit('upload')
   async upload(
     @Auth() auth: AuthContext,
     @Param('id', uuid) id: string,

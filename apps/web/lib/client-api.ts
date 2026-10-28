@@ -1,5 +1,7 @@
 'use client';
 
+import { CSRF_HEADER } from '@agriome/shared';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -19,7 +21,8 @@ export async function api<T = unknown>(
 ): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.body !== undefined || init.form ? 'POST' : 'GET'),
-    headers: init.body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    // The CSRF header goes on every call; the api requires it on writes.
+    headers: { [CSRF_HEADER]: '1', ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
     credentials: 'same-origin',
   });

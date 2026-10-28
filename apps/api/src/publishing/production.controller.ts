@@ -7,6 +7,7 @@ import { Auth, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import type { UploadedFile as Upload } from '../submissions/files.service';
 import { ProductionService } from './production.service';
+import { RateLimit } from '../common/rate-limit';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const upload = FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
@@ -42,6 +43,7 @@ export class ProductionController {
   @Post('submissions/:id/copyedits')
   @HttpCode(204)
   @UseInterceptors(upload)
+  @RateLimit('upload')
   copyedit(
     @Auth() auth: AuthContext,
     @Param('id', uuid) id: string,
@@ -60,6 +62,7 @@ export class ProductionController {
   @Post('submissions/:id/proofs')
   @HttpCode(204)
   @UseInterceptors(upload)
+  @RateLimit('upload')
   proof(
     @Auth() auth: AuthContext,
     @Param('id', uuid) id: string,

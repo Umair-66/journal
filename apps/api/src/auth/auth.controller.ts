@@ -26,6 +26,7 @@ import type { AuthContext } from './auth-context';
 import { AuthService } from './auth.service';
 import { AllowWithoutMfa, Auth, Public } from './decorators';
 import { SessionsService } from './sessions.service';
+import { RateLimit } from '../common/rate-limit';
 
 @Controller('auth')
 export class AuthController {
@@ -36,6 +37,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
+  @RateLimit('auth')
   async register(
     @Body(new ZodPipe(registerSchema)) body: z.output<typeof registerSchema>,
     @Req() req: ApiRequest,
@@ -48,6 +50,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
+  @RateLimit('auth')
   @HttpCode(200)
   async login(
     @Body(new ZodPipe(loginSchema)) body: z.output<typeof loginSchema>,
@@ -75,6 +78,7 @@ export class AuthController {
 
   @Public()
   @Post('verify-email')
+  @RateLimit('auth')
   @HttpCode(204)
   async verifyEmail(
     @Body(new ZodPipe(tokenSchema)) body: z.output<typeof tokenSchema>,
@@ -85,6 +89,7 @@ export class AuthController {
 
   @AllowWithoutMfa()
   @Post('verify-email/resend')
+  @RateLimit('auth')
   @HttpCode(204)
   async resendVerification(@Auth() auth: AuthContext) {
     await this.auth.resendVerification(auth);
@@ -92,6 +97,7 @@ export class AuthController {
 
   @Public()
   @Post('password-reset/request')
+  @RateLimit('auth')
   @HttpCode(202)
   async requestReset(
     @Body(new ZodPipe(passwordResetRequestSchema)) body: z.output<typeof passwordResetRequestSchema>,
@@ -102,6 +108,7 @@ export class AuthController {
 
   @Public()
   @Post('password-reset')
+  @RateLimit('auth')
   @HttpCode(204)
   async resetPassword(
     @Body(new ZodPipe(passwordResetSchema)) body: z.output<typeof passwordResetSchema>,
@@ -112,6 +119,7 @@ export class AuthController {
 
   @AllowWithoutMfa()
   @Post('mfa/setup')
+  @RateLimit('auth')
   @HttpCode(200)
   startMfa(@Auth() auth: AuthContext) {
     return this.auth.startMfaEnrolment(auth);
@@ -119,6 +127,7 @@ export class AuthController {
 
   @AllowWithoutMfa()
   @Post('mfa/enable')
+  @RateLimit('auth')
   @HttpCode(204)
   async enableMfa(
     @Auth() auth: AuthContext,
@@ -129,6 +138,7 @@ export class AuthController {
 
   @AllowWithoutMfa()
   @Post('mfa/verify')
+  @RateLimit('auth')
   @HttpCode(204)
   async verifyMfa(
     @Auth() auth: AuthContext,

@@ -21,6 +21,9 @@ export const apiEnvSchema = z.object({
     }),
   // Runs the BullMQ reminder scheduler. Needs Redis. Off in tests.
   JOBS_ENABLED: booleanString.default(true),
+  // Per-address limits on sign-in, registration and uploads. Off only in
+  // tests; refused in production.
+  RATE_LIMIT_ENABLED: booleanString.default(true),
 
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
@@ -40,8 +43,8 @@ export const apiEnvSchema = z.object({
   // Crossref DOI prefix. Placeholder until membership is granted (CLAUDE.md).
   DOI_PREFIX: z
     .string()
-    .regex(/^10\.[^/\s]+$/, 'must look like 10.XXXXX')
-    .default('10.XXXXX'),
+    .regex(/^10\.[^/\s]+$/, 'must look like 10.XXXXX') // preflight-allow: format hint
+    .default('10.XXXXX'), // preflight-allow: default until Crossref assigns a prefix; the env check covers DOI_PREFIX
   // Crossref. Outside production only the sandbox (test.crossref.org) may be
   // used (CLAUDE.md); the schema refuses anything else. With no username,
   // deposits are refused as "not configured" — nothing is ever sent.
@@ -64,6 +67,9 @@ export const apiEnvSchema = z.object({
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV !== 'production' && !env.CROSSREF_SANDBOX) {
     ctx.addIssue({ code: 'custom', path: ['CROSSREF_SANDBOX'], message: 'only the Crossref sandbox may be used outside production' });
+  }
+  if (env.NODE_ENV === 'production' && !env.RATE_LIMIT_ENABLED) {
+    ctx.addIssue({ code: 'custom', path: ['RATE_LIMIT_ENABLED'], message: 'rate limiting cannot be turned off in production' });
   }
   if (env.NODE_ENV === 'production' && env.PUBLISH_GATE_SKIP_DEPOSITS) {
     ctx.addIssue({ code: 'custom', path: ['PUBLISH_GATE_SKIP_DEPOSITS'], message: 'the deposit checks cannot be skipped in production' });
