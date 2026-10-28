@@ -7,6 +7,7 @@ import {
   issueUpdateSchema,
   justified,
   noticeSchema,
+  redepositSchema,
   ROLE_ADMIN_ROLES,
 } from '@agriome/shared';
 import type { z } from 'zod';
@@ -14,6 +15,8 @@ import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { Database } from '../db/database';
+import { DepositsService } from '../deposits/deposits.service';
+import { AdminAudit } from './admin-audit';
 import { IssuesService } from '../publishing/issues.service';
 import { NoticesService } from '../publishing/notices.service';
 
@@ -25,14 +28,17 @@ export class AdminArticlesController {
   constructor(
     private readonly db: Database,
     private readonly notices: NoticesService,
+    private readonly deposits: DepositsService,
+    private readonly log: AdminAudit,
   ) {}
 
-  // Every article and notice, published or not.
+  // Every article and notice, published or not, with its deposit status.
   @Get()
   async list(@Query('q') q?: string) {
     const { rows } = await this.db.query(
       `SELECT a.id, a.kind, coalesce(a.title, s.title) AS title, a.doi, a.slug, a.published_at, a.retracted_at,
-              a.concern_at, a.related_article_id, s.reference, s.stage, i.volume, i.number AS issue
+              a.concern_at, a.related_article_id, s.reference, s.stage, i.volume, i.number AS issue,
+              coalesce((SELECT json_object_agg(d.target, d.status) FROM deposits d WHERE d.article_id = a.id), '{}') AS deposits
          FROM articles a
          LEFT JOIN submissions s ON s.id = a.submission_id
          LEFT JOIN issues i ON i.id = a.issue_id
@@ -48,6 +54,14 @@ export class AdminArticlesController {
   @Post(':id/notices')
   notice(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(noticeSchema)) body: z.output<typeof noticeSchema>) {
     return this.notices.publish(auth, id, body);
+  }
+
+  // Re-trigger a deposit — a failed one, or a fresh one after a change.
+  @Post(':id/redeposit')
+  async redeposit(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(redepositSchema)) body: z.output<typeof redepositSchema>) {
+    const row = body.target === 'crossref' ? await this.deposits.depositCrossref(auth, id) : await this.deposits.preserve(auth, id);
+    await this.log.record(auth, { action: 'admin.redeposit', subjectType: 'article', subjectId: id, justification: body.justification, payload: { target: body.target, status: row.status } });
+    return row;
   }
 }
 

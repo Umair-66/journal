@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Alert, Button, Card, Field, Textarea } from '@/components/ui';
 import { api, ApiError } from '@/lib/client-api';
-import type { ProductionView } from './page';
+import type { DepositView, ProductionView } from './page';
 
 export function ProductionDownload({ submissionId, fileId, name }: { submissionId: string; fileId: string; name: string }) {
   return (
@@ -95,5 +95,50 @@ export function ProductionActions({ view: p }: { view: ProductionView }) {
         </Button>
       )}
     </Card>
+  );
+}
+
+// Crossref and preservation deposits. Sending, reading the submission log
+// and retrying also happen in the background job; these act at once.
+export function DepositActions({ articleId, deposits }: { articleId: string; deposits: DepositView[] }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const crossref = deposits.find((d) => d.target === 'crossref');
+  const preservation = deposits.find((d) => d.target === 'preservation');
+  const base = `/production/articles/${articleId}/deposits`;
+
+  async function act(path: string) {
+    setPending(true);
+    setError(null);
+    try {
+      await api(path, { method: 'POST' });
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Something went wrong');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {error && <Alert>{error}</Alert>}
+      {crossref?.status !== 'submitted' && (
+        <Button disabled={pending} onClick={() => act(`${base}/crossref`)}>
+          {crossref ? 'Deposit with Crossref again' : 'Deposit with Crossref'}
+        </Button>
+      )}
+      {crossref?.status === 'submitted' && (
+        <Button disabled={pending} onClick={() => act(`${base}/crossref/check`)}>
+          Check the Crossref result
+        </Button>
+      )}
+      {preservation?.status !== 'succeeded' && (
+        <Button disabled={pending} onClick={() => act(`${base}/preservation`)}>
+          Deposit for preservation
+        </Button>
+      )}
+    </div>
   );
 }

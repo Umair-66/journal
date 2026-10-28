@@ -21,12 +21,15 @@ export interface IssueRow {
   doi: string | null;
 }
 
-// Issue hooks Phase 3 plugs into: DOI minting when an article joins an issue,
-// and the per-article publish gate when the issue goes out.
+// Issue hooks: DOI minting when an article joins an issue, the per-article
+// publish gate when the issue goes out (Phase 3), and a fresh Crossref
+// deposit once it has (Phase 4).
 export interface IssueHooks {
   // Returns details (e.g. the DOI minted) recorded with the audit event.
   onAssigned?(articleId: string, issue: IssueRow, q: Queryable): Promise<Record<string, unknown> | void>;
   beforePublish?(articleId: string, q: Queryable): Promise<void>;
+  // After the issue is published, for every article in it.
+  afterPublish?(articleId: string, q: Queryable): Promise<void>;
 }
 
 @Injectable()
@@ -41,7 +44,7 @@ export class IssuesService {
   ) {}
 
   useHooks(hooks: IssueHooks): void {
-    this.hooks = hooks;
+    this.hooks = { ...this.hooks, ...hooks };
   }
 
   async list() {
@@ -242,6 +245,7 @@ export class IssuesService {
       }
       await q.query(`UPDATE issues SET status = 'published', published_at = now() WHERE id = $1`, [issue.id]);
       for (const a of articles) await this.publication.markPublished(a.id, q);
+      for (const a of articles) await this.hooks.afterPublish?.(a.id, q);
       await this.log.record(
         auth,
         { action: 'admin.issue_published', subjectType: 'issue', subjectId: publicId, justification, payload: { articles: articles.length, overridden: Boolean(override) } },

@@ -143,6 +143,12 @@ export interface PublishFacts {
   // Required Google Scholar tags the article page would not carry
   // (missingScholarTags); empty when indexable.
   scholarMissing: string[];
+  // Crossref has confirmed the DOI and the preservation service has issued a
+  // receipt. Not required when PUBLISH_GATE_SKIP_DEPOSITS is set (development
+  // only; refused in production by the env schema).
+  depositsRequired: boolean;
+  crossrefConfirmed: boolean;
+  preservationReceipt: boolean;
 }
 
 export class PublishGateError extends GateError {
@@ -182,6 +188,8 @@ export function publishGate(f: PublishFacts): void {
     ['galley', f.galleyKey !== null, 'There is no galley PDF.'],
     ['galley_reachable', f.galleyKey === null || f.galleyReachable === true, 'The galley PDF is not publicly reachable.'],
     ['publication_not_blocked', !f.publicationBlocked, 'An administrator has blocked publication.'],
+    ['crossref_confirmed', !f.depositsRequired || f.crossrefConfirmed, 'Crossref has not confirmed the DOI deposit.'],
+    ['preservation_receipt', !f.depositsRequired || f.preservationReceipt, 'There is no preservation receipt for the article.'],
     ['scholar_tags', scholarMissing.length === 0, `The article page would lack Google Scholar tags: ${scholarMissing.join(', ')}.`],
   ];
   const failed = checks.filter(([, ok]) => !ok);

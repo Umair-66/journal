@@ -30,6 +30,9 @@ const routes: Record<string, unknown> = {
   '/auth/me': me,
   '/production': [{ id, reference: 'AGR-2026-0007', title: 'Root architecture under drought', stage: 'proofreading', accepted_at: '2026-09-01T00:00:00Z', section_title: 'Crop physiology', doi: null, has_galley: false, published_at: null, volume: null, issue: null, latest: { stage: 'proofreading', version: 1, author_response: 'approved', editor_signed_off_at: null } }],
   [`/production/submissions/${id}`]: view,
+  '/production/articles/art1/deposits': [
+    { target: 'crossref', status: 'succeeded', batch_id: 'agriome-b1', receipt_id: null, attempts: 1, message: 'Successfully added', submitted_at: '2026-10-06T00:00:00Z', confirmed_at: '2026-10-06T01:00:00Z', doi_resolved_at: null },
+  ],
 };
 
 beforeEach(() => {
@@ -59,5 +62,23 @@ describe('production pages', () => {
     expect(html).toContain('There is no galley PDF.');
     expect(html).toContain('proof1.pdf');
     expect(html).toContain('DOI 10.XXXXX/agriome.v1i2.3');
+  });
+
+  it('detail shows each deposit’s status and the actions left', async () => {
+    const Page = (await import('../app/production/[id]/page')).default;
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ id }) }));
+    expect(html).toContain('Batch agriome-b1');
+    expect(html).toContain('DOI does not resolve yet');
+    expect(html).toContain('Deposit for preservation');
+    expect(html).toContain('Deposit with Crossref again');
+  });
+
+  it('shows no deposits to a production role that may not make them', async () => {
+    const saved = routes['/production/articles/art1/deposits'];
+    delete routes['/production/articles/art1/deposits'];
+    const Page = (await import('../app/production/[id]/page')).default;
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ id }) }));
+    routes['/production/articles/art1/deposits'] = saved;
+    expect(html).not.toContain('Deposit with Crossref');
   });
 });

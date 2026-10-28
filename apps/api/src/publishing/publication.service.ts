@@ -101,6 +101,22 @@ export class PublicationService {
       galleyReachable: a.galley_key ? await this.galleyReachable(a.galley_key) : null,
       publicationBlocked: s.publication_blocked_at !== null,
       scholarMissing: missingScholarTags(await this.scholarInput(a, s, q)),
+      ...(await this.depositFacts(a.id, q)),
+    };
+  }
+
+  async depositFacts(articleId: string, q: Queryable = this.db) {
+    const d = await this.db.one<{ crossref: boolean; preservation: boolean }>(
+      `SELECT bool_or(target = 'crossref' AND status = 'succeeded') AS crossref,
+              bool_or(target = 'preservation' AND receipt_id IS NOT NULL) AS preservation
+         FROM deposits WHERE article_id = $1`,
+      [articleId],
+      q,
+    );
+    return {
+      depositsRequired: !this.env.PUBLISH_GATE_SKIP_DEPOSITS,
+      crossrefConfirmed: d?.crossref === true,
+      preservationReceipt: d?.preservation === true,
     };
   }
 

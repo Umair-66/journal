@@ -171,6 +171,9 @@ describe('publishGate', () => {
     galleyReachable: true,
     publicationBlocked: false,
     scholarMissing: [],
+    depositsRequired: true,
+    crossrefConfirmed: true,
+    preservationReceipt: true,
   };
 
   function failed(facts: PublishFacts): string[] {
@@ -218,6 +221,18 @@ describe('publishGate', () => {
 
   it('throws when a required Google Scholar tag cannot be resolved', () => {
     expect(failed({ ...ok, scholarMissing: ['citation_author'] })).toEqual(['scholar_tags']);
+  });
+
+  it('throws when Crossref has not confirmed the deposit', () => {
+    expect(failed({ ...ok, crossrefConfirmed: false })).toEqual(['crossref_confirmed']);
+  });
+
+  it('throws when there is no preservation receipt', () => {
+    expect(failed({ ...ok, preservationReceipt: false })).toEqual(['preservation_receipt']);
+  });
+
+  it('skips the deposit checks only when deposits are not required (development)', () => {
+    expect(failed({ ...ok, depositsRequired: false, crossrefConfirmed: false, preservationReceipt: false })).toEqual([]);
   });
 
   it('reports a tag missing only for want of a DOI or galley under that check, once', () => {

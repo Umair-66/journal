@@ -157,5 +157,7 @@ export const PUBLISH_CHECKS = [
   'galley_reachable',
   'publication_not_blocked',
   'scholar_tags',
+  'crossref_confirmed',
+  'preservation_receipt',
 ] as const;
 export type PublishCheck = (typeof PUBLISH_CHECKS)[number];

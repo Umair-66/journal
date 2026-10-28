@@ -39,6 +39,8 @@ export interface ArticleOptions {
   // Two submitted reports and an accept decision (default), as the publish
   // gate requires.
   reviewed?: boolean;
+  // Crossref's schema refuses the 10.XXXXX placeholder; deposit tests use 10.5555.
+  doiPrefix?: string;
 }
 
 // A submission that went all the way through, with its article row.
@@ -100,7 +102,7 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
     );
   }
   const issue = options.issue ?? { volume: 1, number: 1 };
-  const doi = articleDoi('10.XXXXX', issue.volume, issue.number, Math.floor(Math.random() * 1e9));
+  const doi = articleDoi(options.doiPrefix ?? '10.XXXXX', issue.volume, issue.number, Math.floor(Math.random() * 1e9));
   const id = randomUUID();
   await db.query(
     `INSERT INTO articles (id, submission_id, issue_id, slug, doi, published_at, galley_key, issue_position)
@@ -117,5 +119,5 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
     ],
   );
   await db.query('SELECT refresh_article_search($1)', [id]);
-  return { id, submissionId, slug: articleSlug(doi), doi, reference };
+  return { id, submissionId, slug: articleSlug(doi), doi, reference, submitter };
 }

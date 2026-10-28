@@ -42,6 +42,18 @@ export const apiEnvSchema = z.object({
     .string()
     .regex(/^10\.[^/\s]+$/, 'must look like 10.XXXXX')
     .default('10.XXXXX'),
+  // Crossref. Outside production only the sandbox (test.crossref.org) may be
+  // used (CLAUDE.md); the schema refuses anything else. With no username,
+  // deposits are refused as "not configured" — nothing is ever sent.
+  CROSSREF_SANDBOX: booleanString.default(true),
+  CROSSREF_USERNAME: z.string().optional(),
+  CROSSREF_PASSWORD: z.string().optional(),
+  CROSSREF_DEPOSITOR_NAME: z.string().min(1).default('Agriome'),
+  // Crossref mails deposit results here; MAIL_FROM until a monitored address exists.
+  CROSSREF_DEPOSITOR_EMAIL: z.union([z.email(), z.literal('')]).optional(),
+  // Development only: the publish gate skips the Crossref-confirmed and
+  // preservation-receipt checks. Refused in production.
+  PUBLISH_GATE_SKIP_DEPOSITS: booleanString.default(false),
 
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int().positive(),
@@ -49,6 +61,13 @@ export const apiEnvSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.email(),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV !== 'production' && !env.CROSSREF_SANDBOX) {
+    ctx.addIssue({ code: 'custom', path: ['CROSSREF_SANDBOX'], message: 'only the Crossref sandbox may be used outside production' });
+  }
+  if (env.NODE_ENV === 'production' && env.PUBLISH_GATE_SKIP_DEPOSITS) {
+    ctx.addIssue({ code: 'custom', path: ['PUBLISH_GATE_SKIP_DEPOSITS'], message: 'the deposit checks cannot be skipped in production' });
+  }
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

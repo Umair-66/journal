@@ -22,6 +22,9 @@ const defaults: Record<string, string> = {
   SMTP_PORT: '1025',
   MAIL_FROM: 'noreply@agriome.org',
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+  // Most suites publish without depositing; test/deposits.spec.ts turns the
+  // deposit checks on.
+  PUBLISH_GATE_SKIP_DEPOSITS: 'true',
 };
 for (const [key, value] of Object.entries(defaults)) process.env[key] ??= value;
 

@@ -692,3 +692,97 @@ decided during the build and is open to review.
   real MinIO and requires 200 `application/pdf` with no redirect; it passes.
   The post-launch items (Search Console, 30-day Scholar presence check) need
   the live domain and are left unticked.
+
+## 4b — Deposits (Crossref, DOAJ, preservation) against mocks
+
+- **D-190 No real deposit anywhere.** Each service sits behind an interface
+  (`CrossrefClient`, `PreservationClient`, `apps/api/src/deposits/clients.ts`).
+  Every test app overrides both with `MockCrossrefClient` and
+  `MockPreservationClient`. Outside tests: the HTTP Crossref client refuses to
+  send or poll without `CROSSREF_USERNAME`/`CROSSREF_PASSWORD` (none are set
+  anywhere), and the preservation client refuses until a provider is
+  contracted. The env schema refuses `CROSSREF_SANDBOX=false` unless
+  `NODE_ENV=production`, so development and staging can only ever reach
+  `test.crossref.org` (CLAUDE.md).
+- **D-191 Crossref XML, schema 5.3.1.** One `journal` per deposit:
+  `journal_metadata` (title, ISSNs that pass the ISSN pattern, deduplicated),
+  `journal_issue` (date, volume, issue, issue DOI when minted), and
+  `journal_article` (titles, contributors with sequence, affiliation and
+  ORCID, JATS abstract, online publication date, pages, CC BY 4.0 via
+  AccessIndicators `license_ref applies_to="vor"` and `free_to_read`,
+  `doi_data` → the article page). The registrant is the `publisher_name`
+  setting (placeholder until set); the depositor is `CROSSREF_DEPOSITOR_NAME`
+  and `CROSSREF_DEPOSITOR_EMAIL`, falling back to `MAIL_FROM`. The timestamp is
+  milliseconds since the epoch, so every re-deposit is higher.
+- **D-192 Schema validation before every send.** The full 5.3.1 schema set
+  (23 files: Crossref's, JATS, MathML 3, AccessIndicators, fundref, relations,
+  clinical trials, xml.xsd) is vendored in `packages/shared/schemas/crossref`
+  with every `schemaLocation` rewritten to a relative path, so validation is
+  offline. `xmllint-wasm` (libxml2 compiled to WebAssembly, MIT, no native
+  build) validates each deposit before it is sent; a deposit that fails is
+  refused with 422 `crossref_schema` and the errors, and nothing is sent.
+  libxml2's "MathML imported twice" parser warning is ignored.
+- **D-193 The placeholder prefix cannot be deposited.** Crossref's DOI pattern
+  is `10\.[0-9]{4,9}/…`, so `10.XXXXX` fails validation and is refused before
+  sending — a useful guard. Tests that deposit use `10.5555`, Crossref's
+  documented test prefix, set per test (never as the journal's prefix).
+- **D-194 Deposit state** is one row per article and target in `deposits`
+  (migration 009): status pending → submitted → succeeded/failed, the batch id
+  (our `doi_batch_id`), attempts, next attempt, message, confirmed and
+  DOI-resolved times, receipt id, alerted time. Each change is also an audit
+  event on the article.
+- **D-195 Polling and resolution.** `checkCrossref` reads the submission log
+  for the batch (`/servlet/submissionDownload?type=result`); `completed` with
+  every record `Success` is success, any `Failure` is failure, anything else
+  is still pending. On success it fetches `https://doi.org/<doi>` without
+  following redirects and records whether it answers 302 to the article page.
+  A DOI that does not resolve yet does not block anything; the job re-checks
+  it. In tests doi.org is a stubbed fetch.
+- **D-196 Retry and alert.** A failed send or preservation call stays pending
+  with exponential backoff (5, 10, 20, 40, 80 minutes, capped at a day); after
+  six attempts the deposit is failed and the Editor-in-Chief and Journal
+  Managers get a `compliance_alert` email (new template). A Crossref rejection
+  alerts at once. A BullMQ job (`deposits`, every 10 minutes) sends due
+  deposits, polls submitted ones, re-checks resolution and retries
+  preservation.
+- **D-197 Publish gate.** New checks `crossref_confirmed` (status succeeded)
+  and `preservation_receipt` (a receipt id). They are skipped only when
+  `PUBLISH_GATE_SKIP_DEPOSITS=true`, which the env schema refuses in
+  production. `.env.example` sets it for development; the test setup sets it
+  for every suite except `test/deposits.spec.ts`, which runs with the checks
+  on. So the order to publish is: place in an issue (DOI) → galley → Crossref
+  deposit confirmed → preservation receipt → publish.
+- **D-198 Preservation before publication.** The brief puts the preservation
+  receipt in the publish gate, so the galley — already public at an
+  unguessable URL (D-153) — is deposited before the page goes live. Portico
+  and CLOCKSS normally ingest published content; when a provider is chosen
+  their ingest model may require moving this check after publication, which
+  is a one-line gate change.
+- **D-199 Re-deposit on issue publication.** When an issue publishes, its
+  articles gain final pages; a new issue hook (`afterPublish`) queues a fresh
+  Crossref deposit for each article already registered, which the job sends.
+  `IssuesService.useHooks` now merges hooks instead of replacing them.
+- **D-200 DOAJ export only.** `GET /admin/deposits/doaj-export.json` (site
+  admin and Journal Manager) returns DOAJ API v4 article records for published
+  articles (or `?article=<id>`), as a file to upload by hand once the journal
+  is accepted into DOAJ; each export is recorded per article as `submitted`
+  with "upload awaits DOAJ acceptance". The record shape was transcribed into
+  a JSON Schema (`packages/shared/schemas/doaj/incoming-article.schema.json`)
+  from DOAJ's IncomingAPIArticle model, including its prose rules (title
+  required, an eissn or pissn required, ORCID as a URL, at most six keywords),
+  and validated with ajv in tests. DOAJ has no machine-readable schema for this
+  model; the transcription is dated and sourced in the file.
+- **D-201 Deposits panel.** The staff production page shows each deposit's
+  status, batch, receipt and whether the DOI resolves, with buttons to deposit
+  with Crossref, check its result, and deposit for preservation — editors and
+  layout editors only (403 for every other role, tested). Notices have no
+  submission and may be deposited by the Editor-in-Chief and Journal Managers
+  only.
+- **D-202 D-129 unblocked: re-trigger a deposit.** With the deposit services
+  in place, the admin portal's published-articles list shows each article's
+  Crossref, preservation and DOAJ status, and `POST
+  /admin/articles/:id/redeposit` (site admin and Journal Manager, with a
+  justification) re-sends a Crossref or preservation deposit. The
+  `admin.redeposit` audit event is written after the deposit call, with its
+  resulting status. The page also links the DOAJ export.
+

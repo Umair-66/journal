@@ -154,6 +154,13 @@ export const TEMPLATES = {
       'Issue {{issue}} is scheduled for {{scheduled_for}}, {{weeks}} weeks from now. It has {{count}} accepted research article(s); ' +
       'HEC requires at least {{minimum}} per issue.\n\nAssemble the issue:\n{{link}}',
   },
+  compliance_alert: {
+    kind: 'email',
+    description: 'Alert to the Editor-in-Chief and Journal Managers: a failed deposit, or a published article that no longer passes the publish gate.',
+    variables: ['event', 'detail', 'link'],
+    subject: 'Agriome compliance alert: {{event}}',
+    body: '{{event}}.\n\n{{detail}}\n\nCheck the compliance page:\n{{link}}',
+  },
   letter_desk_reject: {
     kind: 'letter',
     description: 'Pre-filled desk-rejection letter. The editor edits it before sending.',

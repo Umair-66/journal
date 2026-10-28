@@ -91,6 +91,12 @@ export const noticeSchema = z.object({
   justification,
 });
 
+// Re-trigger a deposit for a published article (Crossref or preservation).
+export const redepositSchema = z.object({
+  target: z.enum(['crossref', 'preservation']),
+  justification,
+});
+
 // ------------------------------------------------------------- issues
 
 export const issueCreateSchema = z.object({

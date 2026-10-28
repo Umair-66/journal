@@ -19,6 +19,7 @@ interface Row {
   stage: string | null;
   volume: number | null;
   issue: number | null;
+  deposits: Partial<Record<'crossref' | 'doaj' | 'preservation', string>>;
 }
 
 export default async function AdminArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -31,11 +32,15 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
         A correction, retraction or expression of concern is published as a separate notice with its own DOI. The
         original stays online and is linked to it; a retraction puts a banner on the original.
       </p>
+      <p className="font-sans text-sm">
+        <a href="/api/admin/deposits/doaj-export.json">Download DOAJ metadata for every published article</a> (to upload
+        by hand once the journal is accepted into DOAJ).
+      </p>
       <form method="get" className="font-sans text-sm">
         <input name="q" defaultValue={q} placeholder="Title, DOI or reference" className="rounded border border-stone px-2 py-1" />{' '}
         <button className="rounded bg-field px-3 py-1 text-white">Search</button>
       </form>
-      <Table head={['Article', 'DOI', 'Issue', 'Published', 'Status', 'Notice']}>
+      <Table head={['Article', 'DOI', 'Issue', 'Published', 'Status', 'Deposits', 'Actions']}>
         {rows.map((a) => (
           <tr key={a.id} className="border-b border-stone align-top">
             <td className="px-2 py-1">
@@ -50,7 +55,36 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
               {a.retracted_at && <Badge>retracted</Badge>}
               {a.concern_at && <Badge>concern</Badge>}
             </td>
-            <td className="px-2 py-1">
+            <td className="px-2 py-1 text-xs">
+              {a.doi ? (
+                <>
+                  <div>Crossref: {a.deposits.crossref ? label(a.deposits.crossref) : 'none'}</div>
+                  <div>Preservation: {a.deposits.preservation ? label(a.deposits.preservation) : 'none'}</div>
+                  <div>DOAJ: {a.deposits.doaj ? 'exported' : 'none'}</div>
+                </>
+              ) : (
+                '—'
+              )}
+            </td>
+            <td className="space-y-1 px-2 py-1">
+              {a.doi && (
+                <AdminAction
+                  label="Re-trigger a deposit"
+                  variant="secondary"
+                  path={`/admin/articles/${a.id}/redeposit`}
+                  fields={[
+                    {
+                      name: 'target',
+                      label: 'Service',
+                      type: 'select',
+                      options: [
+                        { value: 'crossref', label: 'Crossref' },
+                        { value: 'preservation', label: 'Preservation' },
+                      ],
+                    },
+                  ]}
+                />
+              )}
               {a.kind === 'article' && a.published_at && (
                 <AdminAction
                   label="Publish a notice"

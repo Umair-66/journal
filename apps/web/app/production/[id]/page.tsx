@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ARTICLE_TYPE_LABELS, type ArticleType } from '@agriome/shared';
 import { Alert, Badge, Card, Page, Table, formatDate, label } from '@/components/ui';
-import { load, requireUser } from '@/lib/server-api';
-import { ProductionActions, ProductionDownload } from './production-client';
+import { apiGet, load, requireUser } from '@/lib/server-api';
+import { DepositActions, ProductionActions, ProductionDownload } from './production-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,10 +36,24 @@ export interface ProductionView {
   publishable: { ok: boolean; failed: string[]; reasons: string[] } | null;
 }
 
+export interface DepositView {
+  target: 'crossref' | 'doaj' | 'preservation';
+  status: 'pending' | 'submitted' | 'succeeded' | 'failed';
+  batch_id: string | null;
+  receipt_id: string | null;
+  attempts: number;
+  message: string | null;
+  submitted_at: string | null;
+  confirmed_at: string | null;
+  doi_resolved_at: string | null;
+}
+
 export default async function ProductionItemPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
   const p = await load<ProductionView>(`/production/submissions/${id}`);
+  // Deposits are for editors and layout editors; other production roles see none.
+  const deposits = p.article?.doi ? (await apiGet<DepositView[]>(`/production/articles/${p.article.id}/deposits`)).data : null;
   return (
     <Page title={p.title}>
       <p className="flex flex-wrap gap-3 font-sans text-sm">
@@ -71,6 +85,29 @@ export default async function ProductionItemPage({ params }: { params: Promise<{
               ))}
             </ul>
           )}
+        </Card>
+      )}
+
+      {p.article?.doi && deposits && (
+        <Card title="Deposits">
+          <Table head={['Service', 'Status', 'Detail']}>
+            {(['crossref', 'preservation', 'doaj'] as const).map((target) => {
+              const d = deposits.find((x) => x.target === target);
+              return (
+                <tr key={target} className="border-b border-stone align-top">
+                  <td className="px-2 py-1">{target === 'crossref' ? 'Crossref' : target === 'doaj' ? 'DOAJ (export)' : 'Preservation'}</td>
+                  <td className="px-2 py-1">{d ? label(d.status) : 'Not started'}</td>
+                  <td className="px-2 py-1 text-xs">
+                    {d?.message}
+                    {d?.batch_id && <div>Batch {d.batch_id}</div>}
+                    {d?.receipt_id && <div>Receipt {d.receipt_id}</div>}
+                    {target === 'crossref' && d?.status === 'succeeded' && <div>{d.doi_resolved_at ? 'DOI resolves' : 'DOI does not resolve yet'}</div>}
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+          <DepositActions articleId={p.article.id} deposits={deposits} />
         </Card>
       )}
 

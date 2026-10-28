@@ -147,7 +147,7 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 - [x] Users: list, search, create, assign and revoke roles per section, suspend, reactivate, force password reset, revoke sessions, view activity log, merge duplicates
 - [x] Submissions: view all regardless of stage, suspend (freeze), withdraw, reassign section or editor, override decision with mandatory justification, hard-block publication, flag misconduct
 - [x] Published articles: correction, retraction, expression of concern — original stays online with watermark and a separate citable notice
-- [ ] BLOCKED: Published articles: re-trigger a failed deposit — no deposit integration exists until Phase 4 (Crossref, DOAJ and preservation need real credentials; CLAUDE.md forbids deposits outside production). See DECISIONS.md D-129.
+- [x] Published articles: re-trigger a failed deposit (unblocked in Phase 4, D-202)
 - [x] Issues: create, schedule, assemble, reorder, publish; blocked under five research articles unless overridden with justification
 - [x] Configuration: sections, article types, review form fields, thresholds, email templates, policy pages (markdown editor)
 - [x] Audit log: searchable, filterable, exportable; read-only
@@ -197,12 +197,12 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Crossref
 
-- [ ] XML builder for journal article deposits per Crossref schema; validated against the XSD before any send
-- [ ] CI posts a sample to the Crossref **sandbox** on every build
-- [ ] Live deposit job: POST, store batch id, poll submission log until success or failure, store result
-- [ ] DOI resolution check after success: `doi.org/<doi>` must 302 to the article page
-- [ ] Retry with backoff, then alert
-- [ ] Added to the publish gate: article does not publish until deposit is confirmed
+- [x] XML builder for journal article deposits per Crossref schema; validated against the XSD before any send
+- [ ] BLOCKED: CI posts a sample to the Crossref **sandbox** on every build — needs sandbox credentials, which come with Crossref membership (D-190)
+- [x] Live deposit job: POST, store batch id, poll submission log until success or failure, store result (against the mock client until credentials exist, D-190)
+- [x] DOI resolution check after success: `doi.org/<doi>` must 302 to the article page (doi.org mocked in tests)
+- [x] Retry with backoff, then alert
+- [x] Added to the publish gate: article does not publish until deposit is confirmed
 
 ### OAI-PMH
 
@@ -214,13 +214,14 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### DOAJ
 
-- [ ] Article metadata export per DOAJ's schema; schema-validated
-- [ ] Upload via DOAJ API after the journal is accepted into DOAJ (month 12+); until then, export only
+- [x] Article metadata export per DOAJ's schema; schema-validated
+- [ ] BLOCKED: Upload via DOAJ API after the journal is accepted into DOAJ (month 12+); until then, export only — export built; upload needs DOAJ acceptance and an API key (D-200)
 - [ ] Deposit status stored; alert if absent 7 days after publish
 
 ### Preservation
 
-- [ ] Deposit to Portico or CLOCKSS per article; receipt stored
+- [x] Preservation client interface per article; receipt stored (mock provider, D-190)
+- [ ] BLOCKED: Deposit to Portico or CLOCKSS — no provider contracted yet; the real client is written once one is (Phase 4 entry gate)
 - [ ] Alert if no receipt 14 days after publish
 
 ### Self-audit page
@@ -400,7 +401,7 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 1.4 | Review form, isolation serializers, decisions, revision rounds | Uzair | Done |
 | 1.5 | Phase 1 demo to Dr Chachar — exit gate | Both | Not started |
 | 2.1 | Public portal, all policy routes, DOAJ checkpoints | Uzair | Done |
-| 2.2 | Admin portal | Uzair | Done (deposit re-trigger BLOCKED until Phase 4) |
+| 2.2 | Admin portal | Uzair | Done |
 | 2.3 | Role dashboards | Uzair | Done |
 | 3.1 | Production stages, galleys, DOI minting | Uzair | Done |
 | 3.2 | Publish gate, issue gate, in-house cap | Uzair | Done |

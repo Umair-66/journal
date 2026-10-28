@@ -4,6 +4,7 @@ import { AuditModule } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { ConfigModule } from './config';
 import { DatabaseModule } from './db/database';
+import { DepositsModule } from './deposits/deposits.module';
 import { EditorialModule } from './editorial/editorial.module';
 import { HealthController } from './health/health.controller';
 import { JobsModule } from './jobs/jobs.module';
@@ -31,6 +32,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     JobsModule,
     PublicModule,
     PublishingModule,
+    DepositsModule,
     AdminModule,
     JournalModule,
     OaiModule,

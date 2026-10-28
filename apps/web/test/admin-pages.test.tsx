@@ -69,7 +69,7 @@ const routes: Record<string, unknown> = {
   '/sections': [{ id: 1, slug: 'crop-genetics-genomics', title: 'Crop genetics and genomics', abbreviation: 'GEN', scope: 'GWAS', accepts_submissions: true }],
   '/admin/submissions': [{ id: editorSubmission.id, reference: 'AGR-2026-0001', title: 'Heat tolerance loci', stage: 'under_review', section_title: 'Crop genetics and genomics', submitter: 'Ayesha Malik', handling_editor: null, created_at: '2026-09-01T00:00:00Z', frozen_at: '2026-10-01T00:00:00Z', publication_blocked_at: null, misconduct_flagged_at: null }],
   [`/admin/submissions/${editorSubmission.id}`]: editorSubmission,
-  '/admin/articles': [{ id: 'a1', kind: 'article', title: 'Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1', slug: 'agriome.v1i1.1', published_at: '2026-10-01T00:00:00Z', retracted_at: '2026-10-10T00:00:00Z', concern_at: null, reference: 'AGR-2026-0001', stage: 'published', volume: 1, issue: 1 }],
+  '/admin/articles': [{ id: 'a1', kind: 'article', title: 'Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1', slug: 'agriome.v1i1.1', published_at: '2026-10-01T00:00:00Z', retracted_at: '2026-10-10T00:00:00Z', concern_at: null, reference: 'AGR-2026-0001', stage: 'published', volume: 1, issue: 1, deposits: { crossref: 'failed' } }],
   '/admin/issues': [{ id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', published_at: null, articles: 4, research_articles: 4 }],
   '/admin/issues/33333333-3333-4333-8333-333333333333': {
     id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', doi: null, minimum_research_articles: 5,
@@ -131,7 +131,11 @@ describe('admin pages render', () => {
   });
 
   it('published articles', async () => {
-    expect(await render(() => import('../app/admin/articles/page'), sp())).toContain('retracted');
+    const articles = await render(() => import('../app/admin/articles/page'), sp());
+    expect(articles).toContain('retracted');
+    expect(articles).toContain('Crossref: Failed');
+    expect(articles).toContain('Re-trigger a deposit');
+    expect(articles).toContain('doaj-export.json');
   });
 
   it('issues list and detail, warning when short', async () => {

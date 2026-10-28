@@ -13,6 +13,8 @@ import { Database } from '../src/db/database';
 import { MAIL_TRANSPORT, type MailTransport } from '../src/mail/mailer.service';
 import { OBJECT_STORAGE } from '../src/storage/storage.service';
 import { MemoryStorage } from './memory-storage';
+import { CROSSREF_CLIENT, PRESERVATION_CLIENT } from '../src/deposits/clients';
+import { MockCrossrefClient, MockPreservationClient } from '../src/deposits/mock-clients';
 
 export const PASSWORD = 'correct-horse-battery-staple';
 
@@ -52,6 +54,8 @@ export interface TestApp {
   db: Database;
   mail: CapturingTransport;
   storage: MemoryStorage;
+  crossref: MockCrossrefClient;
+  preservation: MockPreservationClient;
   http: () => TestAgent;
   agent: () => TestAgent;
   close: () => Promise<void>;
@@ -60,11 +64,18 @@ export interface TestApp {
 export async function createTestApp(): Promise<TestApp> {
   const mail = new CapturingTransport();
   const storage = new MemoryStorage();
+  // Never a real deposit: Crossref and preservation are always the mocks.
+  const crossref = new MockCrossrefClient();
+  const preservation = new MockPreservationClient();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAIL_TRANSPORT)
     .useValue(mail)
     .overrideProvider(OBJECT_STORAGE)
     .useValue(storage)
+    .overrideProvider(CROSSREF_CLIENT)
+    .useValue(crossref)
+    .overrideProvider(PRESERVATION_CLIENT)
+    .useValue(preservation)
     .compile();
   const app = moduleRef.createNestApplication();
   configureApp(app, parseApiEnv(process.env));
@@ -76,6 +87,8 @@ export async function createTestApp(): Promise<TestApp> {
     db: app.get(Database),
     mail,
     storage,
+    crossref,
+    preservation,
     http: () => request(server) as unknown as TestAgent,
     agent: () => request.agent(server),
     close: () => app.close(),
