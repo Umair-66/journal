@@ -216,18 +216,18 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 - [x] Article metadata export per DOAJ's schema; schema-validated
 - [ ] BLOCKED: Upload via DOAJ API after the journal is accepted into DOAJ (month 12+); until then, export only — export built; upload needs DOAJ acceptance and an API key (D-200)
-- [ ] Deposit status stored; alert if absent 7 days after publish
+- [x] Deposit status stored; alert if absent 7 days after publish (starts when `doaj_accepted` is set, D-213)
 
 ### Preservation
 
 - [x] Preservation client interface per article; receipt stored (mock provider, D-190)
 - [ ] BLOCKED: Deposit to Portico or CLOCKSS — no provider contracted yet; the real client is written once one is (Phase 4 entry gate)
-- [ ] Alert if no receipt 14 days after publish
+- [x] Alert if no receipt 14 days after publish
 
 ### Self-audit page
 
-- [ ] `/admin/compliance`: every HEC and DOAJ checkpoint as a live green/red assertion — ISSN present, policies at distinct URLs, HTTPS, board members have affiliation and ORCID, last four issues on time, articles per issue, in-house %, deposit status per article
-- [ ] Nightly job re-checks every published article against the full publish gate and alerts on drift
+- [x] `/admin/compliance`: every HEC and DOAJ checkpoint as a live green/red assertion — ISSN present, policies at distinct URLs, HTTPS, board members have affiliation and ORCID, last four issues on time, articles per issue, in-house %, deposit status per article
+- [x] Nightly job re-checks every published article against the full publish gate and alerts on drift
 
 ## Phase 5 — Testing
 

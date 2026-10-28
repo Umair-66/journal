@@ -786,3 +786,62 @@ decided during the build and is open to review.
   `admin.redeposit` audit event is written after the deposit call, with its
   resulting status. The page also links the DOAJ export.
 
+## 4c — Self-audit
+
+- **D-210 `/admin/compliance` is live.** Every load recomputes every
+  checkpoint from the database, settings and the public site; nothing is
+  cached or ticked by hand. Each checkpoint has a source (HEC, DOAJ or both),
+  a state and a reason. The states are pass, fail and **manual**: manual is
+  for a checkpoint no query can decide, and the reason says who decides it
+  (SECP registration, editorial and advisory board separation, mobile layout,
+  which Lighthouse checks). Placeholders are reported as failures with the
+  placeholder value, so the page is red today on ISSN, publisher, contact,
+  funding, HTTPS (in development) and draft policies. That is correct.
+- **D-211 The checkpoints** (REQUIREMENTS §5.3 and §5.6):
+  - **HTTPS:** `WEB_URL` must be https; Caddy redirects HTTP and sends HSTS.
+  - **ISSN:** both numbers real (valid check character, not `0000-0000`) and
+    different from each other.
+  - **Publisher:** name, street and city not placeholders.
+  - **Contact:** a real address that is not free webmail, plus the postal
+    address.
+  - **Funding:** stated.
+  - **Pages:** aims and scope, and author guidelines, published and not
+    marked draft.
+  - **Policies:** each of the twelve has a page answering 200 at
+    `/policies/<slug>` (fetched live from `WEB_URL`), and none is still
+    marked draft.
+  - **Peer-review policy:** names the review type.
+  - **Editorial users:** every active, unsuspended editorial-role user has an
+    affiliation and an ORCID.
+  - **Board page:** at least one listed member, each with degrees recorded;
+    listed members hold a PhD (by their recorded degrees).
+  - **Archive:** every published issue has at least one research article.
+  - **Preservation:** every published article has a receipt.
+  - **Articles per issue:** at least the minimum in each published issue.
+  - **Schedule:** the last four issues that are published or past due were
+    published by their scheduled date (Karachi calendar); one past due and
+    unpublished counts as missed.
+  - **Review reports:** two or more submitted in the final round for each
+    published article.
+  - **In-house share:** at or under the cap for the current journal year.
+  - **English:** by construction.
+
+  A deposit table lists Crossref status and DOI resolution, preservation,
+  DOAJ export, and open alerts for each published article.
+- **D-212 Site admin and Journal Manager only**, like the rest of the admin
+  portal. The Editor-in-Chief gets every alert by email. EiC, section editor,
+  reviewer and author are 403-tested.
+- **D-213 Nightly job** (`compliance`, every 24 hours). It re-runs the full
+  publish gate (`assertPublishable`, including the live galley fetch and the
+  deposit checks) on every published, unretracted article, and opens a
+  `publish_gate_drift` alert naming the failed checks. It also opens:
+  - `preservation_missing`, when there is no receipt 14 days after
+    publication;
+  - `doaj_missing`, when there is no DOAJ deposit 7 days after publication.
+    This one waits until the new `doaj_accepted` setting is 1, because until
+    the journal is in DOAJ every article would alert.
+
+  Alerts live in `compliance_alerts` (migration 010), at most one open per kind
+  and article. A new alert emails the EiC and Journal Managers once; a repeat
+  night does not. When the condition clears, the job resolves the alert.
+  Retracted articles are excluded: a retraction is meant to fail nothing.

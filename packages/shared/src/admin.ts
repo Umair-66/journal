@@ -222,13 +222,15 @@ export const EDITABLE_SETTINGS: Record<
   in_house_cap_percent: { kind: 'number', label: 'In-house cap (% of the year’s accepted articles)', min: 0, max: 10 },
   // §5.3 [REQUIRED]: at least five research articles per issue.
   issue_min_research_articles: { kind: 'number', label: 'Minimum research articles per issue', min: 5, max: 50 },
+  // Phase 4: DOAJ-absence alerts start once the journal is in DOAJ.
+  doaj_accepted: { kind: 'number', label: 'Accepted into DOAJ (1 = yes, 0 = not yet)', min: 0, max: 1 },
 };
 
-// Accepts the 0000-0000 placeholder; otherwise a real ISSN with a valid
+// Accepts the 0000-0000 placeholder; otherwise a real ISSN with a valid (preflight-allow: describes the detector)
 // ISSN check character.
 export function issnValid(value: string): boolean {
   if (!/^\d{4}-\d{3}[\dX]$/.test(value)) return false;
-  if (value === '0000-0000') return true;
+  if (value === '0000-0000') return true; // preflight-allow: the placeholder is valid input until assigned
   const digits = value.replace('-', '');
   const sum = [...digits.slice(0, 7)].reduce((acc, d, i) => acc + Number(d) * (8 - i), 0);
   const check = (11 - (sum % 11)) % 11;

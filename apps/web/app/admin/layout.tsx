@@ -10,6 +10,7 @@ const SECTIONS = [
   ['/admin/issues', 'Issues'],
   ['/admin/config', 'Configuration'],
   ['/admin/audit', 'Audit log'],
+  ['/admin/compliance', 'Compliance'],
 ] as const;
 
 // Site admins and Journal Managers only. The api refuses everyone else (403)

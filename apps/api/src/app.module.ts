@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module';
 import { AuditModule } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
+import { ComplianceModule } from './compliance/compliance.module';
 import { ConfigModule } from './config';
 import { DatabaseModule } from './db/database';
 import { DepositsModule } from './deposits/deposits.module';
@@ -33,6 +34,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     PublicModule,
     PublishingModule,
     DepositsModule,
+    ComplianceModule,
     AdminModule,
     JournalModule,
     OaiModule,

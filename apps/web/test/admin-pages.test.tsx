@@ -70,6 +70,15 @@ const routes: Record<string, unknown> = {
   '/admin/submissions': [{ id: editorSubmission.id, reference: 'AGR-2026-0001', title: 'Heat tolerance loci', stage: 'under_review', section_title: 'Crop genetics and genomics', submitter: 'Ayesha Malik', handling_editor: null, created_at: '2026-09-01T00:00:00Z', frozen_at: '2026-10-01T00:00:00Z', publication_blocked_at: null, misconduct_flagged_at: null }],
   [`/admin/submissions/${editorSubmission.id}`]: editorSubmission,
   '/admin/articles': [{ id: 'a1', kind: 'article', title: 'Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1', slug: 'agriome.v1i1.1', published_at: '2026-10-01T00:00:00Z', retracted_at: '2026-10-10T00:00:00Z', concern_at: null, reference: 'AGR-2026-0001', stage: 'published', volume: 1, issue: 1, deposits: { crossref: 'failed' } }],
+  '/admin/compliance': {
+    summary: { pass: 1, fail: 1, manual: 1 },
+    checks: [
+      { key: 'issn', source: 'HEC and DOAJ', requirement: 'ISSN, both print and online, displayed separately', state: 'fail', reason: 'Placeholder or invalid ISSN (online "0000-0000", print "0000-0000").' },
+      { key: 'https', source: 'DOAJ', requirement: 'HTTPS, with HTTP redirecting to it', state: 'pass', reason: 'The site is served at https://agriome.org.' },
+      { key: 'legal_owner', source: 'HEC', requirement: 'Owned by a registered non-profit society', state: 'manual', reason: 'Outside the system.' },
+    ],
+    articles: [{ id: 'a1', doi: '10.XXXXX/agriome.v1i1.1', title: 'Heat tolerance loci', published_at: '2026-10-01T00:00:00Z', crossref: 'succeeded', doi_resolves: false, preservation: null, doaj: null, open_alerts: ['preservation_missing: No preservation receipt 15 days after publication.'] }],
+  },
   '/admin/issues': [{ id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', published_at: null, articles: 4, research_articles: 4 }],
   '/admin/issues/33333333-3333-4333-8333-333333333333': {
     id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', doi: null, minimum_research_articles: 5,
@@ -148,6 +157,17 @@ describe('admin pages render', () => {
   it.each(['settings', 'sections', 'article-types', 'review-form', 'templates', 'pages'])('configuration tab %s', async (tab) => {
     const html = await render(() => import('../app/admin/config/page'), sp({ tab }));
     expect(html).toContain('Configuration');
+  });
+
+  it('compliance: every checkpoint with its state and reason, and deposits per article', async () => {
+    const html = await render(() => import('../app/admin/compliance/page'));
+    expect(html).toContain('1 pass · 1 fail · 1 checked by hand');
+    expect(html).toContain('ISSN, both print and online, displayed separately');
+    expect(html).toContain('>Fail<');
+    expect(html).toContain('>Pass<');
+    expect(html).toContain('>Manual<');
+    expect(html).toContain('DOI does not resolve yet');
+    expect(html).toContain('No preservation receipt 15 days after publication.');
   });
 
   it('audit log with CSV export link', async () => {
