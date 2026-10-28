@@ -140,6 +140,9 @@ export interface PublishFacts {
   // Result of fetching the public galley URL; null if there is no galley.
   galleyReachable: boolean | null;
   publicationBlocked: boolean;
+  // Required Google Scholar tags the article page would not carry
+  // (missingScholarTags); empty when indexable.
+  scholarMissing: string[];
 }
 
 export class PublishGateError extends GateError {
@@ -160,6 +163,13 @@ export class PublishGateError extends GateError {
 // or throws a PublishGateError naming every failed check. Callers run it
 // before changing anything, so a refused publication changes nothing.
 export function publishGate(f: PublishFacts): void {
+  // A tag missing only because the DOI or galley is missing is reported once,
+  // under that check.
+  const explained = new Set([
+    ...(f.doi ? [] : ['citation_doi', 'citation_abstract_html_url']),
+    ...(f.galleyKey ? [] : ['citation_pdf_url']),
+  ]);
+  const scholarMissing = f.scholarMissing.filter((t) => !explained.has(t));
   const checks: [PublishCheck, boolean, string][] = [
     ['reports', f.submittedReportsFinalRound >= f.requiredReports, `At least ${f.requiredReports} review reports are required in the final round; ${f.submittedReportsFinalRound} submitted.`],
     ['accept_decision', f.hasAcceptDecision, 'There is no accept decision.'],
@@ -172,6 +182,7 @@ export function publishGate(f: PublishFacts): void {
     ['galley', f.galleyKey !== null, 'There is no galley PDF.'],
     ['galley_reachable', f.galleyKey === null || f.galleyReachable === true, 'The galley PDF is not publicly reachable.'],
     ['publication_not_blocked', !f.publicationBlocked, 'An administrator has blocked publication.'],
+    ['scholar_tags', scholarMissing.length === 0, `The article page would lack Google Scholar tags: ${scholarMissing.join(', ')}.`],
   ];
   const failed = checks.filter(([, ok]) => !ok);
   if (failed.length > 0) throw new PublishGateError(failed.map(([name]) => name), failed.map(([, , reason]) => reason));

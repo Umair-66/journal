@@ -17,6 +17,10 @@ const nextConfig = {
   poweredByHeader: false,
   // Linting runs once, from the repo root, in CI.
   eslint: { ignoreDuringBuilds: true },
+  // Next 15 streams metadata into <body> for clients it believes run
+  // JavaScript, Googlebot included. Google Scholar reads citation_* tags from
+  // <head> only, so every client gets blocking metadata in <head>.
+  htmlLimitedBots: /.*/,
   // The browser talks to the api through this origin, so the session cookie
   // is first-party and the api never needs to be exposed separately.
   async rewrites() {

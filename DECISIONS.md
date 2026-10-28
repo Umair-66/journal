@@ -647,3 +647,48 @@ decided during the build and is open to review.
   nine response types validate. The Open Archives online validator and a
   nightly harvest job (the remaining Phase 4 OAI items) need a public staging
   URL and were not attempted.
+
+## 4a — Google Scholar tags
+
+- **D-180 Reference fixture.** `apps/web/test/fixtures/scholar-head.html` is
+  the `<head>` of a live OJS article page in a DOAJ-listed journal (Studia
+  Biologica, ISSN 2311-0783, OJS 2.x), fetched on 2026-10-28 from
+  `publications.lnu.edu.ua/journals/index.php/biology/article/view/1050`
+  (found through the DOAJ article API). The snapshot test compares the set of
+  tag names the article page emits with the fixture's, with two documented
+  differences: the fixture's `citation_date` is the older name for
+  `citation_publication_date` (Scholar accepts both; the brief names the
+  latter), and `citation_author_institution` is not emitted (D-182). Both sets
+  also appear as an inline snapshot, so any added or dropped tag fails CI.
+- **D-181 One builder.** `scholarTags()` in `packages/shared` builds the tags
+  for the article page and `missingScholarTags()` checks them for the publish
+  gate, so a passing gate means the page carries every required tag. Required:
+  title, author, publication_date, journal_title, issn, doi, pdf_url,
+  language, abstract_html_url. Volume, issue and pages are emitted when known
+  but not required, because an online-first article has none yet (Scholar
+  treats them as optional). Authors are `Family, Given`, one tag per
+  contributor in order; dates `YYYY/MM/DD`; language `en` (REQUIREMENTS §5.3:
+  titles and abstracts in English); `citation_issn` once per distinct ISSN (the
+  placeholder `0000-0000` until assigned — never invented); keywords as one
+  `citation_keywords`, as OJS does. The journal title is the constant used by
+  OAI-PMH and the site header.
+- **D-182 No `citation_author_institution`.** Next's metadata API emits each
+  tag name once, with repeated values grouped together, which separates every
+  institution from its author; Scholar pairs them by position. A wrong pairing
+  is worse than none, and the tag is optional.
+- **D-183 Tags in `<head>` for every client.** Next 15 streams metadata into
+  `<body>` for clients it believes run JavaScript, Googlebot among them.
+  `htmlLimitedBots: /.*/` in `next.config.mjs` makes metadata blocking and
+  in-`<head>` for everyone. Verified on a production build with a Googlebot
+  user agent: all fourteen tags in `<head>`, none in `<body>`.
+- **D-184 Publish-gate check `scholar_tags`.** Built from the records (title,
+  contributors, issue, DOI, galley, ISSN settings), not from the page, so it
+  holds before the page exists. A tag missing only because there is no DOI or
+  no galley is reported under that check alone, not twice. `citation_pdf_url`
+  and `citation_abstract_html_url` must be absolute.
+- **D-185 `citation_pdf_url` fetch.** The publish gate already fetches the
+  galley anonymously with redirects off (D-161). The opt-in infrastructure
+  test now also fetches a galley at the exact `citation_pdf_url` form from
+  real MinIO and requires 200 `application/pdf` with no redirect; it passes.
+  The post-launch items (Search Console, 30-day Scholar presence check) need
+  the live domain and are left unticked.

@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { ApiEnv, ArticleKind } from '@agriome/shared';
+import { articleSlug, missingScholarTags, type ApiEnv, type ArticleKind, type ScholarInput } from '@agriome/shared';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
@@ -100,6 +100,35 @@ export class PublicationService {
       galleyKey: a.galley_key,
       galleyReachable: a.galley_key ? await this.galleyReachable(a.galley_key) : null,
       publicationBlocked: s.publication_blocked_at !== null,
+      scholarMissing: missingScholarTags(await this.scholarInput(a, s, q)),
+    };
+  }
+
+  // What the article page's Google Scholar tags are built from, read from the
+  // records rather than the page, so the gate holds before the page exists.
+  async scholarInput(a: ArticleRow, s: Record<string, unknown>, q: Queryable = this.db): Promise<ScholarInput> {
+    const { rows: authors } = await q.query<ScholarInput['authors'][number]>(
+      'SELECT given_name, family_name FROM contributors WHERE submission_id = $1 ORDER BY sort_order',
+      [a.submission_id],
+    );
+    const issue = a.issue_id
+      ? await this.db.one<{ volume: number; number: number }>('SELECT volume, number FROM issues WHERE id = $1', [a.issue_id], q)
+      : undefined;
+    const settings = await this.settings.all(q);
+    return {
+      title: a.title ?? (s.title as string | null) ?? null,
+      authors,
+      published_at: a.published_at ?? new Date(),
+      volume: issue?.volume ?? null,
+      issue: issue?.number ?? null,
+      first_page: a.first_page,
+      last_page: a.last_page,
+      doi: a.doi,
+      pdf_url: a.galley_key ? this.galleyUrl(a.galley_key) : null,
+      abstract_html_url: a.doi ? `${this.env.WEB_URL}/articles/${articleSlug(a.doi)}` : null,
+      issn_online: (settings.issn_online as string | undefined) ?? null,
+      issn_print: (settings.issn_print as string | undefined) ?? null,
+      keywords: (s.keywords as string[] | null) ?? [],
     };
   }
 

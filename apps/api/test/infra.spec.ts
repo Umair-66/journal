@@ -45,6 +45,17 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/pdf');
     });
+
+    it('answers citation_pdf_url as Google Scholar fetches it: 200, application/pdf, no redirect, no auth', async () => {
+      const key = `galleys/${randomUUID()}.pdf`;
+      await storage.put(env.S3_BUCKET_PUBLIC, key, Buffer.from('%PDF-1.4'), 'application/pdf');
+      // The URL the article page puts in citation_pdf_url (PublicService, PublicationService.galleyUrl).
+      const url = `${env.PUBLIC_FILES_URL}/${key}`;
+      expect(url).toMatch(/^https?:\/\//);
+      const res = await fetch(url, { redirect: 'manual' });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('application/pdf');
+    });
   });
 
   describe('Mailpit', () => {

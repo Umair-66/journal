@@ -188,11 +188,11 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Google Scholar `citation_*` tags
 
-- [ ] Reference fixture: copy the `<head>` of a live OJS journal article and commit it as the known-good shape
-- [ ] Tag emitter on the article page: title, author (one per contributor, `Last, First`), publication\_date, journal\_title, issn, volume, issue, firstpage, lastpage, doi, pdf\_url, language, abstract\_html\_url
-- [ ] Snapshot test against the fixture; CI fails on drift
-- [ ] `citation_pdf_url` fetched in the test: must return 200, `application/pdf`, no redirect, no auth
-- [ ] Added to the publish gate
+- [x] Reference fixture: copy the `<head>` of a live OJS journal article and commit it as the known-good shape
+- [x] Tag emitter on the article page: title, author (one per contributor, `Last, First`), publication\_date, journal\_title, issn, volume, issue, firstpage, lastpage, doi, pdf\_url, language, abstract\_html\_url
+- [x] Snapshot test against the fixture; CI fails on drift
+- [x] `citation_pdf_url` fetched in the test: must return 200, `application/pdf`, no redirect, no auth
+- [x] Added to the publish gate
 - [ ] Post-launch: Search Console verified; 30-day job checks Scholar for each DOI and alerts on absence
 
 ### Crossref

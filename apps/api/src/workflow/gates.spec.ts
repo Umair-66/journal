@@ -170,6 +170,7 @@ describe('publishGate', () => {
     galleyKey: 'galleys/x.pdf',
     galleyReachable: true,
     publicationBlocked: false,
+    scholarMissing: [],
   };
 
   function failed(facts: PublishFacts): string[] {
@@ -213,6 +214,17 @@ describe('publishGate', () => {
 
   it('throws when an admin has blocked publication', () => {
     expect(failed({ ...ok, publicationBlocked: true })).toEqual(['publication_not_blocked']);
+  });
+
+  it('throws when a required Google Scholar tag cannot be resolved', () => {
+    expect(failed({ ...ok, scholarMissing: ['citation_author'] })).toEqual(['scholar_tags']);
+  });
+
+  it('reports a tag missing only for want of a DOI or galley under that check, once', () => {
+    const noDoi = ['citation_doi', 'citation_abstract_html_url'];
+    expect(failed({ ...ok, doi: null, scholarMissing: noDoi })).toEqual(['doi']);
+    expect(failed({ ...ok, galleyKey: null, galleyReachable: null, scholarMissing: ['citation_pdf_url'] })).toEqual(['galley']);
+    expect(failed({ ...ok, doi: null, scholarMissing: [...noDoi, 'citation_title'] })).toEqual(['doi', 'scholar_tags']);
   });
 
   it('names every failed check at once, in a typed error', () => {

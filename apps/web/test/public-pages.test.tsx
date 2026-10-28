@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicArticle, PublicArticleSummary, PublicIssue, SiteInfo } from '@agriome/shared';
 
+vi.mock('server-only', () => ({}));
+
 // Render tests for every public route. Each page is an async server
 // component; it is awaited with its params and rendered to static HTML, with
 // the api answered from fixtures.

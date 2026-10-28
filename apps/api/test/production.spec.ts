@@ -258,6 +258,19 @@ describe('publish gate', () => {
     expect((await w.editorAgent.post(`/production/articles/${articleId}/publish`).expect(422)).body.failed).toEqual(['publication_not_blocked']);
   });
 
+  it('refuses publication when a required Google Scholar tag cannot be built from the record', async () => {
+    const w = await accepted();
+    const articleId = await throughGalley(w);
+    const issue = await newIssue();
+    await admin.post(`/admin/issues/${issue.id}/articles`).send({ article_id: articleId, justification: WHY }).expect(204);
+    galleyServer(200);
+    // No contributor with both names → no citation_author → not indexable.
+    await t.db.query(`UPDATE contributors SET given_name = ' ' WHERE submission_id = $1`, [w.id]);
+    const res = await w.editorAgent.post(`/production/articles/${articleId}/publish`).expect(422);
+    expect(res.body.failed).toEqual(['scholar_tags']);
+    expect(res.body.reasons.join(' ')).toContain('citation_author');
+  });
+
   it('runs the publish gate on every unpublished article when an issue goes out', async () => {
     const issue = await newIssue();
     const noGalley = await createArticle(t.db, { published: false, galley: false });

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { NOTICE_LABELS, type NoticeKind, type PublicArticle } from '@agriome/shared';
 import { doiLink, kindLabel } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
+import { articleScholarTags, asMetaOther } from '@/lib/scholar';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,11 @@ const load = async (params: Params) => publicGet<PublicArticle>(`/articles/${enc
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const a = await load(params);
-  return { title: a.title, description: a.abstract?.slice(0, 300) ?? undefined };
+  return {
+    title: a.title,
+    description: a.abstract?.slice(0, 300) ?? undefined,
+    other: asMetaOther(await articleScholarTags(a)),
+  };
 }
 
 const DECLARATIONS: [keyof NonNullable<PublicArticle['declarations']>, string][] = [
