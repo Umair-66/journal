@@ -1,4 +1,4 @@
-# Agriome Delivery Plan
+In progress (restore drill in CI; pen test and VPS drill need the server)
 
 Last updated: 2026-10-21 · Owner: Uzair
 
@@ -406,12 +406,12 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 2.3 | Role dashboards | Uzair | Done |
 | 3.1 | Production stages, galleys, DOI minting | Uzair | Done |
 | 3.2 | Publish gate, issue gate, in-house cap | Uzair | Done |
-| 4.1 | Scholar tags with fixture and snapshot test | Uzair | Not started |
-| 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Not started |
+| 4.1 | Scholar tags with fixture and snapshot test | Uzair | Done (post-launch Scholar checks remain) |
+| 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Done against mocks (CI sandbox BLOCKED: Crossref credentials) |
 | 4.3 | OAI-PMH with validator in CI | Uzair | In progress (endpoint and tests done; validator in CI needs staging) |
-| 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Not started |
-| 5.1 | Isolation and gate test suites green | Uzair | Not started |
-| 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |
+| 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Done against mocks (DOAJ upload and preservation provider BLOCKED) |
+| 5.1 | Isolation and gate test suites green | Uzair | Done |
+| 5.2 | Penetration findings closed, restore drill passed | Uzair | In progress (restore drill in CI; pen test and VPS drill need the server) |
 | 6.1 | Six board members and 20 reviewers onboarded to beta | Dr Chachar | Not started |
 | 6.2 | Dry-run issue published on beta | Both | Not started |
 | 7.1 | All go-live entry gate items confirmed | Dr Chachar | Not started |
