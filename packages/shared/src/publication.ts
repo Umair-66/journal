@@ -14,7 +14,7 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
 };
 
 // 10.PREFIX/agriome.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3. The prefix
-// comes from DOI_PREFIX and stays 10.XXXXX until Crossref assigns one.
+// comes from DOI_PREFIX and stays 10.XXXXX until Crossref assigns one. (preflight-allow: comment)
 export function articleDoi(prefix: string, volume: number, issue: number, n: number): string {
   return `${prefix}/agriome.v${volume}i${issue}.${n}`;
 }

@@ -49,7 +49,7 @@ export default function RegisterPage() {
             <Input name="country" maxLength={2} placeholder="PK" required />
           </Field>
           <Field label="ORCID iD" error={f.orcid} hint="Required for every account.">
-            <Input name="orcid" placeholder="0000-0000-0000-0000" required />
+            <Input name="orcid" placeholder="0000-0000-0000-0000" required /* preflight-allow: format hint */ />
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm">

@@ -376,7 +376,7 @@ export class OaiService {
   // Dublin Core for one article or notice. Creators "Family, Given".
   private async dublinCore(r: RecordRow): Promise<string> {
     const site = await this.settings.all();
-    const issn = (k: string) => String(site[k] ?? '0000-0000');
+    const issn = (k: string) => String(site[k] ?? '0000-0000'); // preflight-allow: fallback if the setting is missing
     const articleUrl = `${this.env.WEB_URL}/articles/${r.slug}`;
     const citation = [
       'AGRIOME — Journal of Agricultural Biosciences',
@@ -391,7 +391,7 @@ export class OaiService {
       ...(r.keywords ?? []).map((k) => text('dc:subject', k)),
       ...(r.section_title ? [text('dc:subject', r.section_title)] : []),
       ...(r.abstract ?? r.notice_text ? [text('dc:description', (r.abstract ?? r.notice_text)!)] : []),
-      text('dc:publisher', String(site.publisher_name ?? '[Publisher name]')),
+      text('dc:publisher', String(site.publisher_name ?? '[Publisher name]')), // preflight-allow: fallback if the setting is missing
       text('dc:date', r.published_at.toISOString().slice(0, 10)),
       text('dc:type', 'Text'),
       text('dc:type', r.kind === 'article' ? 'info:eu-repo/semantics/article' : 'info:eu-repo/semantics/other'),

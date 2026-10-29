@@ -58,10 +58,10 @@ export function SiteFooter({ site }: { site: SiteInfo | null }) {
         <div className="space-y-1">
           <p className="font-serif text-base text-sheet">AGRIOME — Journal of Agricultural Biosciences</p>
           <p data-testid="issn">
-            ISSN {site?.issn_online ?? '0000-0000'} (Online) · ISSN {site?.issn_print ?? '0000-0000'} (Print)
+            ISSN {site?.issn_online ?? '0000-0000'} (Online) · ISSN {site?.issn_print ?? '0000-0000'} (Print){/* preflight-allow: fallback if the api is down; the database check covers the settings */}
           </p>
           <p>
-            Published by {site?.publisher_name ?? '[Publisher name]'}, {site?.publisher_street ?? '[Street address]'},{' '}
+            Published by {site?.publisher_name ?? '[Publisher name]'}, {site?.publisher_street ?? '[Street address]'},{' '}{/* preflight-allow: fallback if the api is down */}
             {site?.publisher_city ?? '[City]'}, {site?.publisher_country ?? 'Pakistan'}
           </p>
         </div>

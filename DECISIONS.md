@@ -911,3 +911,89 @@ decided during the build and is open to review.
   category plus CSRF, each pointing at the code and tests that handle it,
   with a findings table.
 
+## 6–7 preparation — beta seed, preflight, deployment
+
+- **D-230 Test data is marked, not guessed.** Migration 011 adds `is_test` to
+  `users` and `submissions`. `scripts/seed-beta.ts` creates 8 board users
+  (an Editor-in-Chief and a section editor for each of the seven sections),
+  20 reviewers spread over the sections' interests, and 2 test authors:
+  - **Names:** every name says "Test", and every email is
+    `…@beta-test.invalid` (a reserved TLD that can never deliver).
+  - **ORCIDs:** from `0000-0009-…`, which ORCID does not issue, with valid
+    check characters.
+  - **Manuscripts:** 5, titled `[TEST] …`, with fictional abstracts. They are
+    submitted **through the running api**, so they pass the real wizard,
+    scrubber and storage, and get real references.
+
+  Everyone shares one `--password`; staff enrol in MFA as usual. The seed is
+  refused when `WEB_URL` is the production host.
+- **D-231 The wipe respects the audit log.** `scripts/wipe-beta.ts` (dry run
+  by default, `--confirm` to act):
+  - deletes every test submission and everything under it, together with its
+    stored files;
+  - deletes test users with no remaining references. A test user the
+    append-only audit log names as an actor cannot be deleted (foreign key),
+    so they are anonymised ("Removed test account", an `.invalid` email,
+    personal fields cleared) and deactivated instead;
+  - refuses outright if any test article was deposited with Crossref.
+
+  Both scripts export functions, and `test/beta-scripts.spec.ts` seeds through
+  the test api and wipes.
+- **D-232 Preflight.** `scripts/preflight.ts` scans three places for
+  `0000-0000`, `10.XXXXX`, `[Publisher` and `[Street`:
+  - **the site's source:** `apps/api/src`, `apps/web` app, components and
+    lib, and `packages/shared/src`. Not tests, docs or migrations: migrations
+    are history, and their effect is checked in the database;
+  - **the environment;**
+  - **the database:** settings, site pages, email templates, article and
+    issue DOIs.
+
+  A source line that holds a placeholder as logic (a fallback, a detector, a
+  format hint) carries `preflight-allow: <reason>`. There are eleven, each
+  reviewed, and a test asserts the source is otherwise clean.
+
+  In CI it runs with `--warn` and `continue-on-error`. At go-live both are
+  removed, so a placeholder fails the build.
+- **D-233 One image.** The root `Dockerfile` builds the whole workspace once.
+  `api`, `web` and the one-shot `migrate` service all run that image with
+  different commands. Dev dependencies stay in, because the migration runner
+  and the user CLI run through tsx. Per-service slim images are a later
+  optimisation. The container runs as `node` under `tini`.
+- **D-234 Production compose and Caddy.**
+  - **Routing:** Caddy is the only published service. It serves `SITE_DOMAIN`
+    (web; `/api/*` stripped and sent straight to the api so it sees client
+    addresses for rate limits; `/oai`; `/_next/image` refused) and
+    `FILES_DOMAIN` (MinIO, for public galleys and signed links). `www.`
+    redirects to the bare domain.
+  - **Headers:** HSTS for two years with `includeSubDomains` (no `preload`
+    until every subdomain is known to be HTTPS), nosniff, a Referrer-Policy,
+    and the Server header removed.
+  - **Signed links:** the api reaches MinIO at the same https URL browsers
+    use, through a network alias on Caddy, so signed links verify for both.
+  - **Startup order:** `migrate` must finish before the api starts.
+  - **One file for both servers:** domains come from the environment, so the
+    same Caddyfile serves `beta.agriome.org`.
+- **D-235 Deployment guide.** `deploy/README.md` gives the exact steps for a
+  VPS:
+  - the server: SSH hardening, ufw and unattended upgrades;
+  - Docker, DNS records, and `.env.production` from
+    `deploy/env.production.example`, with every secret generated on the
+    server and nothing invented;
+  - starting the stack and checking it with curl;
+  - the first Journal Manager, then real values and the preflight;
+  - nightly backups from cron with an off-server copy, and the quarterly
+    restore drill;
+  - updates.
+
+  Not run against a real server: there is none yet.
+- **D-236 What was and was not verified of the deployment files.**
+  - **Compose:** `docker compose -f docker-compose.prod.yml config` parses with a
+    filled-in env file.
+  - **Image:** the production build (`docker build`) did not complete. The
+    first attempt failed because Docker Hub did not resolve (DNS), and the
+    retry was cut off when the session ended. It has never built.
+  - **Caddyfile:** checked statically only (balanced braces, every directive
+    one Caddy knows). `caddy validate` was not run: Docker is not to be used
+    on this machine for it, and Caddy is not installed. Run
+    `caddy validate --config deploy/Caddyfile --adapter caddyfile` on the
+    server before first start (deploy/README §4).

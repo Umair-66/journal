@@ -127,3 +127,37 @@ jobs:
       - name: Restore drill
         run: bash scripts/restore-drill.sh
 
+  preflight:
+    name: Cutover preflight (warning until go-live)
+    runs-on: ubuntu-latest
+    # Non-blocking now: the placeholders are expected until the real ISSN,
+    # DOI prefix and publisher arrive. At go-live, delete continue-on-error
+    # and drop --warn, so any remaining placeholder fails the build.
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: agriome
+          POSTGRES_PASSWORD: agriome
+          POSTGRES_DB: agriome
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agriome -d agriome"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - name: Placeholders in code, environment and database
+        run: apps/api/node_modules/.bin/tsx scripts/preflight.ts --warn

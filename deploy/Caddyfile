@@ -1,0 +1,58 @@
+# Caddy for agriome.org (or beta.agriome.org: SITE_DOMAIN and FILES_DOMAIN
+# come from the environment). Automatic HTTPS from Let's Encrypt; plain HTTP
+# is redirected to HTTPS by Caddy itself (DOAJ rejects plain HTTP on sight).
+
+{
+	email {$ACME_EMAIL}
+}
+
+(security_headers) {
+	header {
+		# Two years, every subdomain. Add "preload" only once every subdomain
+		# is known to serve HTTPS, and submit to hstspreload.org then.
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+{$SITE_DOMAIN:agriome.org} {
+	import security_headers
+	encode zstd gzip
+
+	# The api, same origin as the site so the session cookie stays first-party.
+	# Routed straight to the api (not through Next's rewrite) so the api sees
+	# the client's address for rate limiting.
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+	# OAI-PMH, where harvesters expect it.
+	handle /oai {
+		reverse_proxy api:4000
+	}
+	# Next's image optimiser is not used; refuse its endpoint outright.
+	handle /_next/image* {
+		respond 404
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+www.{$SITE_DOMAIN:agriome.org} {
+	redir https://{$SITE_DOMAIN:agriome.org}{uri} permanent
+}
+
+# Object storage: public galleys (anonymous, as Google Scholar requires) and
+# signed links to private files. MinIO checks every signature; the private
+# bucket refuses anonymous reads.
+{$FILES_DOMAIN:files.agriome.org} {
+	import security_headers
+	reverse_proxy minio:9000
+}

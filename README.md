@@ -9,6 +9,9 @@ PostgreSQL, Redis, S3-compatible storage.
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for this repository. Read first. |
 | [`DELIVERY_PLAN.md`](DELIVERY_PLAN.md) | Phases, checklists, gates, tracking table. |
 | [`REQUIREMENTS.md`](REQUIREMENTS.md) | What the system must do, tagged [STATED] / [DRAFTED] / [REQUIRED] / [OPEN]. |
+| [`DECISIONS.md`](DECISIONS.md) | Every decision taken while building, with its reason. |
+| [`SECURITY_REVIEW.md`](SECURITY_REVIEW.md) | OWASP top-10 review and open findings. |
+| [`deploy/README.md`](deploy/README.md) | Putting the journal on a VPS: Caddy, TLS, backups. |
 
 ## Layout
 
@@ -65,7 +68,8 @@ If another PostgreSQL already listens on 5432 (a Windows service, say), set
 
 Self-registration creates authors (and readers) only. Create the first
 Journal Manager — and, for a demo, editors and reviewers — from the command
-line; after that a Journal Manager grants roles at `/admin/roles`.
+line; after that a Journal Manager creates users and grants roles at
+`/admin/users`.
 
 ```sh
 pnpm --filter @agriome/api user:create --email jm@example.org \
@@ -131,7 +135,10 @@ the whole publishing path through the api — registration, submission,
 screening, two reviews, acceptance, copyedit, proof, galley, DOI, online
 first, issue publication and a retraction — against real Postgres, MinIO,
 Mailpit and Redis. Run it on a fresh database (`docker compose down -v`, then
-`up -d` and `pnpm db:migrate`). Development only.
+`up -d` and `pnpm db:migrate`), with the deposit checks skipped
+(`PUBLISH_GATE_SKIP_DEPOSITS=true`, as in `.env.example`) and the api started
+with `RATE_LIMIT_ENABLED=false`: the demo signs in more than ten times a
+minute from one address. Development only.
 
 ### OAI-PMH
 
@@ -147,6 +154,47 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to
    Postgres service)
 2. **migrations** — against a throwaway Postgres 15 service container: dry-run,
    apply, verify every table exists, re-run to confirm it is a no-op
+3. **restore-drill** — back up a seeded database and buckets, restore into a
+   fresh database and buckets, compare every table and object
+4. **preflight** — placeholders still in code, environment or database; a
+   warning until go-live, then blocking
+
+### Scholar tags, deposits and the self-audit
+
+- Article pages carry Google Scholar `citation_*` tags in `<head>`;
+  `apps/web/test/scholar-tags.test.tsx` compares them with a live OJS page's
+  head (`apps/web/test/fixtures/scholar-head.html`).
+- Crossref deposits are validated against the vendored 5.3.1 schema
+  (`packages/shared/schemas/crossref`) before sending. Outside production only
+  the sandbox can be reached, and with no `CROSSREF_USERNAME` nothing is sent
+  at all. Tests use mock Crossref and preservation clients.
+- `/admin/compliance` checks every HEC and DOAJ checkpoint live; a nightly job
+  re-runs the publish gate on every published article.
+
+## Backups
+
+`scripts/backup.sh` dumps the database and copies both buckets into
+`BACKUP_DIR`. `scripts/restore.sh <dir>` restores into an empty database.
+`scripts/restore-drill.sh` does both and compares every table and bucket.
+With the compose stack running:
+
+```sh
+TOOLS_IN_DOCKER=1 DOCKER_NETWORK=agriome_default \
+  DATABASE_URL=postgres://agriome:agriome@postgres:5432/agriome S3_ENDPOINT=http://minio:9000 \
+  bash scripts/restore-drill.sh
+```
+
+See `deploy/README.md` for the nightly job and the off-server copy.
+
+## Beta and cutover
+
+- `apps/api/node_modules/.bin/tsx scripts/seed-beta.ts --password '<pp>'`
+  fills a beta with 8 board users, 20 reviewers and 5 manuscripts, all named
+  as tests and marked `is_test`. `scripts/wipe-beta.ts --confirm` removes
+  them. Seeding is refused on the production site.
+- `apps/api/node_modules/.bin/tsx scripts/preflight.ts` fails while
+  `0000-0000`, `10.XXXXX`, `[Publisher` or `[Street` remain in the source, the
+  environment or the database.
 
 ## Dependency policy
 

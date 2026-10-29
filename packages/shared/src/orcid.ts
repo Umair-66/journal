@@ -22,6 +22,6 @@ export const orcidSchema = z
   .trim()
   .transform((value) => value.replace(/^https?:\/\/orcid\.org\//i, '').toUpperCase())
   .refine((value) => ORCID_FORMAT.test(value), {
-    message: 'ORCID iD must look like 0000-0000-0000-0000',
+    message: 'ORCID iD must look like 0000-0000-0000-0000', // preflight-allow: format hint
   })
   .refine(orcidChecksumValid, { message: 'ORCID iD check digit is wrong' });
