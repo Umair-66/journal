@@ -14,7 +14,7 @@ import { SettingsService } from '../settings/settings.service';
 import type { AssignmentRow } from '../editorial/reviewers.service';
 import type { SubmissionRow } from '../submissions/access.service';
 import { AccessService } from '../submissions/access.service';
-import { FilesService } from '../submissions/files.service';
+import { FilesService, type UploadedFile } from '../submissions/files.service';
 import {
   REVIEW_IN_PROGRESS,
   REVIEWER_CAN_DOWNLOAD,
@@ -88,12 +88,55 @@ export class ReviewerService {
          FROM review_reports WHERE assignment_id = $1`,
       [a.id],
     );
+    const attachment = a.attachment_file_id ? await this.files.byId(a.attachment_file_id) : null;
     return toReviewerView({
       assignment: a,
       submission: s!,
       sectionTitle: s!.section_title,
       files: await this.files.list(a.submission_id),
       report: report ?? null,
+      attachment,
+    });
+  }
+
+  // One attachment with the report, while the review is in progress. It goes
+  // to the editors; the author sees it only if an editor forwards it.
+  async uploadAttachment(auth: AuthContext, publicId: string, file: UploadedFile | undefined) {
+    await this.db.tx(async (q) => {
+      const a = await this.own(auth, publicId, q, true);
+      await this.assertWritable(a, q);
+      if (!REVIEW_IN_PROGRESS.includes(a.status)) {
+        throw new ConflictException('An attachment can be added while you are writing the review');
+      }
+      if (a.attachment_file_id) throw new ConflictException('Remove the current attachment before adding another');
+      const row = await this.files.uploadReviewAttachment(auth, a, file, q);
+      await q.query('UPDATE review_assignments SET attachment_file_id = $2 WHERE id = $1', [a.id, row.id]);
+    });
+  }
+
+  // Before the report is submitted the attachment is not part of the record
+  // and may be taken back.
+  async removeAttachment(auth: AuthContext, publicId: string) {
+    await this.db.tx(async (q) => {
+      const a = await this.own(auth, publicId, q, true);
+      await this.assertWritable(a, q);
+      if (!a.attachment_file_id) throw new NotFoundException('There is no attachment');
+      if (!REVIEW_IN_PROGRESS.includes(a.status)) throw new ConflictException('The report is submitted; the attachment is part of it');
+      const file = await this.files.byId(a.attachment_file_id, q);
+      await q.query('UPDATE review_assignments SET attachment_file_id = NULL WHERE id = $1', [a.id]);
+      await q.query('DELETE FROM submission_files WHERE id = $1', [file.id]);
+      await this.audit.record(
+        {
+          actorId: auth.user.id,
+          actorRole: 'reviewer',
+          action: 'review.attachment_removed',
+          subjectType: 'submission',
+          subjectId: a.submission_id,
+          payload: { assignment_id: a.public_id, file_id: file.public_id },
+          meta: auth.meta,
+        },
+        q,
+      );
     });
   }
 

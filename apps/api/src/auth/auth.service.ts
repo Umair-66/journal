@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -11,6 +12,7 @@ import {
   isSelfRegistrable,
   type ApiEnv,
   type MeResponse,
+  type profileUpdateSchema,
   type registerSchema,
 } from '@agriome/shared';
 import type { z } from 'zod';
@@ -53,6 +55,11 @@ interface UserRow {
   email_verified_at: Date | null;
   mfa_secret: string | null;
   mfa_enabled_at: Date | null;
+  title: string | null;
+  expertise: string | null;
+  reviewing_interests: string[] | null;
+  wants_review: boolean;
+  wants_alerts: boolean;
 }
 
 @Injectable()
@@ -98,8 +105,9 @@ export class AuthService {
       }
 
       const { rows } = await q.query<{ id: string }>(
-        `INSERT INTO users (email, password_hash, given_name, family_name, affiliation, country, orcid)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        `INSERT INTO users (email, password_hash, given_name, family_name, affiliation, country, orcid,
+                            title, expertise, wants_review, wants_alerts)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
         [
           body.email,
           passwordHash,
@@ -108,6 +116,10 @@ export class AuthService {
           body.affiliation,
           body.country,
           body.orcid,
+          body.title,
+          body.expertise,
+          body.wants_review,
+          body.wants_alerts,
         ],
       );
       const id = rows[0]!.id;
@@ -123,7 +135,7 @@ export class AuthService {
           action: 'auth.register',
           subjectType: 'user',
           subjectId: id,
-          payload: { roles: [...new Set(body.roles)] },
+          payload: { roles: [...new Set(body.roles)], wants_review: body.wants_review },
           meta,
         },
         q,
@@ -193,7 +205,38 @@ export class AuthService {
       mfa_verified: sessionMfaVerified,
       mfa_required: mfaRequired(roles),
       roles,
+      title: user.title,
+      expertise: user.expertise,
+      reviewing_interests: user.reviewing_interests ?? [],
+      wants_review: user.wants_review,
+      wants_alerts: user.wants_alerts,
     };
+  }
+
+  // The account holder's own profile: title, expertise, reviewing interests
+  // and the two opt-ins. Willingness to review is what puts someone in front
+  // of editors searching for reviewers; it grants nothing.
+  async updateProfile(auth: AuthContext, body: z.output<typeof profileUpdateSchema>): Promise<void> {
+    const changes = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
+    if (Object.keys(changes).length === 0) throw new BadRequestException('Nothing to change');
+    await this.db.tx(async (q) => {
+      const keys = Object.keys(changes);
+      await q.query(
+        `UPDATE users SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`,
+        [auth.user.id, ...keys.map((k) => changes[k])],
+      );
+      await this.audit.record(
+        {
+          actorId: auth.user.id,
+          action: 'user.profile_updated',
+          subjectType: 'user',
+          subjectId: auth.user.id,
+          payload: { fields: keys, wants_review: body.wants_review },
+          meta: auth.meta,
+        },
+        q,
+      );
+    });
   }
 
   // ------------------------------------------------------------ email

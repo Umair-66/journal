@@ -26,7 +26,9 @@ function check(gate: string, reasons: (string | false)[]): void {
   if (failed.length > 0) throw new GateError(gate, failed);
 }
 
-const SCREENABLE: SubmissionStage[] = ['submitted', 'screening'];
+// Awaiting screening: submitted, with a handling editor (Phase 1R), or
+// screened for similarity.
+const SCREENABLE: SubmissionStage[] = ['submitted', 'with_editor', 'screening'];
 
 export interface ScreeningFacts {
   stage: SubmissionStage;
@@ -56,6 +58,28 @@ export function assertCanSendToReview(f: ScreeningFacts): void {
 
 export function assertCanDeskReject(stage: SubmissionStage): void {
   check('desk_reject', [!SCREENABLE.includes(stage) && `The submission is ${stage}, not awaiting screening.`]);
+}
+
+// An author may withdraw until a final decision: while waiting, under review,
+// or asked to revise. Not a draft (it has not been submitted), and not after
+// acceptance, rejection or a desk rejection.
+const WITHDRAWABLE: SubmissionStage[] = ['submitted', 'with_editor', 'screening', 'under_review', 'revision_requested'];
+
+export function assertCanWithdraw(stage: SubmissionStage): void {
+  check('withdraw', [
+    !WITHDRAWABLE.includes(stage) &&
+      (stage === 'incomplete'
+        ? 'This draft has not been submitted, so there is nothing to withdraw.'
+        : `The submission is ${stage.replace(/_/g, ' ')}: a decision has been made and it can no longer be withdrawn. Write to the editorial office.`),
+  ]);
+}
+
+// A handling editor is assigned from submission until a decision.
+export function assertCanAssignHandlingEditor(stage: SubmissionStage): void {
+  check('handling_editor', [
+    !['submitted', 'with_editor', 'screening', 'under_review', 'revision_requested'].includes(stage) &&
+      `A handling editor cannot be assigned while the submission is ${stage.replace(/_/g, ' ')}.`,
+  ]);
 }
 
 export function assertCanInvite(stage: SubmissionStage): void {

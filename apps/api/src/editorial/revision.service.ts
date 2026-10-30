@@ -8,6 +8,7 @@ import {
   Post,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { CLEAN_REVISION_KINDS } from '@agriome/shared';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import { Auth } from '../auth/decorators';
@@ -42,7 +43,7 @@ export class RevisionService {
       );
       const kinds = new Set(pending.map((r) => r.kind));
       const missing = [
-        !kinds.has('revision') && 'revised manuscript',
+        !CLEAN_REVISION_KINDS.some((k) => kinds.has(k)) && 'revised manuscript',
         !kinds.has('response_to_reviewers') && 'response to reviewers',
       ].filter((m): m is string => m !== false);
       if (missing.length > 0) {

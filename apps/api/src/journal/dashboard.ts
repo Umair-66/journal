@@ -85,7 +85,7 @@ export class DashboardService {
               (SELECT count(*)::int FROM review_assignments a
                 WHERE a.submission_id = s.id AND (a.status = 'overdue' OR (a.status = 'invited' AND a.response_due < now()))) AS overdue,
               CASE
-                WHEN s.stage IN ('submitted', 'screening') THEN 'Awaiting screening'
+                WHEN s.stage IN ('submitted', 'with_editor', 'screening') THEN 'Awaiting screening'
                 WHEN s.stage = 'under_review' AND (SELECT count(*) FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
                      WHERE a.submission_id = s.id AND r.round_number = s.current_round AND a.status = 'submitted') >= $6
                   THEN 'Reports in: ready for a decision'
@@ -100,7 +100,7 @@ export class DashboardService {
               END AS reason
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
         WHERE ${scope} AND s.frozen_at IS NULL
-          AND s.stage IN ('submitted', 'screening', 'under_review', 'accepted')
+          AND s.stage IN ('submitted', 'with_editor', 'screening', 'under_review', 'accepted')
         ORDER BY s.submitted_at`,
       [...args, await this.settings.number('required_reports', 2)],
     );

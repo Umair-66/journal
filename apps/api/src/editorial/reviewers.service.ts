@@ -4,7 +4,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { INVITATION_RESPONSE_DAYS, REVIEW_PERIOD_DAYS, type ReviewStatus } from '@agriome/shared';
+import {
+  INVITATION_RESPONSE_DAYS,
+  REVIEW_PERIOD_DAYS,
+  type inviteByEmailSchema,
+  type peopleSearchSchema,
+  type ReviewStatus,
+} from '@agriome/shared';
+import type { z } from 'zod';
+import { AuthService } from '../auth/auth.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService, type AuditEvent } from '../audit/audit.service';
 import { type AuthContext, editorialRole } from '../auth/auth-context';
@@ -14,6 +22,15 @@ import { AccessService, type SubmissionRow } from '../submissions/access.service
 import { assertCanInvite, assertNoConflict } from '../workflow/gates';
 
 const CO_AUTHORSHIP_YEARS = 3;
+
+// The set-password link for an account made by invitation; the
+// account_created email says 72 hours. A reviewer who misses it uses
+// "forgot password".
+const INVITED_ACCOUNT_LINK_HOURS = 72;
+
+// People search covers these roles (and anyone willing to review), not every
+// account: editors have no business looking up authors' addresses.
+const SEARCHABLE_ROLES = ['reviewer', 'section_editor', 'editor_in_chief', 'journal_manager'];
 
 export interface AssignmentRow {
   id: string;
@@ -32,6 +49,8 @@ export interface AssignmentRow {
   reminders_sent: number;
   last_reminder_at: Date | null;
   escalated_at: Date | null;
+  attachment_file_id: string | null;
+  attachment_forwarded_at: Date | null;
 }
 
 export interface ReviewerSearch {
@@ -60,6 +79,7 @@ export class ReviewersService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly settings: SettingsService,
+    private readonly authService: AuthService,
   ) {}
 
   // ------------------------------------------------------------ search
@@ -77,12 +97,15 @@ export class ReviewersService {
       affiliation: string | null;
       country: string | null;
       reviewing_interests: string[] | null;
+      expertise: string | null;
+      has_reviewer_role: boolean;
       active_load: number;
       completed_last_year: number;
       declined_last_year: number;
       in_this_round: boolean;
     }>(
-      `SELECT u.id, u.given_name, u.family_name, u.email, u.affiliation, u.country, u.reviewing_interests,
+      `SELECT u.id, u.given_name, u.family_name, u.email, u.affiliation, u.country, u.reviewing_interests, u.expertise,
+              EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') AS has_reviewer_role,
               (SELECT count(*)::int FROM review_assignments a
                 WHERE a.reviewer_id = u.id AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load,
               (SELECT count(*)::int FROM review_assignments a
@@ -95,9 +118,11 @@ export class ReviewersService {
                        WHERE a.reviewer_id = u.id AND a.submission_id = $1 AND r.round_number = $2) AS in_this_round
          FROM users u
         WHERE u.is_active
-          AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer')
+          -- reviewers, and people who said at registration they are willing
+          AND (EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') OR u.wants_review)
           AND ($3::text IS NULL
                OR EXISTS (SELECT 1 FROM unnest(u.reviewing_interests) i WHERE i ILIKE '%' || $3 || '%')
+               OR u.expertise ILIKE '%' || $3 || '%'
                OR (u.given_name || ' ' || u.family_name) ILIKE '%' || $3 || '%')
           AND ($4::text IS NULL OR u.country = upper($4))
           AND ($5::text IS NULL OR u.affiliation ILIKE '%' || $5 || '%')
@@ -186,14 +211,18 @@ export class ReviewersService {
       this.access.assertWritable(s);
       assertCanInvite(s.stage);
 
-      const isReviewer = await this.db.one(
-        `SELECT 1 FROM users u JOIN user_roles r ON r.user_id = u.id AND r.role = 'reviewer'
-          WHERE u.id = $1 AND u.is_active`,
+      const candidate = await this.db.one<{ has_role: boolean; wants_review: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') AS has_role,
+                u.wants_review
+           FROM users u WHERE u.id = $1 AND u.is_active`,
         [reviewerId],
         q,
       );
-      if (!isReviewer) throw new UnprocessableEntityException('That user is not an active reviewer');
+      if (!candidate || (!candidate.has_role && !candidate.wants_review)) {
+        throw new UnprocessableEntityException('That user is not an active reviewer');
+      }
       assertNoConflict(await this.conflicts(reviewerId, s, q));
+      if (!candidate.has_role) await this.grantReviewerRole(auth, reviewerId, s.id, q);
 
       const existing = await this.db.one(
         `SELECT 1 FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
@@ -214,6 +243,120 @@ export class ReviewersService {
     });
     await this.sendInvitation(assignment, s);
     return { id: assignment.public_id };
+  }
+
+  // Invites someone by email (Phase 1R). An existing account is used, and
+  // given the reviewer role if it lacks it; otherwise an account is created
+  // with the reviewer role only and a set-password link. The conflict check
+  // runs before anything is kept: a conflicted invitation leaves no account.
+  async inviteByEmail(auth: AuthContext, submissionId: string, body: z.output<typeof inviteByEmailSchema>) {
+    const { assignment, s, userId, created } = await this.db.tx(async (q) => {
+      const s = await this.access.asEditor(auth, submissionId, q, true);
+      this.access.assertWritable(s);
+      assertCanInvite(s.stage);
+
+      let user = await this.db.one<{ id: string; is_active: boolean }>('SELECT id, is_active FROM users WHERE email = $1', [body.email], q);
+      let created = false;
+      if (!user) {
+        const clash = await this.db.one('SELECT 1 FROM users WHERE orcid = $1', [body.orcid], q);
+        if (clash) throw new ConflictException('An account with this ORCID iD exists under another email address; invite that account');
+        const { rows } = await q.query<{ id: string; is_active: boolean }>(
+          `INSERT INTO users (email, given_name, family_name, affiliation, country, orcid)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, is_active`,
+          [body.email, body.given_name, body.family_name, body.affiliation, body.country, body.orcid],
+        );
+        user = rows[0]!;
+        created = true;
+        await this.audit.record(
+          {
+            actorId: auth.user.id,
+            actorRole: editorialRole(auth),
+            action: 'user.created_by_invitation',
+            subjectType: 'user',
+            subjectId: user.id,
+            payload: { email: body.email },
+            meta: auth.meta,
+          },
+          q,
+        );
+      }
+      if (!user.is_active) throw new UnprocessableEntityException('That account is suspended');
+
+      const hasRole = await this.db.one(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role = 'reviewer'`, [user.id], q);
+      assertNoConflict(await this.conflicts(user.id, s, q));
+      if (!hasRole) await this.grantReviewerRole(auth, user.id, s.id, q);
+
+      const existing = await this.db.one(
+        `SELECT 1 FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
+          WHERE a.submission_id = $1 AND r.round_number = $2 AND a.reviewer_id = $3`,
+        [s.id, s.current_round, user.id],
+        q,
+      );
+      if (existing) throw new ConflictException('This reviewer has already been invited in this round');
+      const assignment = await this.createAssignment(
+        s,
+        user.id,
+        auth.user.id,
+        { actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
+        q,
+        { by_email: true, account_created: created },
+      );
+      return { assignment, s, userId: user.id, created };
+    });
+    if (created) await this.authService.sendPasswordLink(userId, 'account_created', INVITED_ACCOUNT_LINK_HOURS);
+    await this.sendInvitation(assignment, s);
+    return { id: assignment.public_id, account_created: created };
+  }
+
+  // Inviting someone to review is what makes them a reviewer: the role is
+  // granted by the inviting editor, recorded against the account.
+  private async grantReviewerRole(auth: AuthContext, userId: string, submissionId: string, q: Queryable) {
+    await q.query(`INSERT INTO user_roles (user_id, role, granted_by) VALUES ($1, 'reviewer', $2)`, [userId, auth.user.id]);
+    await this.audit.record(
+      {
+        actorId: auth.user.id,
+        actorRole: editorialRole(auth),
+        action: 'role.granted',
+        subjectType: 'user',
+        subjectId: userId,
+        payload: { role: 'reviewer', via: 'review_invitation', submission_id: submissionId },
+        meta: auth.meta,
+      },
+      q,
+    );
+  }
+
+  // ------------------------------------------------------------ people
+
+  // Registered reviewers, editors and willing reviewers by role, name,
+  // email or expertise, with how many reviews each has open.
+  async people(params: z.output<typeof peopleSearchSchema>) {
+    if (params.role && !SEARCHABLE_ROLES.includes(params.role)) {
+      throw new UnprocessableEntityException(`People search covers ${SEARCHABLE_ROLES.join(', ')}`);
+    }
+    const { rows } = await this.db.query(
+      `SELECT u.id, u.title, u.given_name, u.family_name, u.email, u.affiliation, u.country, u.expertise,
+              coalesce(u.reviewing_interests, '{}') AS reviewing_interests, u.wants_review,
+              coalesce(array_agg(DISTINCT r.role::text) FILTER (WHERE r.role IS NOT NULL), '{}') AS roles,
+              (SELECT count(*)::int FROM review_assignments a
+                WHERE a.reviewer_id = u.id AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load
+         FROM users u LEFT JOIN user_roles r ON r.user_id = u.id
+        WHERE u.is_active AND u.merged_into_id IS NULL
+          AND (EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role::text = ANY($3::text[])) OR u.wants_review)
+          AND ($1::text IS NULL
+               OR EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role::text = $1)
+               OR ($1 = 'reviewer' AND u.wants_review))
+          AND ($2::text IS NULL
+               OR (u.given_name || ' ' || u.family_name) ILIKE '%' || $2 || '%'
+               OR u.email ILIKE '%' || $2 || '%'
+               OR u.expertise ILIKE '%' || $2 || '%'
+               OR EXISTS (SELECT 1 FROM unnest(u.reviewing_interests) i WHERE i ILIKE '%' || $2 || '%'))
+        GROUP BY u.id
+        ORDER BY active_load, u.family_name, u.given_name
+        LIMIT 50`,
+      [params.role ?? null, params.q || null, SEARCHABLE_ROLES],
+    );
+    return rows;
   }
 
   // Shared with automatic re-invitation on resubmission, where the actor is

@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ABSTRACT_WORD_LIMITS,
+  checklistFor,
   wordCount,
   type ArticleType,
   formatReference,
@@ -15,13 +17,17 @@ import {
   type metadataSchema,
   type submissionTypeSchema,
   type submitSchema,
+  type withdrawSchema,
 } from '@agriome/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
+import { SettingsService } from '../settings/settings.service';
+import { assertCanWithdraw } from '../workflow/gates';
 import { AccessService, type SubmissionRow } from './access.service';
+import { FilesService } from './files.service';
 import { AuthorViewService } from './views/author-view';
 
 type TypeBody = z.output<typeof submissionTypeSchema>;
@@ -50,6 +56,8 @@ export class SubmissionsService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly views: AuthorViewService,
+    private readonly settings: SettingsService,
+    private readonly files: FilesService,
   ) {}
 
   private role(auth: AuthContext) {
@@ -59,12 +67,12 @@ export class SubmissionsService {
   // ------------------------------------------------------------- step 1
 
   async create(auth: AuthContext, body: TypeBody): Promise<{ id: string }> {
-    await this.assertSectionOpen(body.section_id);
+    await this.assertSectionOpen(body.section_id, body.subtopic);
     return this.db.tx(async (q) => {
       const { rows } = await q.query<{ id: string }>(
-        `INSERT INTO submissions (section_id, article_type, title, abstract, submitter_id)
-         VALUES ($1, $2, '', '', $3) RETURNING id`,
-        [body.section_id, body.article_type, auth.user.id],
+        `INSERT INTO submissions (section_id, article_type, subtopic, title, abstract, submitter_id)
+         VALUES ($1, $2, $3, '', '', $4) RETURNING id`,
+        [body.section_id, body.article_type, body.subtopic, auth.user.id],
       );
       const id = rows[0]!.id;
       await this.audit.record(
@@ -84,13 +92,14 @@ export class SubmissionsService {
   }
 
   async updateType(auth: AuthContext, id: string, body: TypeBody): Promise<void> {
-    await this.assertSectionOpen(body.section_id);
+    await this.assertSectionOpen(body.section_id, body.subtopic);
     await this.db.tx(async (q) => {
       const s = await this.draft(auth, id, q);
-      await q.query('UPDATE submissions SET section_id = $2, article_type = $3 WHERE id = $1', [
+      await q.query('UPDATE submissions SET section_id = $2, article_type = $3, subtopic = $4 WHERE id = $1', [
         s.id,
         body.section_id,
         body.article_type,
+        body.subtopic,
       ]);
       await this.record(auth, s.id, 'submission.type_updated', { ...body }, q);
     });
@@ -157,6 +166,7 @@ export class SubmissionsService {
   async submit(auth: AuthContext, id: string, body: SubmitBody): Promise<{ reference: string }> {
     const result = await this.db.tx(async (q) => {
       const s = await this.draft(auth, id, q, true);
+      const checklist = await this.confirmedChecklist(body.checklist, q);
       const missing = await this.missingItems(s, q);
       if (missing.length > 0) {
         throw new UnprocessableEntityException({ message: 'The submission is not complete', missing });
@@ -183,7 +193,7 @@ export class SubmissionsService {
         `UPDATE submissions
             SET stage = 'submitted', reference = $2, submitted_at = now(), is_in_house = $3, checklist = $4
           WHERE id = $1`,
-        [s.id, reference, inHouse, JSON.stringify(body.checklist)],
+        [s.id, reference, inHouse, JSON.stringify(checklist)],
       );
       await this.record(auth, s.id, 'submission.submitted', { reference, is_in_house: inHouse }, q);
       return { reference, submission: s };
@@ -199,6 +209,57 @@ export class SubmissionsService {
     await this.notifyCoAuthors(submission, reference, auth.user.email);
     await this.notify.toEditors(submission.id, reference, 'New submission received', submission.title);
     return { reference };
+  }
+
+  // Every item the journal's review model requires must be ticked (400
+  // otherwise, like any validation failure). What is stored is what was
+  // required and confirmed.
+  private async confirmedChecklist(ticks: Record<string, boolean>, q: Queryable): Promise<Record<string, true>> {
+    const items = checklistFor(await this.settings.reviewModel(q));
+    const unticked = items.filter((i) => ticks[i.key] !== true);
+    if (unticked.length > 0) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        issues: unticked.map((i) => ({ path: `checklist.${i.key}`, message: 'Every checklist item must be confirmed' })),
+      });
+    }
+    return Object.fromEntries(items.map((i) => [i.key, true as const]));
+  }
+
+  // ---------------------------------------------------------- withdraw
+
+  // The author withdraws before a final decision (assertCanWithdraw). Open
+  // review invitations are cancelled and their reviewers told; the editors
+  // are told why.
+  async withdraw(auth: AuthContext, id: string, body: z.output<typeof withdrawSchema>): Promise<void> {
+    const { s, cancelled } = await this.db.tx(async (q) => {
+      const s = await this.access.asSubmitter(auth, id, q, true);
+      this.access.assertWritable(s);
+      assertCanWithdraw(s.stage);
+      await q.query(
+        `UPDATE submissions SET stage = 'withdrawn', withdrawn_at = now(), withdrawal_reason = $2, closed_at = now()
+          WHERE id = $1`,
+        [s.id, body.reason],
+      );
+      const { rows: cancelled } = await q.query<{ id: string; reviewer_id: string }>(
+        `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'The author withdrew the manuscript'
+          WHERE submission_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')
+          RETURNING id, reviewer_id`,
+        [s.id],
+      );
+      await this.record(
+        auth,
+        s.id,
+        'submission.withdrawn',
+        { reason: body.reason, from_stage: s.stage, reviews_cancelled: cancelled.length },
+        q,
+      );
+      return { s, cancelled };
+    });
+    for (const a of cancelled) {
+      await this.notify.user(a.reviewer_id, 'review_cancelled', () => ({}), { submissionId: s.id, assignmentId: a.id });
+    }
+    await this.notify.toEditors(s.id, s.reference ?? '', 'Withdrawn by the author', body.reason);
   }
 
   // Lists what still blocks submission, in wizard order.
@@ -278,6 +339,17 @@ export class SubmissionsService {
     return this.views.build(s, await this.missingItems(s));
   }
 
+  // A signed link to one of the author's files. A reviewer's attachment only
+  // once released to the author, and under its neutral name (403 otherwise).
+  async authorFileUrl(auth: AuthContext, id: string, fileId: string) {
+    const s = await this.access.asSubmitter(auth, id);
+    const file = await this.files.byPublicId(s.id, fileId);
+    if (file.kind !== 'review_attachment') return this.files.signedUrl(file);
+    const released = (await this.views.releasedAttachments(s.id)).find((a) => a.public_id === fileId);
+    if (!released) throw new ForbiddenException('This file is not available to you');
+    return this.files.signedUrl(file, released.name);
+  }
+
   // ------------------------------------------------------------- helpers
 
   // From article_type_settings (editable in the admin portal); §2.4 default.
@@ -297,13 +369,21 @@ export class SubmissionsService {
     return s;
   }
 
-  private async assertSectionOpen(sectionId: number): Promise<void> {
-    const section = await this.db.one<{ accepts_submissions: boolean }>(
-      'SELECT accepts_submissions FROM sections WHERE id = $1',
+  // The section must be open, and the sub-topic one of its own: required
+  // when it lists any, refused when it lists none.
+  private async assertSectionOpen(sectionId: number, subtopic: string | null): Promise<void> {
+    const section = await this.db.one<{ accepts_submissions: boolean; subtopics: string[] }>(
+      'SELECT accepts_submissions, subtopics FROM sections WHERE id = $1',
       [sectionId],
     );
     if (!section) throw new BadRequestException('No such section');
     if (!section.accepts_submissions) throw new ConflictException('This section is not accepting submissions');
+    const invalid = (message: string) =>
+      new BadRequestException({ message: 'Validation failed', issues: [{ path: 'subtopic', message }] });
+    if (section.subtopics.length === 0 && subtopic !== null) throw invalid('This section has no sub-topics');
+    if (section.subtopics.length > 0 && (subtopic === null || !section.subtopics.includes(subtopic))) {
+      throw invalid('Choose one of the section’s sub-topics');
+    }
   }
 
   private record(auth: AuthContext, id: string, action: string, payload: Record<string, unknown>, q: Queryable) {

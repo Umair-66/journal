@@ -15,19 +15,53 @@ import { FilesService, toFileView } from '../files.service';
 // Identity is a property of the view (CLAUDE.md rule 2). This serializer is
 // an allowlist: every field is named here, and reviewer identity — names,
 // emails, ids, assignment ids, invitation dates, editor-only comments,
-// conflict declarations, scores — is never selected. A JSON-walk test
+// conflict declarations, scores — is never selected. Nor are editors'
+// internal notes (a separate table nothing here reads) or reviewers'
+// attachments, unless an editor has forwarded one. A JSON-walk test
 // (test/isolation.spec.ts) proves it.
+
+// Audit actions the author's timeline may show, and how. Only the action
+// and its time are read — never the actor or the payload.
+const TIMELINE_EVENTS: Record<string, string> = {
+  'submission.created': 'Draft started',
+  'submission.submitted': 'Submitted',
+  'submission.handling_editor_assigned': 'With the handling editor',
+  'decision.send_to_review': 'Sent for peer review',
+  'decision.desk_reject': 'Decision: declined without external review',
+  'decision.accept': 'Decision: accept',
+  'decision.minor_revision': 'Decision: minor revision',
+  'decision.major_revision': 'Decision: major revision',
+  'decision.reject': 'Decision: reject',
+  'admin.decision_overridden': 'Decision recorded',
+  'submission.resubmitted': 'Revision submitted',
+  'submission.withdrawn': 'Withdrawn',
+  'admin.submission_withdrawn': 'Withdrawn by the journal',
+  'production.started': 'In production',
+  'production.copyedit_uploaded': 'Copyedited text sent to you',
+  'production.proof_uploaded': 'Proof sent to you',
+  'production.published_online_first': 'Published online',
+};
+
+export interface ReleasedAttachment {
+  file_id: string;
+  public_id: string;
+  round_number: number;
+  reviewer: string;
+  name: string;
+}
 export interface AuthorSubmissionView {
   id: string;
   reference: string | null;
   stage: SubmissionStage;
   section: { id: number; title: string };
   article_type: ArticleType;
+  subtopic: string | null;
   title: string;
   abstract: string;
   keywords: string[];
   current_round: number;
   submitted_at: string | null;
+  withdrawn_at: string | null;
   contributors: ContributorView[];
   declarations: Record<string, string | null>;
   files: SubmissionFileView[];
@@ -35,7 +69,10 @@ export interface AuthorSubmissionView {
   decisions: { round_number: number; decision: DecisionKind; letter_to_author: string; decided_at: string }[];
   // Comments the reviewers wrote for the author, released once the editor has
   // decided on that round. "Reviewer 1", "Reviewer 2" — numbered per round.
-  reviews: { round_number: number; reviewer: string; comments: string }[];
+  // attachment: only when an editor has forwarded one.
+  reviews: { round_number: number; reviewer: string; comments: string; attachment?: { id: string; name: string } }[];
+  // What has happened, without who did it.
+  timeline: { at: string; event: string }[];
   // Copyedits and proofs sent to the author, newest last.
   production: {
     id: string;
@@ -81,10 +118,10 @@ export class AuthorViewService {
         ORDER BY d.decided_at`,
       [s.id],
     );
-    const { rows: reviews } = await this.db.query<{ round_number: number; n: string; author_comments: string }>(
+    const { rows: reviews } = await this.db.query<{ round_number: number; n: string; author_comments: string; assignment_id: string }>(
       `SELECT r.round_number,
               row_number() OVER (PARTITION BY r.id ORDER BY a.id) AS n,
-              rep.author_comments
+              rep.author_comments, a.id AS assignment_id
          FROM review_reports rep
          JOIN review_assignments a ON a.id = rep.assignment_id
          JOIN submission_rounds r ON r.id = a.round_id
@@ -111,6 +148,17 @@ export class AuthorViewService {
       'SELECT doi, slug, published_at FROM articles WHERE submission_id = $1',
       [s.id],
     );
+    const attachments = await this.releasedAttachments(s.id);
+    const { rows: events } = await this.db.query<{ occurred_at: Date; action: string }>(
+      `SELECT occurred_at, action FROM audit_events
+        WHERE subject_type = 'submission' AND subject_id = $1 AND action = ANY($2::text[])
+        ORDER BY id`,
+      [s.id, Object.keys(TIMELINE_EVENTS)],
+    );
+    const timeline = events.map((e) => ({ at: e.occurred_at.toISOString(), event: TIMELINE_EVENTS[e.action]! }));
+    if (article?.published_at && !events.some((e) => e.action === 'production.published_online_first')) {
+      timeline.push({ at: article.published_at.toISOString(), event: 'Published' });
+    }
 
     return {
       id: s.id,
@@ -118,11 +166,13 @@ export class AuthorViewService {
       stage: s.stage,
       section: { id: section!.id, title: section!.title },
       article_type: s.article_type,
+      subtopic: s.subtopic,
       title: s.title,
       abstract: s.abstract,
       keywords: s.keywords,
       current_round: s.current_round,
       submitted_at: s.submitted_at?.toISOString() ?? null,
+      withdrawn_at: s.withdrawn_at?.toISOString() ?? null,
       contributors,
       declarations: {
         cover_letter: s.cover_letter,
@@ -133,7 +183,7 @@ export class AuthorViewService {
         biosafety_approval: s.biosafety_approval,
         ai_disclosure: s.ai_disclosure,
       },
-      files: (await this.files.list(s.id)).map(toFileView),
+      files: (await this.files.list(s.id)).filter((f) => f.kind !== 'review_attachment').map(toFileView),
       missing,
       decisions: decisions.map((d) => ({
         round_number: d.round_number,
@@ -141,11 +191,16 @@ export class AuthorViewService {
         letter_to_author: d.letter_to_author,
         decided_at: d.decided_at.toISOString(),
       })),
-      reviews: reviews.map((r) => ({
-        round_number: r.round_number,
-        reviewer: `Reviewer ${r.n}`,
-        comments: r.author_comments,
-      })),
+      reviews: reviews.map((r) => {
+        const attachment = attachments.find((x) => x.assignment_id === r.assignment_id);
+        return {
+          round_number: r.round_number,
+          reviewer: `Reviewer ${r.n}`,
+          comments: r.author_comments,
+          ...(attachment ? { attachment: { id: attachment.public_id, name: attachment.name } } : {}),
+        };
+      }),
+      timeline,
       production: production.map((p) => ({
         id: p.id,
         stage: p.stage,
@@ -162,5 +217,42 @@ export class AuthorViewService {
         ? { doi: article.doi, slug: article.slug, published_at: article.published_at?.toISOString() ?? null }
         : null,
     };
+  }
+
+  // Reviewer attachments the author may have: forwarded by an editor, cleared
+  // of identifying properties, and from a round whose reviews are released
+  // (it has a post-review decision). Named neutrally, numbered as the
+  // comments are.
+  async releasedAttachments(submissionId: string): Promise<(ReleasedAttachment & { assignment_id: string })[]> {
+    const { rows } = await this.db.query<{
+      assignment_id: string; file_id: string; public_id: string; original_name: string; round_number: number; n: string;
+      forwarded: boolean; scrubbed: boolean;
+    }>(
+      `SELECT * FROM (
+         SELECT a.id AS assignment_id, f.id AS file_id, f.public_id, f.original_name, r.round_number,
+                row_number() OVER (PARTITION BY r.id ORDER BY a.id) AS n,
+                a.attachment_forwarded_at IS NOT NULL AS forwarded, f.metadata_scrubbed_at IS NOT NULL AS scrubbed
+           FROM review_reports rep
+           JOIN review_assignments a ON a.id = rep.assignment_id
+           JOIN submission_rounds r ON r.id = a.round_id
+           LEFT JOIN submission_files f ON f.id = a.attachment_file_id
+          WHERE a.submission_id = $1
+            AND EXISTS (SELECT 1 FROM editorial_decisions d
+                         WHERE d.round_id = r.id
+                           AND d.decision IN ('accept', 'minor_revision', 'major_revision', 'reject'))
+       ) x WHERE x.file_id IS NOT NULL AND x.forwarded AND x.scrubbed`,
+      [submissionId],
+    );
+    return rows.map((r) => {
+      const extension = r.original_name.includes('.') ? r.original_name.split('.').pop()!.toLowerCase() : 'bin';
+      return {
+        assignment_id: r.assignment_id,
+        file_id: r.file_id,
+        public_id: r.public_id,
+        round_number: r.round_number,
+        reviewer: `Reviewer ${r.n}`,
+        name: `reviewer-${r.n}-round-${r.round_number}-attachment.${extension}`,
+      };
+    });
   }
 }

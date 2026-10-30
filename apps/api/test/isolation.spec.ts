@@ -39,7 +39,10 @@ function assertAbsent(payload: unknown, forbiddenKeys: string[], forbiddenValues
 }
 
 // A fully worked case with distinctive, searchable identities on both sides.
-async function scenario() {
+// With extras (Phase 1R): the first reviewer attaches a file carrying their
+// name, an editor writes a note, and the attachment is forwarded after the
+// decision.
+async function scenario(extras = false) {
   const section = await sectionId(t.db, 'plant-breeding-germplasm');
   const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
   const editorAgent = await login(t, editor);
@@ -112,6 +115,12 @@ async function scenario() {
     const r = await reviewer(t, n);
     const assignment = await invite(editorAgent, id, r.user.id);
     await r.agent.post(`/reviewer/assignments/${assignment}/respond`).send({ accept: true }).expect(204);
+    if (extras && i === 0) {
+      await r.agent
+        .post(`/reviewer/assignments/${assignment}/attachment`)
+        .attach('file', await makeDocx({ author: `${n.given_name} ${n.family_name}`, company: n.affiliation }), `${n.family_name}_annotated.docx`)
+        .expect(204);
+    }
     await r.agent
       .post(`/reviewer/assignments/${assignment}/report`)
       .send({
@@ -133,6 +142,10 @@ async function scenario() {
       internal_note: 'INTERNAL-NOTE: Okonkwo-Brandt declared a COI.',
     })
     .expect(204);
+  if (extras) {
+    await editorAgent.post(`/editorial/submissions/${id}/notes`).send({ body: 'EDITOR-NOTE-1R: Thistlewood is quick but harsh.' }).expect(201);
+    await editorAgent.post(`/editorial/assignments/${reviewers[0]!.assignment}/attachment/forward`).expect(204);
+  }
 
   return { id, reference: submitted.body.reference as string, editor, author, authorAgent, coAuthor, reviewers };
 }
@@ -335,6 +348,47 @@ describe('author payload', () => {
       expect(mail).not.toContain('Vandermolen');
       expect(mail).not.toContain(s.reference);
     }
+  });
+});
+
+describe('Phase 1R: notes and review attachments', () => {
+  it('reviewer payloads carry no note, no contributor value, and nothing of another reviewer’s attachment', async () => {
+    const s = await scenario(true);
+    for (const [i, r] of s.reviewers.entries()) {
+      const other = s.reviewers[1 - i]!;
+      const view = await r.agent.get(`/reviewer/assignments/${r.assignment}`).expect(200);
+      const list = await r.agent.get('/reviewer/assignments').expect(200);
+      for (const payload of [view.body, list.body]) {
+        assertAbsent(payload, [...CONTRIBUTOR_KEYS, 'notes', 'body'], [
+          'Zarmina', 'Qizilbash', 'Xerxes', 'Vandermolen', s.reference,
+          'EDITOR-NOTE-1R', other.user.family_name, `${other.user.family_name}_annotated`,
+        ]);
+      }
+      // Only the reviewer who attached a file sees one, under a neutral name.
+      expect(view.body.attachment).toEqual(i === 0 ? { name: 'review-attachment-round-1.docx', size_bytes: expect.any(Number) } : null);
+    }
+  });
+
+  it('author payloads carry no note and no reviewer identity — the forwarded attachment included', async () => {
+    const s = await scenario(true);
+    const view = await s.authorAgent.get(`/submissions/${s.id}`).expect(200);
+    const list = await s.authorAgent.get('/submissions').expect(200);
+    const reviewerValues = s.reviewers.flatMap((r) => [r.user.given_name, r.user.family_name, r.user.email, r.user.affiliation, r.user.id, r.assignment]);
+    for (const payload of [view.body, list.body]) {
+      // original_name stays allowed: the author's own files carry theirs.
+      assertAbsent(payload, [...REVIEWER_KEYS, 'notes'], [
+        ...reviewerValues, 'EDITOR-NOTE-1R', 'INTERNAL-NOTE', 'annotated', s.editor.family_name,
+      ]);
+    }
+    expect(view.body.reviews[0].attachment.name).toBe('reviewer-1-round-1-attachment.docx');
+
+    // And the file itself: the reviewer's name is gone from its properties.
+    const { url } = (await s.authorAgent.get(`/submissions/${s.id}/files/${view.body.reviews[0].attachment.id}/url`).expect(200)).body;
+    const { bucket, key } = t.storage.keyFromUrl(url);
+    const { allDocxText } = await import('./docx');
+    const text = await allDocxText(await t.storage.get(bucket, key));
+    expect(text).not.toContain('Thistlewood');
+    expect(text).not.toContain('Rothamsted');
   });
 });
 

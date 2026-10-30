@@ -39,6 +39,9 @@ export default async function EditorialQueuePage({ searchParams }: { searchParam
             {name}
           </Link>
         ))}
+        <Link href="/editorial/people" className="ml-auto">
+          People
+        </Link>
       </nav>
       {rows.length === 0 ? (
         <p className="text-muted">Nothing here.</p>

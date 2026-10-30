@@ -91,7 +91,7 @@ describe('the five-step wizard', () => {
     const id = await draft(t, agent, user);
     await agent
       .post(`/submissions/${id}/submit`)
-      .send({ checklist: { ...FULL_CHECKLIST, line_numbers: false } })
+      .send({ checklist: { ...FULL_CHECKLIST, scope: false } })
       .expect(400);
   });
 

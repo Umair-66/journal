@@ -7,6 +7,10 @@ import {
   decisionSchema,
   deskRejectSchema,
   EDITORIAL_ROLES,
+  handlingEditorSchema,
+  inviteByEmailSchema,
+  noteSchema,
+  peopleSearchSchema,
   reviewerSearchSchema,
   similaritySchema,
 } from '@agriome/shared';
@@ -35,6 +39,45 @@ export class EditorialController {
   @Get('queue')
   queue(@Auth() auth: AuthContext, @Query('view') view?: string) {
     return this.editorial.queue(auth, view);
+  }
+
+  @Get('people')
+  people(@Query(new ZodPipe(peopleSearchSchema)) query: z.output<typeof peopleSearchSchema>) {
+    return this.reviewers.people(query);
+  }
+
+  @Put('submissions/:id/handling-editor')
+  @HttpCode(204)
+  handlingEditor(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(handlingEditorSchema)) body: z.output<typeof handlingEditorSchema>,
+  ) {
+    return this.editorial.assignHandlingEditor(auth, id, body.editor_id);
+  }
+
+  @Post('submissions/:id/notes')
+  addNote(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(noteSchema)) body: z.output<typeof noteSchema>,
+  ) {
+    return this.editorial.addNote(auth, id, body);
+  }
+
+  @Post('submissions/:id/assignments/by-email')
+  inviteByEmail(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(inviteByEmailSchema)) body: z.output<typeof inviteByEmailSchema>,
+  ) {
+    return this.reviewers.inviteByEmail(auth, id, body);
+  }
+
+  @Post('assignments/:assignmentId/attachment/forward')
+  @HttpCode(204)
+  forwardAttachment(@Auth() auth: AuthContext, @Param('assignmentId', uuid) assignmentId: string) {
+    return this.editorial.forwardAttachment(auth, assignmentId);
   }
 
   @Get('submissions/:id')

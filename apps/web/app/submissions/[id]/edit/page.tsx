@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Page } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
-import type { AuthorSubmission, Section } from '@/lib/types';
+import type { AuthorSubmission, ChecklistItem, Section } from '@/lib/types';
 import { StepConfirm, StepDeclarations, StepFiles, StepMetadata, StepType } from './steps';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,7 @@ export default async function EditSubmissionPage({
   const submission = await load<AuthorSubmission>(`/submissions/${id}`);
   if (submission.stage !== 'incomplete') redirect(`/submissions/${id}`);
   const sections = await load<Section[]>('/sections');
+  const checklist = step === 5 ? await load<ChecklistItem[]>('/public/checklist') : [];
 
   return (
     <Page title={`Submit a manuscript — step ${step} of 5: ${STEPS[step - 1]}`}>
@@ -36,7 +37,7 @@ export default async function EditSubmissionPage({
       {step === 2 && <StepMetadata submission={submission} />}
       {step === 3 && <StepFiles submission={submission} />}
       {step === 4 && <StepDeclarations submission={submission} />}
-      {step === 5 && <StepConfirm submission={submission} />}
+      {step === 5 && <StepConfirm submission={submission} checklist={checklist} />}
     </Page>
   );
 }

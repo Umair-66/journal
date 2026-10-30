@@ -15,6 +15,8 @@ export const REVIEWER_FILE_KINDS: FileKind[] = [
   'figure',
   'supplementary',
   'revision',
+  'revised_clean',
+  'revised_tracked',
   'response_to_reviewers',
 ];
 
@@ -50,6 +52,8 @@ export interface ReviewerAssignmentView {
     article_type: ArticleType;
   };
   files: ReviewerFileView[];
+  // The reviewer's own attachment, if any — never anyone else's.
+  attachment: { name: string; size_bytes: number } | null;
   report: null | {
     originality: number | null;
     design_soundness: number | null;
@@ -89,6 +93,7 @@ export interface ReviewerViewSource {
     metadata_scrubbed_at: Date | null;
   }[];
   report: ReportSource | null;
+  attachment?: { original_name: string; size_bytes: string | number } | null;
 }
 
 export function neutralFileName(kind: FileKind, roundNumber: number, index: number, originalName: string): string {
@@ -147,6 +152,9 @@ export function toReviewerView(src: ReviewerViewSource): ReviewerAssignmentView 
           round_number: f.round_number,
         }))
       : [],
+    attachment: src.attachment
+      ? { name: neutralFileName('review_attachment', a.round_number, 0, src.attachment.original_name), size_bytes: Number(src.attachment.size_bytes) }
+      : null,
     report: src.report
       ? {
           originality: src.report.originality,

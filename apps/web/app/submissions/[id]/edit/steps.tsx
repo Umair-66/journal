@@ -9,7 +9,6 @@ import {
   DECLARATION_LABELS,
   declarationsSchema,
   metadataSchema,
-  SUBMISSION_CHECKLIST,
   submissionTypeSchema,
   submitSchema,
   type ContributorInput,
@@ -17,7 +16,7 @@ import {
 import { FileList, FileUpload } from '@/components/file-upload';
 import { Alert, Button, Card, Field, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
-import type { AuthorSubmission, Section } from '@/lib/types';
+import type { AuthorSubmission, ChecklistItem, Section } from '@/lib/types';
 import { formValues, useAction } from '@/lib/use-action';
 
 function useStepNav(id: string) {
@@ -30,11 +29,17 @@ function useStepNav(id: string) {
 export function StepType({ sections, submission }: { sections: Section[]; submission?: AuthorSubmission }) {
   const action = useAction();
   const router = useRouter();
+  const [sectionId, setSectionId] = useState<number | null>(submission?.section.id ?? null);
+  const subtopics = sections.find((s) => s.id === sectionId)?.subtopics ?? [];
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = formValues(event.currentTarget);
-    const body = { section_id: Number(values.section_id), article_type: values.article_type };
+    const body = {
+      section_id: Number(values.section_id),
+      article_type: values.article_type,
+      subtopic: subtopics.length > 0 ? values.subtopic || null : null,
+    };
     const result = await action.run(async () => {
       const valid = action.validate(submissionTypeSchema, body);
       if (submission) {
@@ -50,7 +55,12 @@ export function StepType({ sections, submission }: { sections: Section[]; submis
     <form onSubmit={onSubmit} className="max-w-xl space-y-4">
       {action.error && <Alert>{action.error}</Alert>}
       <Field label="Section" error={action.fieldErrors.section_id}>
-        <Select name="section_id" defaultValue={submission?.section.id ?? ''} required>
+        <Select
+          name="section_id"
+          defaultValue={submission?.section.id ?? ''}
+          onChange={(e) => setSectionId(Number(e.target.value))}
+          required
+        >
           <option value="" disabled>
             Choose a section
           </option>
@@ -63,6 +73,20 @@ export function StepType({ sections, submission }: { sections: Section[]; submis
             ))}
         </Select>
       </Field>
+      {subtopics.length > 0 && (
+        <Field label="Sub-topic" error={action.fieldErrors.subtopic}>
+          <Select name="subtopic" defaultValue={submission?.subtopic ?? ''} required>
+            <option value="" disabled>
+              Choose a sub-topic
+            </option>
+            {subtopics.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <details className="text-sm">
         <summary>Section scopes</summary>
         <dl className="mt-2 space-y-2">
@@ -189,7 +213,7 @@ export function StepFiles({ submission }: { submission: AuthorSubmission }) {
         Upload the anonymised manuscript as .docx — document properties (author, company) are stripped automatically on
         upload. Put names, affiliations and acknowledgements in the separate title page, which reviewers never see.
       </p>
-      <FileUpload submissionId={submission.id} kinds={['manuscript_anonymised', 'title_page', 'figure', 'supplementary']} />
+      <FileUpload submissionId={submission.id} kinds={['manuscript_anonymised', 'title_page', 'figure', 'supplementary', 'cover_letter']} />
       <FileList submissionId={submission.id} files={submission.files} removable={(f) => f.round_number === null} />
       <Button onClick={() => next(4)}>Continue</Button>
     </div>
@@ -229,14 +253,16 @@ export function StepDeclarations({ submission }: { submission: AuthorSubmission 
 
 // ------------------------------------------------------------------ step 5
 
-export function StepConfirm({ submission }: { submission: AuthorSubmission }) {
+// The checklist comes from the api: which items apply depends on the
+// journal's review model.
+export function StepConfirm({ submission, checklist: items }: { submission: AuthorSubmission; checklist: ChecklistItem[] }) {
   const action = useAction();
   const router = useRouter();
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const checklist = Object.fromEntries(Object.keys(SUBMISSION_CHECKLIST).map((k) => [k, data.get(k) === 'on']));
+    const checklist = Object.fromEntries(items.map((i) => [i.key, data.get(i.key) === 'on']));
     const ok = await action.run(() =>
       api(`/submissions/${submission.id}/submit`, { body: action.validate(submitSchema, { checklist }) }),
     );
@@ -258,7 +284,7 @@ export function StepConfirm({ submission }: { submission: AuthorSubmission }) {
       </Card>
       <fieldset className="space-y-2">
         <legend className="font-medium">Confirm each statement</legend>
-        {Object.entries(SUBMISSION_CHECKLIST).map(([key, text]) => (
+        {items.map(({ key, text }) => (
           <label key={key} className="flex gap-2 text-sm">
             <input type="checkbox" name={key} required /> {text}
           </label>

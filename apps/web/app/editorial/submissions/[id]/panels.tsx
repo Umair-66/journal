@@ -13,6 +13,7 @@ import {
 import { Alert, Badge, Button, Card, Field, Input, Select, Table, Textarea, formatDate, label } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';
+import { AttachmentCell } from './team-panels';
 import type { EditorSubmission, ReviewerCandidate } from './types';
 
 function useRefresh() {
@@ -181,7 +182,7 @@ export function Assignments({ submission: s }: { submission: EditorSubmission })
   return (
     <>
       {error && <Alert>{error}</Alert>}
-      <Table head={['Round', 'Reviewer', 'Status', 'Invited', 'Respond by', 'Review due', 'Reminders', '']}>
+      <Table head={['Round', 'Reviewer', 'Status', 'Invited', 'Respond by', 'Review due', 'Reminders', 'Attachment', '']}>
         {s.assignments.map((a) => (
           <tr key={a.id} className="border-b border-stone align-top">
             <td className="px-2 py-1">{a.round_number}</td>
@@ -199,6 +200,9 @@ export function Assignments({ submission: s }: { submission: EditorSubmission })
             <td className="px-2 py-1">{formatDate(a.response_due)}</td>
             <td className="px-2 py-1">{a.status === 'invited' ? '—' : formatDate(a.review_due)}</td>
             <td className="px-2 py-1">{a.reminders_sent}</td>
+            <td className="px-2 py-1">
+              <AttachmentCell submissionId={s.id} a={a} />
+            </td>
             <td className="space-y-1 px-2 py-1">
               {['invited', 'accepted', 'in_progress', 'overdue'].includes(a.status) && (
                 <>
@@ -271,7 +275,11 @@ export function ReviewerSearch({ submission: s }: { submission: EditorSubmission
                   </div>
                 ))}
               </td>
-              <td className="px-2 py-1 text-xs">{c.reviewing_interests?.join(', ') ?? '—'}</td>
+              <td className="px-2 py-1 text-xs">
+                {c.reviewing_interests?.join(', ') ?? '—'}
+                {c.expertise && <div className="text-muted">{c.expertise}</div>}
+                {!c.has_reviewer_role && <div className="text-muted">Willing to review (no reviewer role yet)</div>}
+              </td>
               <td className="px-2 py-1">{c.active_load}</td>
               <td className="px-2 py-1">{c.completed_last_year}</td>
               <td className="px-2 py-1">{c.declined_last_year}</td>

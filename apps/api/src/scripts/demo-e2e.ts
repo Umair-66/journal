@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import JSZip from 'jszip';
 import { authenticator } from 'otplib';
+import { SUBMISSION_CHECKLIST } from '@agriome/shared';
 import { loadRootEnvFile } from '../config';
 
 loadRootEnvFile();
@@ -151,7 +152,7 @@ async function main() {
     cover_letter: 'Please consider our manuscript.', conflict_statement: 'None declared.', funding_statement: 'Funded by Grant 1.',
     data_statement: 'NCBI PRJNA000001.', ethics_approval: statement, biosafety_approval: statement, ai_disclosure: 'None.',
   });
-  const checklist = Object.fromEntries(['anonymised', 'title_page', 'line_numbers', 'self_citation', 'metadata_removed', 'all_authors_agree', 'not_elsewhere', 'sequence_data'].map((k) => [k, true]));
+  const checklist = Object.fromEntries(Object.keys(SUBMISSION_CHECKLIST).map((k) => [k, true]));
   const { reference } = await author.post<{ reference: string }>(`/submissions/${id}/submit`, { checklist });
   log(`submitted ${reference}; the manuscript was scrubbed and stored in MinIO`);
 

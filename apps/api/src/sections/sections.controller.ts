@@ -9,6 +9,7 @@ export interface SectionRow {
   abbreviation: string;
   scope: string;
   accepts_submissions: boolean;
+  subtopics: string[];
 }
 
 @Controller('sections')
@@ -19,7 +20,7 @@ export class SectionsController {
   @Get()
   async list(): Promise<SectionRow[]> {
     const { rows } = await this.db.query<SectionRow>(
-      `SELECT id, slug, title, abbreviation, scope, accepts_submissions
+      `SELECT id, slug, title, abbreviation, scope, accepts_submissions, subtopics
          FROM sections ORDER BY sort_order, id`,
     );
     return rows;

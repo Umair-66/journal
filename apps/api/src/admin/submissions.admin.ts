@@ -109,7 +109,10 @@ export class AdminSubmissionsService {
   async withdraw(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.submission_withdrawn', justification, async (s, q) => {
       if (CLOSED.includes(s.stage) || s.stage === 'withdrawn') throw new ConflictException(`The submission is ${s.stage}`);
-      await q.query(`UPDATE submissions SET stage = 'withdrawn', closed_at = now() WHERE id = $1`, [id]);
+      await q.query(
+        `UPDATE submissions SET stage = 'withdrawn', closed_at = now(), withdrawn_at = now(), withdrawal_reason = $2 WHERE id = $1`,
+        [id, justification],
+      );
       const cancelled = await q.query(
         `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'Submission withdrawn'
           WHERE submission_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,

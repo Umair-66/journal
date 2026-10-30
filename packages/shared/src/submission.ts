@@ -24,6 +24,8 @@ export function wordCount(text: string): number {
 export const submissionTypeSchema = z.object({
   section_id: z.number().int().positive(),
   article_type: articleTypeSchema,
+  // One of the section's sub-topics, when the section lists any (Phase 1R).
+  subtopic: z.string().trim().min(1).max(300).nullable().default(null),
 });
 
 // ---------------------------------------------------------------- step 2
@@ -102,8 +104,22 @@ export const AUTHOR_FILE_RULES: Partial<Record<FileKind, FileRule>> = {
     stages: ['incomplete', 'revision_requested'],
     single: false,
   },
+  // The clean revised manuscript under its Phase 1 name; revised_clean is the
+  // same file under its Phase 1R name, and an author uploads one or the other.
   revision: {
     label: 'Revised manuscript, anonymised (.docx)',
+    extensions: ['docx'],
+    stages: ['revision_requested'],
+    single: true,
+  },
+  revised_clean: {
+    label: 'Revised manuscript, clean, anonymised (.docx)',
+    extensions: ['docx'],
+    stages: ['revision_requested'],
+    single: true,
+  },
+  revised_tracked: {
+    label: 'Revised manuscript with tracked changes, anonymised (.docx)',
     extensions: ['docx'],
     stages: ['revision_requested'],
     single: true,
@@ -114,7 +130,17 @@ export const AUTHOR_FILE_RULES: Partial<Record<FileKind, FileRule>> = {
     stages: ['revision_requested'],
     single: true,
   },
+  // Optional, for the editor only; the cover letter text is a declaration.
+  cover_letter: {
+    label: 'Cover letter (.docx or .pdf)',
+    extensions: ['docx', 'pdf'],
+    stages: ['incomplete'],
+    single: true,
+  },
 };
+
+// Either name for the clean revised manuscript satisfies a resubmission.
+export const CLEAN_REVISION_KINDS = ['revision', 'revised_clean'] as const satisfies readonly FileKind[];
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
@@ -147,29 +173,52 @@ export const DECLARATION_LABELS: Record<keyof DeclarationsInput, string> = {
 
 // ---------------------------------------------------------------- step 5
 
-// From the author guidelines (REQUIREMENTS.md §4, §5.7).
+// How reviewers and authors are hidden from each other (journal setting
+// review_model). Double-blind until Dr Chachar answers R3.
+export const REVIEW_MODELS = ['double_blind', 'single_anonymised'] as const;
+export type ReviewModel = (typeof REVIEW_MODELS)[number];
+export const DEFAULT_REVIEW_MODEL: ReviewModel = 'double_blind';
+
+// The nine items of Dr Chachar's prototype (its lib/constants.ts), then the
+// four that only double-blind review needs, from our author guidelines
+// (REQUIREMENTS.md §4, §5.7).
 export const SUBMISSION_CHECKLIST = {
+  scope: 'The manuscript fits the journal’s aims and scope.',
+  approved: 'All authors have approved the submitted manuscript.',
+  original: 'The work is original, appropriately attributed, and not under consideration elsewhere.',
+  complete: 'Figures, tables, and references are complete.',
+  ethics: 'Relevant ethics approval and consent information is included.',
+  funding: 'Funding sources and competing interests are disclosed.',
+  contributions: 'Author contributions and data availability are stated.',
+  permissions: 'Required permissions and reporting checklists are supplied.',
+  corresponding: 'Corresponding-author details are accurate.',
   anonymised: 'The main manuscript contains no author names, affiliations or acknowledgements.',
   title_page: 'Author names, affiliations and acknowledgements are in the separate title page only.',
-  line_numbers: 'The manuscript has continuous line numbers.',
   self_citation: 'Our own earlier work is cited in the third person ("previous work [12]"), not as "our previous work".',
   metadata_removed: 'Identifying document properties have been removed from the files.',
-  all_authors_agree: 'Every author listed has seen and approved this submission.',
-  not_elsewhere: 'The manuscript is not published or under consideration elsewhere.',
-  sequence_data: 'Any sequence data is deposited (NCBI, ENA or DDBJ) or will be before acceptance.',
 } as const;
 
 export type ChecklistKey = keyof typeof SUBMISSION_CHECKLIST;
 
+const DOUBLE_BLIND_ONLY: readonly ChecklistKey[] = ['anonymised', 'title_page', 'self_citation', 'metadata_removed'];
+
+// The items an author must tick under the journal's review model.
+export function checklistFor(model: ReviewModel): { key: ChecklistKey; text: string }[] {
+  return (Object.entries(SUBMISSION_CHECKLIST) as [ChecklistKey, string][])
+    .filter(([key]) => model === 'double_blind' || !DOUBLE_BLIND_ONLY.includes(key))
+    .map(([key, text]) => ({ key, text }));
+}
+
+// Which items are required depends on the review model, a setting, so the api
+// checks the ticks against checklistFor() rather than a fixed shape.
 export const submitSchema = z.object({
-  checklist: z.object(
-    Object.fromEntries(
-      Object.keys(SUBMISSION_CHECKLIST).map((key) => [
-        key,
-        z.literal(true, { message: 'Every checklist item must be confirmed' }),
-      ]),
-    ) as Record<ChecklistKey, z.ZodLiteral<true>>,
-  ),
+  checklist: z.record(z.string().max(50), z.boolean()),
+});
+
+// ---------------------------------------------------------------- withdraw
+
+export const withdrawSchema = z.object({
+  reason: z.string().trim().min(10, 'Tell the editors why (at least 10 characters)').max(2000),
 });
 
 // ---------------------------------------------------------------- views

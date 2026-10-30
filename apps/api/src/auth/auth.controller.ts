@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   Res,
@@ -15,6 +16,7 @@ import {
   loginSchema,
   passwordResetRequestSchema,
   passwordResetSchema,
+  profileUpdateSchema,
   registerSchema,
   tokenSchema,
   totpCodeSchema,
@@ -74,6 +76,15 @@ export class AuthController {
   @Get('me')
   me(@Auth() auth: AuthContext) {
     return this.auth.me(auth.user.id, auth.session.mfa_verified_at !== null);
+  }
+
+  @Patch('me/profile')
+  @HttpCode(204)
+  updateProfile(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(profileUpdateSchema)) body: z.output<typeof profileUpdateSchema>,
+  ) {
+    return this.auth.updateProfile(auth, body);
   }
 
   @Public()

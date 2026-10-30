@@ -20,6 +20,7 @@ import {
   metadataSchema,
   submissionTypeSchema,
   submitSchema,
+  withdrawSchema,
 } from '@agriome/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
@@ -112,8 +113,7 @@ export class SubmissionsController {
     @Param('id', uuid) id: string,
     @Param('fileId', uuid) fileId: string,
   ) {
-    const submission = await this.access.asSubmitter(auth, id);
-    return this.files.signedUrl(await this.files.byPublicId(submission.id, fileId));
+    return this.submissions.authorFileUrl(auth, id, fileId);
   }
 
   @Put(':id/declarations')
@@ -124,6 +124,16 @@ export class SubmissionsController {
     @Body(new ZodPipe(declarationsSchema)) body: z.output<typeof declarationsSchema>,
   ) {
     return this.submissions.updateDeclarations(auth, id, body);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(204)
+  withdraw(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(withdrawSchema)) body: z.output<typeof withdrawSchema>,
+  ) {
+    return this.submissions.withdraw(auth, id, body);
   }
 
   @Post(':id/submit')

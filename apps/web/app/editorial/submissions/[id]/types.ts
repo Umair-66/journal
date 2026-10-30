@@ -38,6 +38,9 @@ export interface EditorAssignment {
   conflict_declared: boolean | null;
   conflict_detail: string | null;
   report_submitted_at: string | null;
+  attachment_id: string | null;
+  attachment_cleared: boolean | null;
+  attachment_forwarded_at: string | null;
 }
 
 export interface EditorSubmission {
@@ -46,12 +49,17 @@ export interface EditorSubmission {
   stage: SubmissionStage;
   section: { id: number; title: string };
   article_type: ArticleType;
+  subtopic: string | null;
   title: string;
   abstract: string;
   keywords: string[];
   current_round: number;
   submitted_at: string;
   is_in_house: boolean;
+  handling_editor: { id: string; name: string } | null;
+  withdrawn_at: string | null;
+  withdrawal_reason: string | null;
+  notes: { id: string; body: string; created_at: string; author: string }[];
   similarity: { total: number | null; max_source: number | null; checked_at: string | null };
   contributors: ContributorView[];
   declarations: Record<string, string | null>;
@@ -78,9 +86,27 @@ export interface ReviewerCandidate {
   affiliation: string | null;
   country: string | null;
   reviewing_interests: string[] | null;
+  expertise: string | null;
+  has_reviewer_role: boolean;
   active_load: number;
   completed_last_year: number;
   declined_last_year: number;
   in_this_round: boolean;
   conflicts: string[];
+}
+
+// GET /editorial/people
+export interface Person {
+  id: string;
+  title: string | null;
+  given_name: string;
+  family_name: string;
+  email: string;
+  affiliation: string | null;
+  country: string | null;
+  expertise: string | null;
+  reviewing_interests: string[];
+  wants_review: boolean;
+  roles: string[];
+  active_load: number;
 }

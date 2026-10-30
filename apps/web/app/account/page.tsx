@@ -1,6 +1,6 @@
 import { Alert, Card, Page, label } from '@/components/ui';
 import { apiGet, requireUser } from '@/lib/server-api';
-import { ResendVerification, SessionList, type SessionRow } from './account-client';
+import { ProfileForm, ResendVerification, SessionList, type SessionRow } from './account-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +37,7 @@ export default async function AccountPage({
           <dt>Two-factor</dt>
           <dd>{me.mfa_enabled ? 'On' : me.mfa_required ? 'Required — not set up' : 'Off'}</dd>
         </dl>
+        <ProfileForm me={me} />
       </Card>
       <Card title="Signed-in sessions">
         <SessionList sessions={sessions} />

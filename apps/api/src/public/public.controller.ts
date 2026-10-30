@@ -1,7 +1,8 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { SUBMISSION_CHECKLIST } from '@agriome/shared';
+import { checklistFor } from '@agriome/shared';
 import { Public } from '../auth/decorators';
 import { Database } from '../db/database';
+import { SettingsService } from '../settings/settings.service';
 import { PublicService } from './public.service';
 
 // The public portal's data. No session, no personal data beyond what is
@@ -12,6 +13,7 @@ export class PublicController {
   constructor(
     private readonly pub: PublicService,
     private readonly db: Database,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get('site')
@@ -64,8 +66,9 @@ export class PublicController {
     return rows;
   }
 
+  // What an author confirms on submitting, under the journal's review model.
   @Get('checklist')
-  checklist() {
-    return Object.entries(SUBMISSION_CHECKLIST).map(([key, text]) => ({ key, text }));
+  async checklist() {
+    return checklistFor(await this.settings.reviewModel());
   }
 }

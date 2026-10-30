@@ -7,8 +7,9 @@ import { api } from '@/lib/client-api';
 import type { AuthorSubmission } from '@/lib/types';
 import { useAction } from '@/lib/use-action';
 
-// Shown while a revision is requested: upload the revised manuscript and the
-// response to reviewers, then resubmit.
+// Shown while a revision is requested: upload the clean revised manuscript,
+// the version with tracked changes and the response to reviewers, then
+// resubmit.
 export function RevisionPanel({ submission }: { submission: AuthorSubmission }) {
   const action = useAction();
   const router = useRouter();
@@ -22,11 +23,15 @@ export function RevisionPanel({ submission }: { submission: AuthorSubmission }) 
   return (
     <Card title="Revision requested">
       <p className="text-sm">
-        Upload an anonymised revised manuscript and an anonymised point-by-point response to the reviewers (.docx),
-        then resubmit. The revision goes back to the same reviewers.
+        Upload the anonymised revised manuscript twice — clean, and with tracked changes — and an anonymised
+        point-by-point response to the reviewers (.docx), then resubmit. The clean version and the response are
+        required. The revision goes back to the same reviewers.
       </p>
       {action.error && <Alert>{action.error}</Alert>}
-      <FileUpload submissionId={submission.id} kinds={['revision', 'response_to_reviewers', 'figure', 'supplementary']} />
+      <FileUpload
+        submissionId={submission.id}
+        kinds={['revised_clean', 'revised_tracked', 'response_to_reviewers', 'figure', 'supplementary']}
+      />
       <FileList submissionId={submission.id} files={pending} removable={() => true} />
       <Button onClick={resubmit} disabled={action.pending}>
         Resubmit revision

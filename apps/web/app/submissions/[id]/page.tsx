@@ -4,8 +4,12 @@ import { FileList } from '@/components/file-upload';
 import { Alert, Badge, Card, Page, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
 import type { AuthorSubmission } from '@/lib/types';
+import { AttachmentLink, WithdrawPanel } from './author-actions';
 import { ProductionPanel } from './production-panel';
 import { RevisionPanel } from './revision-panel';
+
+// Until a final decision the author may withdraw (the api's gate decides).
+const WITHDRAWABLE = ['submitted', 'with_editor', 'screening', 'under_review', 'revision_requested'];
 
 export const dynamic = 'force-dynamic';
 
@@ -32,12 +36,16 @@ export default async function SubmissionPage({
       <p className="flex flex-wrap gap-3 text-sm">
         <span>{s.reference}</span>
         <Badge>{label(s.stage)}</Badge>
-        <span>{s.section.title}</span>
+        <span>
+          {s.section.title}
+          {s.subtopic ? ` — ${s.subtopic}` : ''}
+        </span>
         <span>{ARTICLE_TYPE_LABELS[s.article_type]}</span>
         <span>Round {s.current_round}</span>
         <span>Submitted {formatDate(s.submitted_at)}</span>
       </p>
 
+      {s.withdrawn_at && <Alert kind="info">Withdrawn on {formatDate(s.withdrawn_at)}.</Alert>}
       {s.stage === 'revision_requested' && <RevisionPanel submission={s} />}
       {s.production.length > 0 && <ProductionPanel submission={s} />}
       {s.article?.published_at && (
@@ -67,8 +75,21 @@ export default async function SubmissionPage({
                 Round {r.round_number} — {r.reviewer}
               </p>
               <pre className="whitespace-pre-wrap font-sans text-sm">{r.comments}</pre>
+              {r.attachment && <AttachmentLink submissionId={s.id} attachment={r.attachment} />}
             </div>
           ))}
+        </Card>
+      )}
+
+      {s.timeline.length > 0 && (
+        <Card title="History">
+          <ol className="space-y-1 text-sm">
+            {s.timeline.map((e, i) => (
+              <li key={i}>
+                <span className="text-muted">{formatDate(e.at)}</span> — {e.event}
+              </li>
+            ))}
+          </ol>
         </Card>
       )}
 
@@ -89,6 +110,7 @@ export default async function SubmissionPage({
       <Card title="Files">
         <FileList submissionId={s.id} files={s.files} />
       </Card>
+      {WITHDRAWABLE.includes(s.stage) && <WithdrawPanel submissionId={s.id} />}
     </Page>
   );
 }

@@ -1,6 +1,7 @@
 import { ARTICLE_TYPE_LABELS, type ArticleType, type FileKind, type ReviewStatus } from '@agriome/shared';
 import { Badge, Card, Page, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
+import { ReviewAttachment } from './attachment';
 import { ReportForm, Respond, ReviewerFiles } from './review-client';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,7 @@ export interface ReviewerAssignment {
   completed_at: string | null;
   manuscript: { title: string; abstract: string; keywords: string[]; section: string; article_type: ArticleType };
   files: { id: string; kind: FileKind; name: string; size_bytes: number; round_number: number }[];
+  attachment: { name: string; size_bytes: number } | null;
   report: Record<string, unknown> | null;
 }
 
@@ -53,6 +55,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           <ReviewerFiles id={a.id} files={a.files} />
         </Card>
       )}
+      {(working || a.attachment) && <ReviewAttachment id={a.id} attachment={a.attachment} editable={working} />}
       {working && <ReportForm id={a.id} form={form} />}
       {a.status === 'submitted' && <Card title="Your report">Submitted {formatDate(a.completed_at)}. Thank you.</Card>}
     </Page>

@@ -1,9 +1,10 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   POST_REVIEW_DECISIONS,
   type clearFileSchema,
   type decisionSchema,
   type deskRejectSchema,
+  type noteSchema,
   type similaritySchema,
   type SubmissionStage,
 } from '@agriome/shared';
@@ -23,10 +24,16 @@ import { PublicationService } from '../publishing/publication.service';
 import { SettingsService } from '../settings/settings.service';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
 import { FilesService, toFileView } from '../submissions/files.service';
-import { assertCanDecide, assertCanDeskReject, assertCanSendToReview } from '../workflow/gates';
+import {
+  assertCanAssignHandlingEditor,
+  assertCanDecide,
+  assertCanDeskReject,
+  assertCanSendToReview,
+} from '../workflow/gates';
+import { ReviewersService } from './reviewers.service';
 
 const QUEUE_STAGES: Record<string, SubmissionStage[]> = {
-  screening: ['submitted', 'screening'],
+  screening: ['submitted', 'with_editor', 'screening'],
   review: ['under_review'],
   revision: ['revision_requested'],
   closed: ['desk_rejected', 'rejected', 'accepted', 'withdrawn'],
@@ -43,6 +50,7 @@ export class EditorialService {
     private readonly templates: TemplateService,
     private readonly settings: SettingsService,
     private readonly publication: PublicationService,
+    private readonly reviewers: ReviewersService,
   ) {}
 
   async thresholds(q?: Queryable) {
@@ -87,13 +95,13 @@ export class EditorialService {
     await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q, true);
       this.access.assertWritable(s);
-      if (!['submitted', 'screening', 'under_review'].includes(s.stage)) {
+      if (!['submitted', 'with_editor', 'screening', 'under_review'].includes(s.stage)) {
         throw new ConflictException(`Similarity cannot be recorded while the submission is ${s.stage}`);
       }
       await q.query(
         `UPDATE submissions
             SET similarity_total = $2, similarity_max_source = $3, similarity_checked_at = now(),
-                stage = CASE WHEN stage = 'submitted' THEN 'screening'::submission_stage ELSE stage END
+                stage = CASE WHEN stage IN ('submitted', 'with_editor') THEN 'screening'::submission_stage ELSE stage END
           WHERE id = $1`,
         [s.id, body.total, body.max_source],
       );
@@ -144,7 +152,10 @@ export class EditorialService {
                  'send_to_review', '')`,
         [s.id, s.current_round, auth.user.id],
       );
-      await q.query(`UPDATE submissions SET stage = 'under_review' WHERE id = $1`, [s.id]);
+      await q.query(
+        `UPDATE submissions SET stage = 'under_review', handling_editor_id = coalesce(handling_editor_id, $2) WHERE id = $1`,
+        [s.id, auth.user.id],
+      );
       await this.record(auth, s.id, 'decision.send_to_review', {}, q);
     });
   }
@@ -153,7 +164,7 @@ export class EditorialService {
     const row = await this.db.one(
       `SELECT 1 FROM submission_files f JOIN submission_rounds r ON r.id = f.round_id
         WHERE f.submission_id = $1 AND r.round_number = $2
-          AND f.kind IN ('manuscript_anonymised', 'revision') AND f.metadata_scrubbed_at IS NOT NULL`,
+          AND f.kind IN ('manuscript_anonymised', 'revision', 'revised_clean') AND f.metadata_scrubbed_at IS NOT NULL`,
       [s.id, s.current_round],
       q,
     );
@@ -183,6 +194,120 @@ export class EditorialService {
   async fileUrl(auth: AuthContext, id: string, fileId: string) {
     const s = await this.access.asEditor(auth, id);
     return this.files.signedUrl(await this.files.byPublicId(s.id, fileId));
+  }
+
+  // ------------------------------------------------ handling editor
+
+  // Names the editor who handles the manuscript (Phase 1R): from submission
+  // until a decision, an active editor of its section, the Editor-in-Chief or
+  // a Journal Manager, who is not an author of it. A submission waiting for
+  // screening moves to with_editor. The handling editor reaches it through
+  // the editorial routes even from outside the section (D-125).
+  async assignHandlingEditor(auth: AuthContext, id: string, editorId: string) {
+    const { s, previous } = await this.db.tx(async (q) => {
+      const s = await this.access.asEditor(auth, id, q, true);
+      this.access.assertWritable(s);
+      assertCanAssignHandlingEditor(s.stage);
+      const editor = await this.db.one(
+        `SELECT 1 FROM users u
+          WHERE u.id = $1 AND u.is_active
+            AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id
+                         AND (r.role IN ('editor_in_chief', 'journal_manager')
+                              OR (r.role = 'section_editor' AND r.section_id = $2)))`,
+        [editorId, s.section_id],
+        q,
+      );
+      if (!editor) {
+        throw new UnprocessableEntityException('Choose an active editor of this section, the Editor-in-Chief or a Journal Manager');
+      }
+      const author = await this.db.one(
+        `SELECT 1 FROM submissions s, users u
+          WHERE s.id = $1 AND u.id = $2
+            AND (s.submitter_id = u.id
+                 OR EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id
+                             AND (c.user_id = u.id OR c.orcid = u.orcid OR c.email = u.email)))`,
+        [s.id, editorId],
+        q,
+      );
+      if (author) throw new UnprocessableEntityException('That editor is an author of this submission');
+      await q.query(
+        `UPDATE submissions
+            SET handling_editor_id = $2,
+                stage = CASE WHEN stage = 'submitted' THEN 'with_editor'::submission_stage ELSE stage END
+          WHERE id = $1`,
+        [s.id, editorId],
+      );
+      await this.record(
+        auth,
+        s.id,
+        'submission.handling_editor_assigned',
+        { editor_id: editorId, previous_editor_id: s.handling_editor_id },
+        q,
+      );
+      return { s, previous: s.handling_editor_id };
+    });
+    if (editorId !== auth.user.id && editorId !== previous) {
+      await this.notify.user(
+        editorId,
+        'editor_notice',
+        () => ({
+          reference: s.reference ?? '',
+          event: 'You are the handling editor',
+          detail: s.title,
+          link: this.notify.link(`/editorial/submissions/${s.id}`),
+        }),
+        { submissionId: s.id },
+      );
+    }
+  }
+
+  // ------------------------------------------------------------ notes
+
+  // An editor's note on the submission. Editors (and the HEC audit export)
+  // see it; it is in no author or reviewer payload. Notes are kept even on a
+  // frozen submission: they change nothing in the workflow.
+  async addNote(auth: AuthContext, id: string, body: z.output<typeof noteSchema>): Promise<{ id: string }> {
+    return this.db.tx(async (q) => {
+      const s = await this.access.asEditor(auth, id, q);
+      const { rows } = await q.query<{ public_id: string }>(
+        'INSERT INTO submission_notes (submission_id, author_id, body) VALUES ($1, $2, $3) RETURNING public_id',
+        [s.id, auth.user.id, body.body],
+      );
+      await this.record(auth, s.id, 'note.added', { note_id: rows[0]!.public_id }, q);
+      return { id: rows[0]!.public_id };
+    });
+  }
+
+  async notes(submissionId: string) {
+    const { rows } = await this.db.query(
+      `SELECT n.public_id AS id, n.body, n.created_at, u.given_name || ' ' || u.family_name AS author
+         FROM submission_notes n JOIN users u ON u.id = n.author_id
+        WHERE n.submission_id = $1 ORDER BY n.created_at, n.id`,
+      [submissionId],
+    );
+    return rows;
+  }
+
+  // ---------------------------------------------- review attachments
+
+  // Sends a reviewer's attachment on to the author, with the comments, once
+  // the report is in. It must be free of identifying properties first: a
+  // clean scrub, or an editor's clearance (clearFile).
+  async forwardAttachment(auth: AuthContext, assignmentId: string) {
+    await this.db.tx(async (q) => {
+      const a = await this.reviewers.assignmentForEditor(auth, assignmentId, q);
+      if (!a.attachment_file_id) throw new NotFoundException('This review has no attachment');
+      if (a.status !== 'submitted') throw new ConflictException('The report has not been submitted');
+      if (a.attachment_forwarded_at) throw new ConflictException('The attachment has already been forwarded');
+      const file = await this.files.byId(a.attachment_file_id, q);
+      if (!file.metadata_scrubbed_at) {
+        throw new UnprocessableEntityException(
+          'The attachment may still carry the reviewer’s name (comments, tracked changes or PDF properties). Check it and clear it first.',
+        );
+      }
+      await q.query('UPDATE review_assignments SET attachment_forwarded_at = now() WHERE id = $1', [a.id]);
+      await this.record(auth, a.submission_id, 'review.attachment_forwarded', { assignment_id: a.public_id, file_id: file.public_id }, q);
+    });
   }
 
   // ------------------------------------------------------- decision
@@ -266,7 +391,7 @@ export class EditorialService {
   // The full editor view of a submission row, without the access check: the
   // admin portal reaches it through its own guard.
   async viewRow(s: SubmissionRow) {
-    const [section, contributors, files, rounds, assignments, decisions, audit] = await Promise.all([
+    const [section, contributors, files, rounds, assignments, decisions, audit, notes, handlingEditor] = await Promise.all([
       this.db.one('SELECT id, title FROM sections WHERE id = $1', [s.section_id]),
       this.db.query(
         `SELECT given_name, family_name, email, affiliation, country, orcid, is_corresponding
@@ -285,11 +410,14 @@ export class EditorialService {
                 u.id AS reviewer_id, u.given_name, u.family_name, u.email, u.affiliation, u.country,
                 rep.originality, rep.design_soundness, rep.statistics, rep.conclusions, rep.clarity,
                 rep.recommendation, rep.author_comments, rep.editor_comments, rep.conflict_declared,
-                rep.conflict_detail, rep.submitted_at AS report_submitted_at
+                rep.conflict_detail, rep.submitted_at AS report_submitted_at,
+                af.public_id AS attachment_id, af.metadata_scrubbed_at IS NOT NULL AS attachment_cleared,
+                a.attachment_forwarded_at
            FROM review_assignments a
            JOIN submission_rounds r ON r.id = a.round_id
            JOIN users u ON u.id = a.reviewer_id
            LEFT JOIN review_reports rep ON rep.assignment_id = a.id
+           LEFT JOIN submission_files af ON af.id = a.attachment_file_id
           WHERE a.submission_id = $1
           ORDER BY r.round_number, a.invited_at, a.id`,
         [s.id],
@@ -304,6 +432,13 @@ export class EditorialService {
         [s.id],
       ),
       this.auditTrail(s.id),
+      this.notes(s.id),
+      s.handling_editor_id
+        ? this.db.one<{ id: string; name: string }>(
+            `SELECT id, given_name || ' ' || family_name AS name FROM users WHERE id = $1`,
+            [s.handling_editor_id],
+          )
+        : Promise.resolve(undefined),
     ]);
 
     const submitter = await this.db.one<{ given_name: string }>('SELECT given_name FROM users WHERE id = $1', [
@@ -326,12 +461,16 @@ export class EditorialService {
       stage: s.stage,
       section,
       article_type: s.article_type,
+      subtopic: s.subtopic,
       title: s.title,
       abstract: s.abstract,
       keywords: s.keywords,
       current_round: s.current_round,
       submitted_at: s.submitted_at,
       first_decision_at: s.first_decision_at,
+      handling_editor: handlingEditor ?? null,
+      withdrawn_at: s.withdrawn_at,
+      withdrawal_reason: s.withdrawal_reason,
       is_in_house: s.is_in_house,
       similarity: {
         total: s.similarity_total === null ? null : Number(s.similarity_total),
@@ -353,6 +492,7 @@ export class EditorialService {
       assignments: assignments.rows,
       decisions: decisions.rows,
       audit,
+      notes,
       frozen: s.frozen_at !== null,
       frozen_reason: s.frozen_reason,
       publication_blocked: s.publication_blocked_at !== null,

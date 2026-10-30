@@ -118,6 +118,12 @@ function render(v: View, exportedBy: string): Promise<Buffer> {
       }
     }
 
+    const notes = v.notes as { body: string; author: string; created_at: string }[];
+    if (notes.length > 0) {
+      h2('Editors’ notes');
+      for (const n of notes) p(`${fmt(n.created_at)}  ${n.author}: ${n.body}`);
+    }
+
     h2('Audit trail');
     for (const e of v.audit as { occurred_at: string; action: string; actor: string; actor_role: string | null }[]) {
       p(`${fmt(e.occurred_at)}  ${e.action}  —  ${e.actor}${e.actor_role ? ` (${label(e.actor_role)})` : ''}`);

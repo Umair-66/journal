@@ -6,8 +6,10 @@ import {
   publishGate,
   PublishGateError,
   type PublishFacts,
+  assertCanAssignHandlingEditor,
   assertCanDeskReject,
   assertCanInvite,
+  assertCanWithdraw,
   assertCanSendToReview,
   assertNoConflict,
   GateError,
@@ -70,6 +72,27 @@ describe('assertCanDeskReject', () => {
   it('throws once the submission is past screening', () => {
     expect(() => assertCanDeskReject('under_review')).toThrow(GateError);
     expect(() => assertCanDeskReject('submitted')).not.toThrow();
+    expect(() => assertCanDeskReject('with_editor')).not.toThrow();
+  });
+});
+
+describe('assertCanWithdraw', () => {
+  it('throws after a final decision, and for a draft', () => {
+    for (const stage of ['accepted', 'rejected', 'desk_rejected', 'withdrawn', 'copyediting', 'published', 'incomplete'] as const) {
+      expect(() => assertCanWithdraw(stage)).toThrow(GateError);
+    }
+    expect(reasons(() => assertCanWithdraw('accepted'))[0]).toMatch(/decision has been made/);
+    for (const stage of ['submitted', 'with_editor', 'screening', 'under_review', 'revision_requested'] as const) {
+      expect(() => assertCanWithdraw(stage)).not.toThrow();
+    }
+  });
+});
+
+describe('assertCanAssignHandlingEditor', () => {
+  it('throws once a final decision is made', () => {
+    expect(() => assertCanAssignHandlingEditor('accepted')).toThrow(GateError);
+    expect(() => assertCanAssignHandlingEditor('incomplete')).toThrow(GateError);
+    expect(() => assertCanAssignHandlingEditor('submitted')).not.toThrow();
   });
 });
 

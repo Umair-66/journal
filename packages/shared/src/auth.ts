@@ -22,6 +22,25 @@ export const countryCodeSchema = z
   .toUpperCase()
   .regex(/^[A-Z]{2}$/, 'Use a two-letter ISO 3166 country code');
 
+// Self-service profile fields (Phase 1R, from the prototype). Willing
+// reviewers and their expertise feed the editors' reviewer search; the
+// reviewer role itself is still only ever granted by an editor or admin.
+const profileFields = {
+  title: z.string().trim().max(50).nullable().default(null),
+  expertise: z.string().trim().max(2000).nullable().default(null),
+  wants_review: z.boolean().default(false),
+  wants_alerts: z.boolean().default(false),
+};
+
+// No defaults here: a field left out is left alone.
+export const profileUpdateSchema = z.object({
+  title: z.string().trim().max(50).nullable().optional(),
+  expertise: z.string().trim().max(2000).nullable().optional(),
+  wants_review: z.boolean().optional(),
+  wants_alerts: z.boolean().optional(),
+  reviewing_interests: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+});
+
 export const registerSchema = z.object({
   email,
   password,
@@ -32,6 +51,7 @@ export const registerSchema = z.object({
   orcid: orcidSchema,
   // Any other role is refused with 403, not silently dropped.
   roles: z.array(roleNameSchema).min(1).default(['author']),
+  ...profileFields,
 });
 export type RegisterInput = z.input<typeof registerSchema>;
 
@@ -77,4 +97,9 @@ export interface MeResponse {
   mfa_verified: boolean;
   mfa_required: boolean;
   roles: { role: RoleName; section_id: number | null }[];
+  title: string | null;
+  expertise: string | null;
+  reviewing_interests: string[];
+  wants_review: boolean;
+  wants_alerts: boolean;
 }

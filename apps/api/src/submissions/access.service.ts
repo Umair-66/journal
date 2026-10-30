@@ -38,6 +38,9 @@ export interface SubmissionRow {
   publication_block_reason: string | null;
   misconduct_flagged_at: Date | null;
   misconduct_note: string | null;
+  subtopic: string | null;
+  withdrawn_at: Date | null;
+  withdrawal_reason: string | null;
   created_at: Date;
   updated_at: Date;
 }

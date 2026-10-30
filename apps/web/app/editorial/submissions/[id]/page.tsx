@@ -10,6 +10,7 @@ import {
   SendToReview,
   Similarity,
 } from './panels';
+import { HandlingEditor, InviteByEmail, Notes } from './team-panels';
 import type { EditorSubmission } from './types';
 
 export const dynamic = 'force-dynamic';
@@ -18,8 +19,9 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
   await requireUser();
   const { id } = await params;
   const s = await load<EditorSubmission>(`/editorial/submissions/${id}`);
-  const screening = s.stage === 'submitted' || s.stage === 'screening';
+  const screening = s.stage === 'submitted' || s.stage === 'with_editor' || s.stage === 'screening';
   const reviewing = s.stage === 'under_review';
+  const assignable = screening || reviewing || s.stage === 'revision_requested';
 
   return (
     <Page title={s.title}>
@@ -27,11 +29,26 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
         <span>{s.reference}</span>
         <Badge>{label(s.stage)}</Badge>
         {s.is_in_house && <Badge>in-house</Badge>}
-        <span>{s.section.title}</span>
+        <span>
+          {s.section.title}
+          {s.subtopic ? ` — ${s.subtopic}` : ''}
+        </span>
         <span>{ARTICLE_TYPE_LABELS[s.article_type]}</span>
         <span>Round {s.current_round}</span>
         <span>Submitted {formatDate(s.submitted_at)}</span>
       </p>
+
+      {s.withdrawn_at && (
+        <Card title="Withdrawn">
+          <p className="text-sm">
+            {formatDate(s.withdrawn_at)}: {s.withdrawal_reason}
+          </p>
+        </Card>
+      )}
+
+      <Card title="Handling editor">
+        <HandlingEditor submission={s} canAssign={assignable} />
+      </Card>
 
       {screening && (
         <Card title="Screening">
@@ -45,6 +62,7 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
         <Card title="Reviewers">
           <Assignments submission={s} />
           {reviewing && <ReviewerSearch submission={s} />}
+          {reviewing && <InviteByEmail submission={s} />}
         </Card>
       )}
 
@@ -93,6 +111,10 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
             </div>
           ))}
         </dl>
+      </Card>
+
+      <Card title="Notes and history (editors only)">
+        <Notes submission={s} />
       </Card>
 
       <Card title="Audit log">

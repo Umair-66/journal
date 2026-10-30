@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { decisionKindSchema, recommendationSchema, uuidSchema } from './domain';
+import { countryCodeSchema } from './auth';
+import { decisionKindSchema, recommendationSchema, roleNameSchema, uuidSchema } from './domain';
+import { orcidSchema } from './orcid';
 
 // REQUIREMENTS.md §5.7, approved (tracking 0.1): total index below 19%, no
 // single source above 5%. Changing either needs Dr Chachar's instruction.
@@ -97,6 +99,31 @@ export const decisionSchema = z.object({
 export const closeAssignmentSchema = z.object({
   reason: z.string().trim().max(2000).optional(),
 });
+
+// ---------------------------------------------------------- Phase 1R
+
+export const handlingEditorSchema = z.object({ editor_id: uuidSchema });
+
+// People search: registered users by role, name or expertise, with their
+// current review load.
+export const peopleSearchSchema = z.object({
+  role: roleNameSchema.optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+// Invite someone by email. An account is created if none exists (with the
+// reviewer role and a set-password link); ORCID is required on every
+// account (D-027).
+export const inviteByEmailSchema = z.object({
+  email: z.email().trim().toLowerCase().max(320),
+  given_name: z.string().trim().min(1).max(200),
+  family_name: z.string().trim().min(1).max(200),
+  affiliation: z.string().trim().min(1).max(500),
+  country: countryCodeSchema,
+  orcid: orcidSchema,
+});
+
+export const noteSchema = z.object({ body: z.string().trim().min(1).max(20_000) });
 
 export const reviewerSearchSchema = z.object({
   q: z.string().trim().max(200).optional(),

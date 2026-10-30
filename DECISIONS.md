@@ -1009,7 +1009,12 @@ audit call it `reference/jbi-prototype/`.
   installed binaries in a scratch directory on port 55432
   (`TEST_DATABASE_URL` set in the shell; `.env` and the Windows PostgreSQL
   service untouched). CI runs PostgreSQL 15. The baseline before any change:
-  api 328 passed, 5 opt-in skipped.
+  api 328 passed, 5 opt-in skipped. The cluster first took the machine's
+  time zone (Asia/Karachi); it was set to UTC, as the compose image runs,
+  after `admin.spec.ts` "audit log is searchable" failed at 00:20 PKT. That
+  test computes "today" in UTC while the filter compares dates in the
+  database's zone, so it fails between 00:00 and 05:00 PKT on a Karachi
+  database. Pre-existing; not changed here.
 
 ### 1R.2 — Schema (migration 012)
 
@@ -1055,3 +1060,103 @@ audit call it `reference/jbi-prototype/`.
   nothing stores one: a manually entered article's PDF goes straight to the
   public bucket as its galley (`articles.galley_key`), the same as a
   workflow galley.
+
+### 1R.3 — Workflow
+
+- **D-251 Willing to review grants nothing.** Registration and the account
+  page take `title`, `expertise`, `wants_review` and `wants_alerts`
+  (`PATCH /auth/me/profile`, audited `user.profile_updated`). Willing users
+  appear in the per-submission reviewer search (flagged `has_reviewer_role:
+  false`) and in people search; the reviewer role is granted only when an
+  editor invites them, by that editor, audited as `role.granted` with `via:
+  review_invitation`. Self-registration still accepts author and reader only
+  (D-028). `wants_alerts` is stored; nothing sends issue alerts yet.
+- **D-252 Sub-topics.** Step 1 takes an optional `subtopic`. If the section
+  lists sub-topics one of them is required; if it lists none (every section
+  until R2), a sub-topic is refused. So nothing changes until the lists exist.
+- **D-253 The checklist depends on the review model.** The prototype's nine
+  items always; under double-blind, also our four anonymisation items
+  (anonymised manuscript, separate title page, third-person self-citation,
+  properties removed). Our other four drafted items (line numbers, all authors
+  agree, not elsewhere, sequence data) were dropped: his "approved" and
+  "original" cover two of them, and his text is approved where ours was draft
+  (D-037). `submitSchema` is now a record of ticks; the api checks them
+  against `checklistFor(model)` (400 listing each unticked item) and stores
+  only the required ones. `/public/checklist` follows the model.
+  **One Phase 1 test was edited:** `submission.spec.ts` "requires every
+  checklist item" unticked `line_numbers`, which no longer exists; it now
+  unticks `scope`. The assertion (400) is unchanged.
+- **D-254 Withdrawal** (`POST /submissions/:id/withdraw`, a reason of at least
+  10 characters) is allowed from submitted, with_editor, screening,
+  under_review and revision_requested — "before decision" read as before a
+  *final* decision; a revision request is not one. The gate
+  `assertCanWithdraw` throws 422 otherwise (a draft has nothing to withdraw).
+  Open invitations are cancelled and their reviewers emailed; the editors get
+  the reason. The admin withdrawal (D-127) now also sets `withdrawn_at`, with
+  the justification as the reason.
+- **D-255 Handling editor** (`PUT /editorial/submissions/:id/handling-editor`):
+  any editor who can reach the submission may name one — an active section
+  editor of its section, the EiC or a Journal Manager, never an author of the
+  paper (422). Allowed from submission until a final decision
+  (`assertCanAssignHandlingEditor`). `submitted` → `with_editor`; recording
+  similarity then moves `with_editor` → `screening`, so the stages run
+  submitted → with_editor → screening → under_review. Assigning is not
+  mandatory before review (Phase 1–4 flows skip it); instead, sending to
+  review makes the sender the handling editor if none was named, so every
+  manuscript under review has one. The assignee is emailed.
+- **D-256 People search** (`GET /editorial/people?role=&q=`) covers reviewers,
+  section editors, the EiC, Journal Managers and willing reviewers — not
+  plain author accounts (422 for `role=author`): editors need reviewers and
+  colleagues, not a directory of authors' addresses. Matches name, email,
+  expertise and reviewing interests; returns open review load.
+- **D-257 Invite by email** (`POST …/assignments/by-email`) uses an existing
+  account (adding the reviewer role) or creates one with **the reviewer role
+  only** and no password; the person gets the `account_created` set-password
+  link (72 hours, the template's wording) and the normal invitation. ORCID is
+  required, as on every account (D-027). The COI check runs inside the same
+  transaction before anything is kept, so a conflicted invitation leaves no
+  account behind.
+- **D-258 Notes** (`POST /editorial/submissions/:id/notes`) are editor-only,
+  shown merged with the audit trail on the editor page and printed in the
+  HEC audit export; allowed on a frozen submission because they change
+  nothing in the workflow.
+- **D-259 Desk reject** was already a distinct decision kind (D-047); it is
+  now also allowed from `with_editor`.
+- **D-260 Review attachments.** One per review, `.pdf` or `.docx`, while the
+  review is in progress; removable (row deleted) until the report is
+  submitted, then part of the record. A `.docx` is scrubbed like an author's
+  file, which removes the reviewer's name from its properties. Reviewers see
+  only their own (as `review-attachment-round-N.ext`); it is never a reviewer
+  file kind. An editor forwards it (`POST
+  /editorial/assignments/:id/attachment/forward`) only after the report is in
+  and only if the file is clean — a clean scrub, or the existing manual
+  clearance (D-046) for PDFs and annotated .docx files whose comments carry
+  the reviewer's name. The author sees it with the reviewer comments, once
+  the round has its decision, as `reviewer-N-round-R-attachment.ext`; the
+  author download route refuses any other reviewer attachment (403), and an
+  author cannot delete one.
+- **D-261 Revisions.** `revised_clean`, `revised_tracked` and
+  `response_to_reviewers` are distinct kinds. A resubmission needs the
+  response and a clean manuscript; `revision` (the Phase 1 kind) still counts
+  as the clean manuscript so earlier flows work, and only one of the two may
+  be pending. Tracked changes are optional, as in the prototype, and — since
+  tracked changes carry names — usually need an editor's clearance before
+  reviewers get them under double-blind.
+- **D-262 Author timeline** is in the author view (`timeline`): an allowlist
+  mapping audit actions to plain labels ("Submitted", "With the handling
+  editor", "Sent for peer review", decisions, "Revision submitted",
+  production steps, "Published"). Only the action and the time are read —
+  never the actor or the payload — so nothing about reviewers or notes can
+  reach it.
+- **D-263 Review model, and CLAUDE.md rule 3.** Rule 3 says a file reaches a
+  reviewer only once `metadata_scrubbed_at` is set; the plan says
+  single-anonymised "skips the scrubber gate". Both hold: the release check
+  is unchanged, and under `single_anonymised` an author's file is **released
+  on ingest** — `metadata_scrubbed_at` set even when comments or tracked
+  changes remain, or when it is a PDF or image, with `released_under:
+  single_anonymised` in its scrub report and audit event. Document properties
+  are still stripped from every .docx. The title page and cover letter are
+  never released. The reviewer serializer is the same allowlist in both
+  models, and the isolation tests run under both. The model applies at upload
+  time: files uploaded under one model keep their state if it changes. An
+  unreadable setting counts as double-blind.

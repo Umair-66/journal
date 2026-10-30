@@ -1,4 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
+import { DEFAULT_REVIEW_MODEL, REVIEW_MODELS, type ReviewModel } from '@agriome/shared';
 import { Database, type Queryable } from '../db/database';
 
 // journal_settings, read on demand. Few rows, rarely changed: no cache, so an
@@ -19,6 +20,17 @@ export class SettingsService {
 
   async number(key: string, fallback: number, q: Queryable = this.db): Promise<number> {
     return Number(await this.get<number>(key, fallback, q));
+  }
+
+  async flag(key: string, fallback: boolean, q: Queryable = this.db): Promise<boolean> {
+    return (await this.get<unknown>(key, fallback, q)) === true;
+  }
+
+  // double_blind unless set to a known model: an unreadable value never
+  // weakens anonymity.
+  async reviewModel(q: Queryable = this.db): Promise<ReviewModel> {
+    const value = await this.get<unknown>('review_model', DEFAULT_REVIEW_MODEL, q);
+    return (REVIEW_MODELS as readonly unknown[]).includes(value) ? (value as ReviewModel) : DEFAULT_REVIEW_MODEL;
   }
 }
 
