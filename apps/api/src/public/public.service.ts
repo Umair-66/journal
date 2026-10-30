@@ -1,15 +1,21 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  ApiEnv,
-  BoardMember,
-  PublicArticle,
+import { z } from 'zod';
+import {
+  FEES_PAGE_SLUG,
+  type ApiEnv,
+  type BoardMember,
+  type contactSchema,
+  type PublicAnnouncement,
+  type PublicBoardMember,
+  type PublicArticle,
   PublicArticleSummary,
   PublicIssue,
   PublicIssueSummary,
-  SiteInfo,
+  type SiteInfo,
 } from '@agriome/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
+import { NotifyService } from '../mail/notify.service';
 import { SettingsService } from '../settings/settings.service';
 
 // Everything a reader can see. Only published content (published_at in the
@@ -62,14 +68,21 @@ export class PublicService {
   constructor(
     private readonly db: Database,
     private readonly settings: SettingsService,
+    private readonly notify: NotifyService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
+
+  // The fees page exists unless an admin has hidden it (show_fees_page).
+  private async hidden(): Promise<string[]> {
+    return (await this.settings.flag('show_fees_page', true)) ? [] : [FEES_PAGE_SLUG];
+  }
 
   async site(): Promise<SiteInfo> {
     const s = await this.settings.all();
     const str = (k: string) => String(s[k] ?? '');
     const { rows: policies } = await this.db.query<{ slug: string; title: string }>(
-      `SELECT slug, title FROM site_pages WHERE kind = 'policy' ORDER BY sort_order, slug`,
+      `SELECT slug, title FROM site_pages WHERE kind = 'policy' AND slug <> ALL($1::text[]) ORDER BY sort_order, slug`,
+      [await this.hidden()],
     );
     const { rows: sections } = await this.db.query<SiteInfo['sections'][number]>(
       'SELECT id, slug, title, scope FROM sections ORDER BY sort_order, id',
@@ -85,6 +98,11 @@ export class PublicService {
       funding_source: str('funding_source'),
       policies,
       sections,
+      submissions_open: s.submissions_open !== false,
+      show_fees_page: s.show_fees_page !== false,
+      site_notice: str('site_notice'),
+      publication_frequency: str('publication_frequency'),
+      publishing_model: str('publishing_model'),
     };
   }
 
@@ -93,10 +111,59 @@ export class PublicService {
       'SELECT slug, kind, title, body_markdown, updated_at FROM site_pages WHERE slug = $1',
       [slug],
     );
-    if (!row) throw new NotFoundException('No such page');
+    if (!row || (await this.hidden()).includes(slug)) throw new NotFoundException('No such page');
     return row;
   }
 
+  // The public board (Phase 1R): what the admins keep in board_members, shown
+  // members only, in their order. An allowlist; no email is stored at all.
+  async boardMembers(): Promise<PublicBoardMember[]> {
+    const { rows } = await this.db.query<PublicBoardMember & { photo_key: string | null }>(
+      `SELECT role_group, name, degrees, affiliation, country, orcid, expertise, bio, profile_url, photo_key
+         FROM board_members WHERE visible ORDER BY ord, name`,
+    );
+    return rows.map((r) => ({
+      role_group: r.role_group,
+      name: r.name,
+      degrees: r.degrees,
+      affiliation: r.affiliation,
+      country: r.country,
+      orcid: r.orcid,
+      expertise: r.expertise,
+      bio: r.bio,
+      profile_url: r.profile_url,
+      photo_url: r.photo_key ? `${this.env.PUBLIC_FILES_URL}/${r.photo_key}` : null,
+    }));
+  }
+
+  async announcements(limit = 50): Promise<PublicAnnouncement[]> {
+    const { rows } = await this.db.query<PublicAnnouncement>(
+      `SELECT id, title, body_markdown, published_on::text AS published_on FROM announcements
+        WHERE visible AND published_on <= current_date
+        ORDER BY published_on DESC, created_at DESC LIMIT $1`,
+      [limit],
+    );
+    return rows;
+  }
+
+  // Stored for the admins' inbox, and sent to the editorial address once it
+  // is a real one (it is a placeholder until set). The honeypot field must be
+  // empty; a filled one is accepted silently and dropped.
+  async contact(body: z.output<typeof contactSchema>, ip: string | undefined): Promise<void> {
+    if (body.website) return;
+    await this.db.query(
+      'INSERT INTO contact_messages (name, email, topic, message, ip_address) VALUES ($1, $2, $3, $4, $5)',
+      [body.name, body.email, body.topic, body.message, ip ?? null],
+    );
+    const to = String(await this.settings.get('contact_email', ''));
+    if (z.email().safeParse(to).success) {
+      await this.notify.email(to, 'contact_message', { name: body.name, email: body.email, topic: body.topic, message: body.message });
+    }
+  }
+
+  // The consented editorial-role users (D-104). The public board page now
+  // renders board_members instead (Phase 1R, boardMembers); this stays until
+  // Uzair retires it.
   async board(): Promise<BoardMember[]> {
     const { rows } = await this.db.query<BoardMember>(
       `SELECT u.given_name, u.family_name, u.degrees, u.affiliation, u.country, u.orcid, r.role, sec.title AS section

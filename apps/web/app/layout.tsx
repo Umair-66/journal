@@ -27,7 +27,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-sheet focus:p-2">
           Skip to content
         </a>
-        <SiteHeader me={me} />
+        {site?.site_notice && (
+          <div role="status" data-testid="site-notice" className="bg-wheat px-4 py-2 text-center font-sans text-sm text-ink">
+            {site.site_notice}
+          </div>
+        )}
+        <SiteHeader me={me} site={site} />
         <main id="main">{children}</main>
         <SiteFooter site={site} />
       </body>

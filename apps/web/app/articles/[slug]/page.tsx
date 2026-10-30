@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { NOTICE_LABELS, type NoticeKind, type PublicArticle } from '@agriome/shared';
+import { JOURNAL_TITLE, NOTICE_LABELS, type CitationInput, type NoticeKind, type PublicArticle } from '@agriome/shared';
 import { doiLink, kindLabel } from '@/components/articles';
-import { publicGet } from '@/lib/public-api';
+import { webEnv } from '@/lib/env';
+import { publicGet, siteInfo } from '@/lib/public-api';
 import { articleScholarTags, asMetaOther } from '@/lib/scholar';
+import { CiteThisArticle } from './cite';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,8 +33,30 @@ const DECLARATIONS: [keyof NonNullable<PublicArticle['declarations']>, string][]
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-GB', { dateStyle: 'long' }) : '—');
 
+// What "Cite this article" is built from. An ISSN is left out until a real
+// one is assigned.
+async function citation(a: PublicArticle): Promise<CitationInput> {
+  const site = await siteInfo();
+  const issn = site?.issn_online && site.issn_online !== '0000-0000' ? site.issn_online : null; // preflight-allow: the placeholder is never cited
+  return {
+    title: a.title,
+    authors: a.authors,
+    year: a.year ?? new Date(a.published_at).getUTCFullYear(),
+    journal: JOURNAL_TITLE,
+    volume: a.volume,
+    issue: a.issue,
+    first_page: a.first_page,
+    last_page: a.last_page,
+    doi: a.doi,
+    url: `${webEnv().NEXT_PUBLIC_SITE_URL}/articles/${a.slug}`,
+    issn,
+    keywords: a.keywords,
+  };
+}
+
 export default async function ArticlePage({ params }: { params: Params }) {
   const a = await load(params);
+  const cite = await citation(a);
   const retraction = a.notices.find((n) => n.kind === 'retraction');
   const concern = a.notices.find((n) => n.kind === 'expression_of_concern');
 
@@ -150,6 +174,8 @@ export default async function ArticlePage({ params }: { params: Params }) {
           <p className="max-w-3xl whitespace-pre-line leading-relaxed">{a.notice_text}</p>
         </section>
       )}
+
+      <CiteThisArticle citation={cite} />
 
       {a.notices.length > 0 && (
         <section className="space-y-2">

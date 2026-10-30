@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { SiteInfo } from '@agriome/shared';
 import { PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
+import { ContactForm } from './contact-form';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Contact' };
@@ -29,6 +30,10 @@ export default async function ContactPage() {
           Please quote your manuscript reference (AGR-YYYY-NNNN) in any correspondence about a submission. Messages
           sent from the journal come from an unmonitored address and should not be replied to.
         </p>
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">Write to the editorial office</h2>
+        <ContactForm />
       </section>
       <section className="space-y-2">
         <h2 className="text-xl font-semibold">Journal</h2>

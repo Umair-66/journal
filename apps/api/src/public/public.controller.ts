@@ -1,6 +1,10 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { checklistFor } from '@agriome/shared';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
+import { checklistFor, contactSchema } from '@agriome/shared';
+import type { z } from 'zod';
 import { Public } from '../auth/decorators';
+import { RateLimit } from '../common/rate-limit';
+import type { ApiRequest } from '../common/request';
+import { ZodPipe } from '../common/zod.pipe';
 import { Database } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
 import { PublicService } from './public.service';
@@ -36,6 +40,23 @@ export class PublicController {
   @Get('board')
   board() {
     return this.pub.board();
+  }
+
+  @Get('board-members')
+  boardMembers() {
+    return this.pub.boardMembers();
+  }
+
+  @Get('announcements')
+  announcements() {
+    return this.pub.announcements();
+  }
+
+  @Post('contact')
+  @HttpCode(202)
+  @RateLimit('contact')
+  contact(@Req() req: ApiRequest, @Body(new ZodPipe(contactSchema)) body: z.output<typeof contactSchema>) {
+    return this.pub.contact(body, req.ip);
   }
 
   @Get('issues')

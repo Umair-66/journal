@@ -1229,3 +1229,48 @@ audit call it `reference/jbi-prototype/`.
   message handled or reopening it is an admin action like any other, with a
   justification (D-120).
 
+### 1R.4 — Public site features (no policy text)
+
+Policy and information text from the prototype is **not** ported: it waits on
+R1 (the name it uses) and R4 (the access model it describes). The aims-and-scope
+subject areas wait on R2; the indexing page and the R4-dependent items were not
+part of this instruction.
+
+- **D-270 Board page from `board_members`.** `/about/editorial-board` renders
+  shown members, grouped by role in the prototype's order: name (linked to the
+  profile page if given), degrees, affiliation, country, expertise, ORCID,
+  photo and biography. It reads a new `GET /public/board-members`; the old
+  `GET /public/board` (consented editorial *users*, D-104) is left as it was,
+  so its Phase 2 test still passes, and is no longer used by the site — retire
+  it when convenient. The Phase 2 web render test for the board page was given
+  a `/public/board-members` fixture with the same two people; its assertions
+  are unchanged. The DOAJ "board published" checkpoint now reads
+  `board_members` (shown members need degrees, affiliation and ORCID), since
+  that is what the page shows; "board PhDs" follows it.
+- **D-271 Announcements** (`/announcements`, "Updates" in the header): shown
+  ones dated today or earlier, newest first, as safe markdown (D-101).
+- **D-272 Contact form** on `/about/contact` posts to `POST /public/contact`
+  (202): stored in `contact_messages` for the admin inbox, and emailed to the
+  `contact_email` setting through a new editable `contact_message` template —
+  but only once that setting is a real address; while it is the placeholder,
+  nothing is sent. The email comes from noreply with no Reply-To like every
+  other (D-064), so it carries the sender's address in its text. Topics are a
+  fixed list. Limited to 5 an hour per address (new `contact` rate limit). A
+  honeypot field, filled, is accepted (202) and dropped, so a bot learns
+  nothing.
+- **D-273 Cite this article**: APA 7, BibTeX and RIS from pure functions in
+  `packages/shared/src/citation.ts`, server-rendered on the article page, RIS
+  as a download. Online-first articles cite as "Advance online publication".
+  The ISSN is omitted while it is the placeholder. The journal title is the
+  existing `JOURNAL_TITLE` constant, so the R1 rename changes it with the rest.
+- **D-274 Site notice** is a bar above the header on every page when
+  `site_notice` is not blank.
+- **D-275 Fees page switch.** With `show_fees_page` off, `/policies/fees`
+  answers 404 and the fees policy leaves the footer and the policies index.
+  The compliance page's "every policy answers 200" check then fails, which is
+  right: DOAJ expects a fees page.
+- **D-276 Submissions closed.** With `submissions_open` off, starting a
+  submission and submitting a draft answer 403 (`code: submissions_closed`);
+  the header's "Submit a manuscript", the submit page and the wizard's submit
+  button say it is closed. Drafts are kept, and revisions, reviews and
+  production carry on.

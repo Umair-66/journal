@@ -47,7 +47,39 @@ export interface SiteInfo {
   funding_source: string;
   policies: { slug: string; title: string }[];
   sections: { id: number; slug: string; title: string; scope: string }[];
+  // Site switches (Phase 1R). Absent means the default: open, fees page
+  // shown, no notice.
+  submissions_open?: boolean;
+  show_fees_page?: boolean;
+  site_notice?: string;
+  publication_frequency?: string;
+  publishing_model?: string;
 }
+
+// The public editorial board (Phase 1R): board_members that are shown, in
+// order. Not tied to user accounts; never an email address.
+export interface PublicBoardMember {
+  role_group: string;
+  name: string;
+  degrees: string | null;
+  affiliation: string;
+  country: string;
+  orcid: string | null;
+  expertise: string;
+  bio: string;
+  profile_url: string;
+  photo_url: string | null;
+}
+
+export interface PublicAnnouncement {
+  id: string;
+  title: string;
+  body_markdown: string;
+  published_on: string;
+}
+
+// The fees page's slug: hidden with the show_fees_page switch.
+export const FEES_PAGE_SLUG = 'fees';
 
 export interface PublicAuthor {
   given_name: string;

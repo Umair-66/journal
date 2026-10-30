@@ -8,3 +8,4 @@ export * from './editorial';
 export * from './publication';
 export * from './admin';
 export * from './scholar';
+export * from './citation';

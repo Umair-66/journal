@@ -66,7 +66,16 @@ export class SubmissionsService {
 
   // ------------------------------------------------------------- step 1
 
+  // An admin can close the journal to new submissions (submissions_open,
+  // Phase 1R). Revisions and work already under way carry on.
+  private async assertSubmissionsOpen(): Promise<void> {
+    if (!(await this.settings.flag('submissions_open', true))) {
+      throw new ForbiddenException({ code: 'submissions_closed', message: 'Online submission is closed at the moment.' });
+    }
+  }
+
   async create(auth: AuthContext, body: TypeBody): Promise<{ id: string }> {
+    await this.assertSubmissionsOpen();
     await this.assertSectionOpen(body.section_id, body.subtopic);
     return this.db.tx(async (q) => {
       const { rows } = await q.query<{ id: string }>(
@@ -164,6 +173,7 @@ export class SubmissionsService {
   // ------------------------------------------------------------- step 5
 
   async submit(auth: AuthContext, id: string, body: SubmitBody): Promise<{ reference: string }> {
+    await this.assertSubmissionsOpen();
     const result = await this.db.tx(async (q) => {
       const s = await this.draft(auth, id, q, true);
       const checklist = await this.confirmedChecklist(body.checklist, q);

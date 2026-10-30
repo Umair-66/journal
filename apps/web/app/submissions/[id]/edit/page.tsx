@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Page } from '@/components/ui';
+import { siteInfo } from '@/lib/public-api';
 import { load, requireUser } from '@/lib/server-api';
 import type { AuthorSubmission, ChecklistItem, Section } from '@/lib/types';
 import { StepConfirm, StepDeclarations, StepFiles, StepMetadata, StepType } from './steps';
@@ -23,6 +24,7 @@ export default async function EditSubmissionPage({
   if (submission.stage !== 'incomplete') redirect(`/submissions/${id}`);
   const sections = await load<Section[]>('/sections');
   const checklist = step === 5 ? await load<ChecklistItem[]>('/public/checklist') : [];
+  const open = (await siteInfo())?.submissions_open !== false;
 
   return (
     <Page title={`Submit a manuscript — step ${step} of 5: ${STEPS[step - 1]}`}>
@@ -37,7 +39,7 @@ export default async function EditSubmissionPage({
       {step === 2 && <StepMetadata submission={submission} />}
       {step === 3 && <StepFiles submission={submission} />}
       {step === 4 && <StepDeclarations submission={submission} />}
-      {step === 5 && <StepConfirm submission={submission} checklist={checklist} />}
+      {step === 5 && <StepConfirm submission={submission} checklist={checklist} open={open} />}
     </Page>
   );
 }

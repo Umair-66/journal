@@ -138,6 +138,15 @@ export const TEMPLATES = {
     subject: '[{{reference}}] {{event}}',
     body: '{{event}}.\n\n{{detail}}\n\nOpen the submission:\n{{link}}',
   },
+  contact_message: {
+    kind: 'email',
+    description: 'A message from the public contact form, to the editorial office. Reply to the sender’s address in the text, not to this email.',
+    variables: ['name', 'email', 'topic', 'message'],
+    subject: 'Contact form: {{topic}}',
+    body:
+      'A message from the journal website’s contact form.\n\nFrom: {{name}} <{{email}}>\nTopic: {{topic}}\n\n{{message}}\n\n' +
+      'To answer, write to {{email}} from the editorial mailbox; replies to this message go nowhere. It is also in the admin portal under Messages.',
+  },
   production_notice: {
     kind: 'email',
     description: 'Production steps: copyedit or proof ready for the author, author response, publication.',

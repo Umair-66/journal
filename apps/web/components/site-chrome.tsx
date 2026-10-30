@@ -6,7 +6,8 @@ function holds(me: MeResponse, ...roles: readonly RoleName[]) {
   return me.roles.some((r) => roles.includes(r.role));
 }
 
-export function SiteHeader({ me }: { me: MeResponse | null }) {
+export function SiteHeader({ me, site = null }: { me: MeResponse | null; site?: SiteInfo | null }) {
+  const open = site?.submissions_open !== false;
   return (
     <header className="bg-ink text-sheet">
       <div className="mx-auto max-w-5xl px-4 pt-4">
@@ -22,6 +23,7 @@ export function SiteHeader({ me }: { me: MeResponse | null }) {
           <li><Link href="/for-authors/guidelines">For authors</Link></li>
           <li><Link href="/policies">Policies</Link></li>
           <li><Link href="/search">Search</Link></li>
+          <li><Link href="/announcements">Updates</Link></li>
           <li><Link href="/about/contact">Contact</Link></li>
         </ul>
       </nav>
@@ -40,7 +42,7 @@ export function SiteHeader({ me }: { me: MeResponse | null }) {
             </>
           ) : (
             <>
-              <li><Link href="/submit">Submit a manuscript</Link></li>
+              {open && <li><Link href="/submit">Submit a manuscript</Link></li>}
               <li className="ml-auto"><Link href="/login">Sign in</Link></li>
               <li><Link href="/register">Register</Link></li>
             </>

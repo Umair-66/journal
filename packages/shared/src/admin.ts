@@ -306,6 +306,18 @@ export const announcementUpdateSchema = z.object({
 
 // ----------------------------------------------------------- contact
 
+export const CONTACT_TOPICS = ['General enquiry', 'Submissions', 'Peer review', 'Publication ethics', 'Technical problem'] as const;
+
+// The public contact form. `website` is a honeypot: people leave it empty;
+// the api accepts a filled one and drops it, so a bot learns nothing.
+export const contactSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.email().trim().toLowerCase().max(320),
+  topic: z.enum(CONTACT_TOPICS),
+  message: z.string().trim().min(5, 'Write a message').max(5000),
+  website: z.string().max(500).optional(),
+});
+
 export const contactHandledSchema = z.object({ handled: z.boolean(), justification });
 
 // Settings an admin may edit, with their kind and, for [REQUIRED] values,

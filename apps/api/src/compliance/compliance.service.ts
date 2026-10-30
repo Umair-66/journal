@@ -145,8 +145,12 @@ export class ComplianceService {
     );
     const incomplete = editors.filter((e) => !e.affiliation?.trim() || !e.orcid);
     add('board_identity', 'HEC and DOAJ', 'Every editorial-role user has an affiliation and an ORCID', editors.length > 0 && incomplete.length === 0, editors.length === 0 ? 'There are no editorial users.' : incomplete.length ? `Missing affiliation or ORCID: ${incomplete.map((e) => e.name).join(', ')}.` : `All ${editors.length} have both.`);
-    const listed = editors.filter((e) => e.listed);
-    add('board_listed', 'DOAJ', 'Full editorial board published with names, affiliations, degrees and ORCID', listed.length > 0 && listed.every((e) => e.degrees?.trim()), listed.length === 0 ? 'No editor has consented to be listed yet; the board page is empty.' : listed.some((e) => !e.degrees?.trim()) ? `Listed without degrees: ${listed.filter((e) => !e.degrees?.trim()).map((e) => e.name).join(', ')}.` : `${listed.length} listed.`);
+    // The public board page lists board_members (Phase 1R): check what it shows.
+    const { rows: listed } = await this.db.query<{ name: string; affiliation: string; orcid: string | null; degrees: string | null }>(
+      'SELECT name, affiliation, orcid, degrees FROM board_members WHERE visible ORDER BY ord, name',
+    );
+    const partial = listed.filter((e) => !e.degrees?.trim() || !e.affiliation.trim() || !e.orcid);
+    add('board_listed', 'DOAJ', 'Full editorial board published with names, affiliations, degrees and ORCID', listed.length > 0 && partial.length === 0, listed.length === 0 ? 'Nobody is shown on the board page yet.' : partial.length ? `Shown without degrees, affiliation or ORCID: ${partial.map((e) => e.name).join(', ')}.` : `${listed.length} shown.`);
     add('board_phd', 'HEC', 'Editorial board members hold PhDs in the field', listed.length > 0 && listed.every((e) => /\bph\.?\s?d\b|\bdphil\b/i.test(e.degrees ?? '')), listed.length === 0 ? 'No listed board members.' : `Degrees recorded: ${listed.map((e) => `${e.name} (${e.degrees ?? '—'})`).join('; ')}.`);
     add('board_advisory_separate', 'HEC', 'Editorial and advisory boards are separate, no person on both', 'manual', 'There is no advisory board in the system; Dr Chachar confirms its membership against the editorial board.');
     add('legal_owner', 'HEC', 'Owned by a registered non-profit society (SECP or Registrar of Societies)', 'manual', 'Outside the system: SECP Section 42 registration (tracking row 0.2).');

@@ -92,6 +92,11 @@ beforeEach(() => {
       { given_name: 'Zainab', family_name: 'Akhtar', degrees: 'PhD', affiliation: 'UAF', country: 'PK', orcid: '0000-0001-5109-3700', role: 'editor_in_chief', section: null },
       { given_name: 'Omar', family_name: 'Iqbal', degrees: null, affiliation: 'NIAB', country: 'PK', orcid: '0000-0002-1694-233X', role: 'section_editor', section: 'Plant protection' },
     ],
+    // Phase 1R: the board page renders board_members.
+    '/public/board-members': [
+      { role_group: 'Editor-in-Chief', name: 'Zainab Akhtar', degrees: 'PhD', affiliation: 'UAF', country: 'PK', orcid: '0000-0001-5109-3700', expertise: '', bio: '', profile_url: '', photo_url: null },
+      { role_group: 'Section Editor', name: 'Omar Iqbal', degrees: null, affiliation: 'NIAB', country: 'PK', orcid: '0000-0002-1694-233X', expertise: 'Plant protection', bio: '', profile_url: '', photo_url: null },
+    ],
     '/public/article-types': [{ article_type: 'research_article', label: 'Research article', min_words: 4000, max_words: 7000, abstract_words: 250, notes: 'Structured abstract.' }],
     '/public/checklist': [{ key: 'anonymised', text: 'The main manuscript contains no author names.' }],
     '/public/issues': [{ volume: 1, number: 1, year: 2026, title: null, published_at: '2026-09-30T00:00:00Z', article_count: 1 }],

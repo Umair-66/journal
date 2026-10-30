@@ -255,7 +255,16 @@ export function StepDeclarations({ submission }: { submission: AuthorSubmission 
 
 // The checklist comes from the api: which items apply depends on the
 // journal's review model.
-export function StepConfirm({ submission, checklist: items }: { submission: AuthorSubmission; checklist: ChecklistItem[] }) {
+export function StepConfirm({
+  submission,
+  checklist: items,
+  open = true,
+}: {
+  submission: AuthorSubmission;
+  checklist: ChecklistItem[];
+  // Submissions closed by the journal: the draft is kept, the button hidden.
+  open?: boolean;
+}) {
   const action = useAction();
   const router = useRouter();
 
@@ -290,7 +299,11 @@ export function StepConfirm({ submission, checklist: items }: { submission: Auth
           </label>
         ))}
       </fieldset>
-      <Button disabled={action.pending || submission.missing.length > 0}>Submit manuscript</Button>
+      {open ? (
+        <Button disabled={action.pending || submission.missing.length > 0}>Submit manuscript</Button>
+      ) : (
+        <Alert kind="info">Online submission is closed at the moment. Your draft is kept; submit it when it reopens.</Alert>
+      )}
     </form>
   );
 }
