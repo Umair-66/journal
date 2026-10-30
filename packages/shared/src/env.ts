@@ -58,6 +58,9 @@ export const apiEnvSchema = z.object({
   // preservation-receipt checks. Refused in production.
   PUBLISH_GATE_SKIP_DEPOSITS: booleanString.default(false),
 
+  // false where no mail service is set up yet: an admin's password reset link
+  // is then shown on screen instead of emailed. Refused in production.
+  SMTP_ENABLED: booleanString.default(true),
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int().positive(),
   SMTP_SECURE: booleanString.default(false),
@@ -70,6 +73,9 @@ export const apiEnvSchema = z.object({
   }
   if (env.NODE_ENV === 'production' && !env.RATE_LIMIT_ENABLED) {
     ctx.addIssue({ code: 'custom', path: ['RATE_LIMIT_ENABLED'], message: 'rate limiting cannot be turned off in production' });
+  }
+  if (env.NODE_ENV === 'production' && !env.SMTP_ENABLED) {
+    ctx.addIssue({ code: 'custom', path: ['SMTP_ENABLED'], message: 'production must send mail; reset links are never shown on screen there' });
   }
   if (env.NODE_ENV === 'production' && env.PUBLISH_GATE_SKIP_DEPOSITS) {
     ctx.addIssue({ code: 'custom', path: ['PUBLISH_GATE_SKIP_DEPOSITS'], message: 'the deposit checks cannot be skipped in production' });

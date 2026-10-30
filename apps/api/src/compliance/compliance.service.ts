@@ -245,7 +245,8 @@ export class ComplianceService {
   async nightly(now: Date = new Date()): Promise<{ checked: number; opened: string[]; resolved: number }> {
     const { rows: articles } = await this.db.query<{ id: string; doi: string | null; published_at: Date }>(
       `SELECT id, doi, published_at FROM articles
-        WHERE published_at IS NOT NULL AND published_at <= $1 AND kind = 'article' AND submission_id IS NOT NULL AND retracted_at IS NULL`,
+        WHERE published_at IS NOT NULL AND published_at <= $1 AND kind = 'article' AND submission_id IS NOT NULL
+          AND retracted_at IS NULL AND suspended_at IS NULL`,
       [now],
     );
     const doajAccepted = (await this.settings.number('doaj_accepted', 0)) === 1;

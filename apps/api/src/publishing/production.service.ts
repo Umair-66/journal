@@ -129,6 +129,8 @@ export class ProductionService implements OnModuleInit {
          LEFT JOIN articles a ON a.submission_id = s.id
          LEFT JOIN issues i ON i.id = a.issue_id
         WHERE s.stage IN ('accepted', 'copyediting', 'proofreading', 'scheduled')
+          -- articles entered by hand have no production (admin portal)
+          AND (a.id IS NULL OR NOT a.entered_manually)
           AND ($1 OR s.section_id = ANY($2::int[]) OR s.handling_editor_id = $3)
           AND s.submitter_id <> $3
           AND NOT EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id

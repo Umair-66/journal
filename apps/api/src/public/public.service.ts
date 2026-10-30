@@ -16,7 +16,8 @@ import { SettingsService } from '../settings/settings.service';
 // past) and only public fields: author names, affiliations and ORCID iDs are
 // public once published; emails, ids and review data never are.
 
-const PUBLISHED = 'a.published_at IS NOT NULL AND a.published_at <= now()';
+// Suspended articles (Phase 1R) are out of public view until reinstated.
+const PUBLISHED = 'a.published_at IS NOT NULL AND a.published_at <= now() AND a.suspended_at IS NULL';
 
 const SUMMARY_SELECT = `
   a.slug, a.kind, coalesce(a.title, s.title) AS title, a.doi, a.published_at,

@@ -1,5 +1,6 @@
 import { ROLE_NAMES, type RoleName } from '@agriome/shared';
 import { AdminAction } from '@/components/admin-action';
+import { ResetLinkAction } from '@/components/reset-link-action';
 import { Badge, Card, Table, formatDate, label } from '@/components/ui';
 import { load } from '@/lib/server-api';
 import type { Section } from '@/lib/types';
@@ -129,6 +130,7 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           )}
           <AdminAction label="Force password reset" variant="danger" path={`/admin/users/${u.id}/force-password-reset`} />
           <AdminAction label="Sign out everywhere" path={`/admin/users/${u.id}/revoke-sessions`} />
+          <ResetLinkAction userId={u.id} />
           {!u.merged_into_id && (
             <AdminAction
               label="Merge into another account"

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { countryCodeSchema } from './auth';
-import { decisionKindSchema, roleNameSchema, uuidSchema } from './domain';
+import { articleTypeSchema, decisionKindSchema, roleNameSchema, uuidSchema } from './domain';
 import { orcidSchema } from './orcid';
 import { NOTICE_KINDS } from './publication';
+import { contributorSchema, REVIEW_MODELS } from './submission';
 
 // Every admin action carries a justification, recorded in its audit event
 // (DELIVERY_PLAN Phase 2).
@@ -91,6 +92,38 @@ export const noticeSchema = z.object({
   justification,
 });
 
+export const suspendArticleSchema = justified;
+
+// Back-content or an editorial entered by hand (Phase 1R). Its peer review,
+// if any, happened outside the system; the note says where and how, and the
+// publish gate asks for it in place of the review reports. The six
+// declarations published with every article are required as for any other.
+const declaration = z.string().trim().min(1, 'Required — write "None" or "Not applicable" if so').max(10_000);
+
+export const manualArticleSchema = z
+  .object({
+    section_id: z.number().int().positive(),
+    article_type: articleTypeSchema,
+    title: z.string().trim().min(1).max(500),
+    abstract: z.string().trim().min(1).max(10_000),
+    keywords: z.array(z.string().trim().min(1).max(100)).min(1).max(10),
+    contributors: z.array(contributorSchema).min(1).max(50),
+    conflict_statement: declaration,
+    funding_statement: declaration,
+    data_statement: declaration,
+    ethics_approval: declaration,
+    biosafety_approval: declaration,
+    ai_disclosure: declaration,
+    received_on: z.iso.date().nullable().default(null),
+    accepted_on: z.iso.date(),
+    peer_review_note: z.string().trim().min(10, 'Say where and how it was reviewed, or that it was not').max(2000),
+    justification,
+  })
+  .refine((v) => v.contributors.filter((c) => c.is_corresponding).length === 1, {
+    path: ['contributors'],
+    message: 'Mark exactly one author as corresponding',
+  });
+
 // Re-trigger a deposit for a published article (Crossref or preservation).
 export const redepositSchema = z.object({
   target: z.enum(['crossref', 'preservation']),
@@ -164,7 +197,7 @@ export const reviewFormFieldSchema = z.object({
   justification,
 });
 
-export const settingValueSchema = z.object({ value: z.union([z.string(), z.number()]), justification });
+export const settingValueSchema = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), justification });
 
 export const templateConfigSchema = z.object({
   subject: z.string().max(500),
@@ -198,12 +231,104 @@ export const auditQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 
+// ---------------------------------------------------- editorial board
+
+// The prototype's role groups (its lib/constants.ts), in display order. Which
+// are the editorial board and which the advisory board is R8.
+export const BOARD_ROLE_GROUPS = [
+  'Editor-in-Chief',
+  'Deputy Editor',
+  'Associate Editor',
+  'Section Editor',
+  'Editorial Board Member',
+  'Statistical and Methodological Advisor',
+  'Research Integrity and Ethics Advisor',
+  'Managing Editor',
+] as const;
+
+const boardFields = {
+  role_group: z.enum(BOARD_ROLE_GROUPS),
+  name: z.string().trim().min(2).max(200),
+  degrees: z.string().trim().max(200).nullable(),
+  affiliation: z.string().trim().max(400),
+  country: z.string().trim().max(80),
+  orcid: orcidSchema.nullable(),
+  expertise: z.string().trim().max(600),
+  bio: z.string().trim().max(4000),
+  profile_url: z.union([z.url({ protocol: /^https?$/ }), z.literal('')]),
+  ord: z.number().int(),
+  // Showing someone on the public board needs their written consent
+  // (REQUIREMENTS.md §11); the justification records that it is on file.
+  visible: z.boolean(),
+};
+
+export const boardMemberCreateSchema = z.object({
+  role_group: boardFields.role_group,
+  name: boardFields.name,
+  degrees: boardFields.degrees.default(null),
+  affiliation: boardFields.affiliation.default(''),
+  country: boardFields.country.default(''),
+  orcid: boardFields.orcid.default(null),
+  expertise: boardFields.expertise.default(''),
+  bio: boardFields.bio.default(''),
+  profile_url: boardFields.profile_url.default(''),
+  ord: boardFields.ord.default(0),
+  visible: boardFields.visible.default(false),
+  justification,
+});
+
+export const boardMemberUpdateSchema = z.object({
+  ...Object.fromEntries(Object.entries(boardFields).map(([k, v]) => [k, v.optional()])) as {
+    [K in keyof typeof boardFields]: z.ZodOptional<(typeof boardFields)[K]>;
+  },
+  justification,
+});
+
+export const boardOrderSchema = z.object({ ids: z.array(uuidSchema).min(1), justification });
+
+// ----------------------------------------------------- announcements
+
+export const announcementCreateSchema = z.object({
+  title: z.string().trim().min(3).max(300),
+  body_markdown: z.string().trim().min(3).max(20_000),
+  published_on: z.iso.date().optional(),
+  visible: z.boolean().default(true),
+  justification,
+});
+
+export const announcementUpdateSchema = z.object({
+  title: z.string().trim().min(3).max(300).optional(),
+  body_markdown: z.string().trim().min(3).max(20_000).optional(),
+  published_on: z.iso.date().optional(),
+  visible: z.boolean().optional(),
+  justification,
+});
+
+// ----------------------------------------------------------- contact
+
+export const contactHandledSchema = z.object({ handled: z.boolean(), justification });
+
 // Settings an admin may edit, with their kind and, for [REQUIRED] values,
 // the limit they may not be relaxed past.
-export const EDITABLE_SETTINGS: Record<
-  string,
-  { kind: 'text' | 'issn' | 'number'; label: string; min?: number; max?: number }
-> = {
+export interface EditableSetting {
+  kind: 'text' | 'issn' | 'number' | 'flag' | 'choice';
+  label: string;
+  min?: number;
+  max?: number;
+  options?: readonly string[];
+  // A text setting that may be blank (the site notice).
+  allowEmpty?: boolean;
+  group?: 'site';
+}
+
+export const EDITABLE_SETTINGS: Record<string, EditableSetting> = {
+  // The site switches and journal information from the prototype (Phase 1R).
+  submissions_open: { kind: 'flag', label: 'Accept new submissions', group: 'site' },
+  show_fees_page: { kind: 'flag', label: 'Show the fees page', group: 'site' },
+  site_notice: { kind: 'text', label: 'Site-wide notice (blank for none)', allowEmpty: true, group: 'site' },
+  publication_frequency: { kind: 'text', label: 'Publication frequency', group: 'site' },
+  publishing_model: { kind: 'text', label: 'Publishing model', group: 'site' },
+  review_model: { kind: 'choice', label: 'Review model', options: REVIEW_MODELS, group: 'site' },
   issn_online: { kind: 'issn', label: 'ISSN (online)' },
   issn_print: { kind: 'issn', label: 'ISSN (print)' },
   publisher_name: { kind: 'text', label: 'Publisher name' },

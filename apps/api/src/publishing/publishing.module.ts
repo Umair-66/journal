@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { IssuesService } from './issues.service';
+import { ManualArticlesService } from './manual.service';
 import { NoticesService } from './notices.service';
 import { PublicationService } from './publication.service';
 import { ProductionAuthorController, ProductionController } from './production.controller';
@@ -11,7 +12,7 @@ import { ProductionService } from './production.service';
 @Global()
 @Module({
   controllers: [ProductionController, ProductionAuthorController],
-  providers: [PublicationService, IssuesService, NoticesService, ProductionService],
-  exports: [PublicationService, IssuesService, NoticesService, ProductionService],
+  providers: [PublicationService, IssuesService, NoticesService, ProductionService, ManualArticlesService],
+  exports: [PublicationService, IssuesService, NoticesService, ProductionService, ManualArticlesService],
 })
 export class PublishingModule {}

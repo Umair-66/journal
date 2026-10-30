@@ -4,6 +4,7 @@ import { AdminAudit } from './admin-audit';
 import { AdminAuditController } from './audit.admin';
 import { AdminConfigController, AdminConfigService } from './config.admin';
 import { AdminArticlesController, AdminIssuesController } from './publishing.admin';
+import { AdminAnnouncementsController, AdminBoardController, AdminMessagesController, AdminSiteService } from './site.admin';
 import { AdminSubmissionsController, AdminSubmissionsService } from './submissions.admin';
 import { AdminUsersController, AdminUsersService } from './users.admin';
 
@@ -19,12 +20,16 @@ import { AdminUsersController, AdminUsersService } from './users.admin';
     AdminIssuesController,
     AdminConfigController,
     AdminAuditController,
+    AdminBoardController,
+    AdminAnnouncementsController,
+    AdminMessagesController,
   ],
   providers: [
     AdminAudit,
     AdminUsersService,
     AdminSubmissionsService,
     AdminConfigService,
+    AdminSiteService,
   ],
   exports: [AdminAudit],
 })

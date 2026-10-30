@@ -154,6 +154,11 @@ export function assertIssueGate(f: IssueFacts): void {
 // ------------------------------------------------------- publish gate
 
 export interface PublishFacts {
+  // Back-content or an editorial entered by an admin (Phase 1R): reviewed, if
+  // at all, outside the system. Its recorded peer-review note stands in for
+  // the reports and the accept decision; every other check still applies.
+  enteredManually?: boolean;
+  peerReviewNote?: string | null;
   submittedReportsFinalRound: number;
   requiredReports: number;
   hasAcceptDecision: boolean;
@@ -200,9 +205,14 @@ export function publishGate(f: PublishFacts): void {
     ...(f.galleyKey ? [] : ['citation_pdf_url']),
   ]);
   const scholarMissing = f.scholarMissing.filter((t) => !explained.has(t));
+  const review: [PublishCheck, boolean, string][] = f.enteredManually
+    ? [['manual_entry_record', (f.peerReviewNote ?? '').trim().length > 0, 'A manually entered article needs a record of its peer review.']]
+    : [
+        ['reports', f.submittedReportsFinalRound >= f.requiredReports, `At least ${f.requiredReports} review reports are required in the final round; ${f.submittedReportsFinalRound} submitted.`],
+        ['accept_decision', f.hasAcceptDecision, 'There is no accept decision.'],
+      ];
   const checks: [PublishCheck, boolean, string][] = [
-    ['reports', f.submittedReportsFinalRound >= f.requiredReports, `At least ${f.requiredReports} review reports are required in the final round; ${f.submittedReportsFinalRound} submitted.`],
-    ['accept_decision', f.hasAcceptDecision, 'There is no accept decision.'],
+    ...review,
     ['doi', f.doi !== null && f.doi.length > 0, 'No DOI has been minted (place the article in an issue).'],
     [
       'declarations',
@@ -211,7 +221,7 @@ export function publishGate(f: PublishFacts): void {
     ],
     ['galley', f.galleyKey !== null, 'There is no galley PDF.'],
     ['galley_reachable', f.galleyKey === null || f.galleyReachable === true, 'The galley PDF is not publicly reachable.'],
-    ['publication_not_blocked', !f.publicationBlocked, 'An administrator has blocked publication.'],
+    ['publication_not_blocked', !f.publicationBlocked, 'An administrator has blocked publication or suspended the article.'],
     ['crossref_confirmed', !f.depositsRequired || f.crossrefConfirmed, 'Crossref has not confirmed the DOI deposit.'],
     ['preservation_receipt', !f.depositsRequired || f.preservationReceipt, 'There is no preservation receipt for the article.'],
     ['scholar_tags', scholarMissing.length === 0, `The article page would lack Google Scholar tags: ${scholarMissing.join(', ')}.`],

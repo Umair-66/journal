@@ -1,4 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   issueAssignSchema,
   issueCreateSchema,
@@ -6,6 +22,8 @@ import {
   issuePublishSchema,
   issueUpdateSchema,
   justified,
+  manualArticleSchema,
+  MAX_UPLOAD_BYTES,
   noticeSchema,
   redepositSchema,
   ROLE_ADMIN_ROLES,
@@ -13,12 +31,15 @@ import {
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
+import { RateLimit } from '../common/rate-limit';
 import { ZodPipe } from '../common/zod.pipe';
 import { Database } from '../db/database';
 import { DepositsService } from '../deposits/deposits.service';
 import { AdminAudit } from './admin-audit';
 import { IssuesService } from '../publishing/issues.service';
+import { ManualArticlesService } from '../publishing/manual.service';
 import { NoticesService } from '../publishing/notices.service';
+import type { UploadedFile as Upload } from '../submissions/files.service';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
@@ -30,6 +51,7 @@ export class AdminArticlesController {
     private readonly notices: NoticesService,
     private readonly deposits: DepositsService,
     private readonly log: AdminAudit,
+    private readonly manual: ManualArticlesService,
   ) {}
 
   // Every article and notice, published or not, with its deposit status.
@@ -38,6 +60,7 @@ export class AdminArticlesController {
     const { rows } = await this.db.query(
       `SELECT a.id, a.kind, coalesce(a.title, s.title) AS title, a.doi, a.slug, a.published_at, a.retracted_at,
               a.concern_at, a.related_article_id, s.reference, s.stage, i.volume, i.number AS issue,
+              a.suspended_at, a.suspended_reason, a.entered_manually, a.galley_key IS NOT NULL AS has_galley,
               coalesce((SELECT json_object_agg(d.target, d.status) FROM deposits d WHERE d.article_id = a.id), '{}') AS deposits
          FROM articles a
          LEFT JOIN submissions s ON s.id = a.submission_id
@@ -48,6 +71,60 @@ export class AdminArticlesController {
       [q || null],
     );
     return rows;
+  }
+
+  // Back-content or an editorial, entered by hand (Phase 1R).
+  @Post('manual')
+  enter(@Auth() auth: AuthContext, @Body(new ZodPipe(manualArticleSchema)) body: z.output<typeof manualArticleSchema>) {
+    return this.manual.create(auth, body);
+  }
+
+  @Post(':id/galley')
+  @HttpCode(204)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  @RateLimit('upload')
+  galley(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @UploadedFile() file: Upload | undefined,
+    @Body(new ZodPipe(justified)) body: z.output<typeof justified>,
+  ) {
+    return this.manual.uploadGalley(auth, id, file, body.justification);
+  }
+
+  @Post(':id/publish')
+  @HttpCode(204)
+  publish(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
+    return this.manual.publish(auth, id, body.justification);
+  }
+
+  // Suspension takes an article out of public view without deleting it; an
+  // unpublished one cannot publish while suspended (the publish gate's
+  // publication block). One name for both, "suspend" (Phase 1R).
+  @Post(':id/suspend')
+  @HttpCode(204)
+  async suspend(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
+    await this.db.tx(async (q) => {
+      const { rowCount } = await q.query(
+        'UPDATE articles SET suspended_at = now(), suspended_reason = $2 WHERE id = $1 AND suspended_at IS NULL',
+        [id, body.justification],
+      );
+      if (!rowCount) throw new ConflictException('No such article, or it is already suspended');
+      await this.log.record(auth, { action: 'admin.article_suspended', subjectType: 'article', subjectId: id, justification: body.justification }, q);
+    });
+  }
+
+  @Post(':id/unsuspend')
+  @HttpCode(204)
+  async unsuspend(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
+    await this.db.tx(async (q) => {
+      const { rowCount } = await q.query(
+        'UPDATE articles SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
+        [id],
+      );
+      if (!rowCount) throw new ConflictException('No such article, or it is not suspended');
+      await this.log.record(auth, { action: 'admin.article_unsuspended', subjectType: 'article', subjectId: id, justification: body.justification }, q);
+    });
   }
 
   // Correction, retraction or expression of concern.

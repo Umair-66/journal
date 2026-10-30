@@ -7,7 +7,10 @@ const AREAS = [
   ['/admin/submissions', 'Submissions', 'Every submission at any stage. Freeze, withdraw, reassign, override a decision, block publication, flag misconduct.'],
   ['/admin/articles', 'Published articles', 'Corrections, retractions and expressions of concern — each a separate citable notice.'],
   ['/admin/issues', 'Issues', 'Create, schedule, assemble, order, paginate and publish issues.'],
-  ['/admin/config', 'Configuration', 'Sections, article types, review form wording, thresholds, ISSN and publisher details, email templates, policy pages.'],
+  ['/admin/board', 'Editorial board', 'Who the public board page lists: add, edit, photo, order, show or hide.'],
+  ['/admin/announcements', 'Announcements', 'Journal updates on the public site.'],
+  ['/admin/messages', 'Contact messages', 'Messages from the contact form; mark them handled.'],
+  ['/admin/config', 'Configuration', 'Site switches (submissions open, fees page, notice, review model), sections, article types, review form wording, thresholds, ISSN and publisher details, email templates, policy pages.'],
   ['/admin/audit', 'Audit log', 'Search, filter and export everything that has happened. Read-only.'],
 ] as const;
 

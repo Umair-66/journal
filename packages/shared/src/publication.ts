@@ -159,5 +159,8 @@ export const PUBLISH_CHECKS = [
   'scholar_tags',
   'crossref_confirmed',
   'preservation_receipt',
+  // Phase 1R: a manually entered article's peer-review record, in place of
+  // reports and accept_decision.
+  'manual_entry_record',
 ] as const;
 export type PublishCheck = (typeof PUBLISH_CHECKS)[number];

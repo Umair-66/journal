@@ -9,7 +9,16 @@ interface Config {
   sections: { id: number; slug: string; title: string; abbreviation: string; scope: string; accepts_submissions: boolean; sort_order: number }[];
   article_types: { article_type: string; label: string; min_words: number | null; max_words: number | null; abstract_words: number; notes: string | null }[];
   review_form: { field: string; label: string; help_text: string }[];
-  settings: { key: string; kind: 'text' | 'issn' | 'number'; label: string; min?: number; max?: number; value: string | number | null }[];
+  settings: {
+    key: string;
+    kind: 'text' | 'issn' | 'number' | 'flag' | 'choice';
+    label: string;
+    min?: number;
+    max?: number;
+    options?: string[];
+    group?: 'site';
+    value: string | number | boolean | null;
+  }[];
   templates: { key: string; kind: 'email' | 'letter'; description: string; variables: string[]; subject: string; body: string; overridden: boolean; updated_at: string | null }[];
   pages: { slug: string; kind: string; title: string; body_markdown: string; updated_at: string }[];
 }
@@ -37,9 +46,10 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
 
       {tab === 'settings' && (
         <Table head={['Setting', 'Value', '']}>
-          {c.settings.map((s) => (
+          {[...c.settings.filter((s) => s.group === 'site'), ...c.settings.filter((s) => s.group !== 'site')].map((s) => (
             <tr key={s.key} className="border-b border-stone align-top">
               <td className="px-2 py-1">
+                {s.group === 'site' && <div className="text-xs text-muted">Site</div>}
                 {s.label}
                 {s.min !== undefined && <div className="text-xs text-muted">Allowed {s.min}–{s.max}</div>}
               </td>
@@ -49,7 +59,15 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
                   label="Change"
                   method="PUT"
                   path={`/admin/config/settings/${s.key}`}
-                  fields={[s.kind === 'number' ? { name: 'value', label: s.label, type: 'number', defaultValue: Number(s.value) } : { name: 'value', label: s.label, type: 'text', defaultValue: String(s.value ?? '') }]}
+                  fields={[
+                    s.kind === 'number'
+                      ? { name: 'value', label: s.label, type: 'number', defaultValue: Number(s.value) }
+                      : s.kind === 'flag'
+                        ? { name: 'value', label: s.label, type: 'checkbox', defaultValue: s.value === true }
+                        : s.kind === 'choice'
+                          ? { name: 'value', label: s.label, type: 'select', options: (s.options ?? []).map((o) => ({ value: o, label: label(o) })), defaultValue: String(s.value ?? '') }
+                          : { name: 'value', label: s.label, type: 'text', defaultValue: String(s.value ?? '') },
+                  ]}
                 />
               </td>
             </tr>

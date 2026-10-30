@@ -134,8 +134,14 @@ export class AdminConfigService {
   async updateSetting(auth: AuthContext, key: string, body: z.output<typeof settingValueSchema>) {
     const def = EDITABLE_SETTINGS[key];
     if (!def) throw new NotFoundException('No such setting');
-    let value: string | number = body.value;
-    if (def.kind === 'number') {
+    let value: string | number | boolean = body.value;
+    if (def.kind === 'flag') {
+      if (typeof body.value !== 'boolean') throw new BadRequestException('Must be true or false');
+    } else if (def.kind === 'choice') {
+      if (!def.options?.includes(String(body.value))) throw new BadRequestException(`Must be one of: ${def.options?.join(', ')}`);
+    } else if (typeof body.value === 'boolean') {
+      throw new BadRequestException('Must not be true or false');
+    } else if (def.kind === 'number') {
       value = Number(body.value);
       if (!Number.isFinite(value)) throw new BadRequestException('Must be a number');
       if ((def.min !== undefined && value < def.min) || (def.max !== undefined && value > def.max)) {
@@ -143,7 +149,9 @@ export class AdminConfigService {
       }
     } else {
       value = String(body.value).trim();
-      if (value.length === 0 || value.length > 500) throw new BadRequestException('Must be 1–500 characters');
+      if ((value.length === 0 && !def.allowEmpty) || value.length > 500) {
+        throw new BadRequestException(def.allowEmpty ? 'At most 500 characters' : 'Must be 1–500 characters');
+      }
       if (def.kind === 'issn' && !issnValid(value)) throw new BadRequestException('Not a valid ISSN (check the final character)');
     }
     const before = await this.settings.get(key, null);

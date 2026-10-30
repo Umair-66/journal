@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { NOTICE_KINDS, NOTICE_LABELS, type ArticleKind } from '@agriome/shared';
 import { AdminAction } from '@/components/admin-action';
+import { AdminUpload } from '@/components/admin-upload';
 import { Badge, Table, formatDate, label } from '@/components/ui';
 import { load } from '@/lib/server-api';
+import type { Section } from '@/lib/types';
+import { ManualEntry } from './manual-entry';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +23,16 @@ interface Row {
   volume: number | null;
   issue: number | null;
   deposits: Partial<Record<'crossref' | 'doaj' | 'preservation', string>>;
+  suspended_at: string | null;
+  suspended_reason: string | null;
+  entered_manually: boolean;
+  has_galley: boolean;
 }
 
 export default async function AdminArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
   const rows = await load<Row[]>(`/admin/articles${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  const sections = await load<Section[]>('/sections');
   return (
     <section className="space-y-4">
       <h1 className="text-2xl font-semibold">Published articles</h1>
@@ -36,6 +44,7 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
         <a href="/api/admin/deposits/doaj-export.json">Download DOAJ metadata for every published article</a> (to upload
         by hand once the journal is accepted into DOAJ).
       </p>
+      <ManualEntry sections={sections} />
       <form method="get" className="font-sans text-sm">
         <input name="q" defaultValue={q} placeholder="Title, DOI or reference" className="rounded border border-stone px-2 py-1" />{' '}
         <button className="rounded bg-field px-3 py-1 text-white">Search</button>
@@ -54,6 +63,8 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
               {a.kind !== 'article' && <Badge>{label(a.kind)}</Badge>}
               {a.retracted_at && <Badge>retracted</Badge>}
               {a.concern_at && <Badge>concern</Badge>}
+              {a.suspended_at && <Badge>suspended</Badge>}
+              {a.entered_manually && <Badge>entered by hand</Badge>}
             </td>
             <td className="px-2 py-1 text-xs">
               {a.doi ? (
@@ -67,6 +78,27 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
               )}
             </td>
             <td className="space-y-1 px-2 py-1">
+              {a.entered_manually && !a.published_at && (
+                <>
+                  <AdminUpload label={a.has_galley ? 'Replace the PDF' : 'Upload the PDF'} path={`/admin/articles/${a.id}/galley`} accept=".pdf" />
+                  {a.doi ? (
+                    <AdminAction label="Publish (online first)" path={`/admin/articles/${a.id}/publish`} confirm="The publish gate runs first; the article goes public at once." />
+                  ) : (
+                    <p className="text-xs text-muted">Place it in an issue to mint its DOI.</p>
+                  )}
+                </>
+              )}
+              {a.kind === 'article' &&
+                (a.suspended_at ? (
+                  <AdminAction label="Reinstate" path={`/admin/articles/${a.id}/unsuspend`} />
+                ) : (
+                  <AdminAction
+                    label="Suspend"
+                    variant="danger"
+                    path={`/admin/articles/${a.id}/suspend`}
+                    confirm="The article leaves the public site (and OAI-PMH reports it deleted) until reinstated; unpublished, it cannot publish."
+                  />
+                ))}
               {a.doi && (
                 <AdminAction
                   label="Re-trigger a deposit"

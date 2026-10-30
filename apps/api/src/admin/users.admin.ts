@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  Inject,
   Injectable,
   NotFoundException,
   Param,
@@ -23,6 +24,7 @@ import {
   adminUserSearchSchema,
   justified,
   ROLE_ADMIN_ROLES,
+  type ApiEnv,
   type RoleName,
 } from '@agriome/shared';
 import type { z } from 'zod';
@@ -31,6 +33,7 @@ import { AuthService } from '../auth/auth.service';
 import { Auth, Roles } from '../auth/decorators';
 import { SessionsService } from '../auth/sessions.service';
 import { ZodPipe } from '../common/zod.pipe';
+import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { AdminAudit } from './admin-audit';
 
@@ -41,6 +44,8 @@ const PAGE_SIZE = 50;
 // expecting the email.
 const ACCOUNT_LINK_HOURS = 72;
 const RESET_LINK_HOURS = 1;
+// A link the admin hands over themselves needs time to reach the person.
+const MANUAL_LINK_HOURS = 24;
 
 @Injectable()
 export class AdminUsersService {
@@ -49,6 +54,7 @@ export class AdminUsersService {
     private readonly log: AdminAudit,
     private readonly sessions: SessionsService,
     private readonly auth: AuthService,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
   async list(params: z.output<typeof adminUserSearchSchema>) {
@@ -239,6 +245,23 @@ export class AdminUsersService {
     await this.auth.sendPasswordLink(id, 'password_reset', RESET_LINK_HOURS);
   }
 
+  // A reset link without ending the user's sessions or clearing the password
+  // (the prototype's "Reset link"). Emailed when there is a mail service;
+  // shown to the admin only where there is none. The link itself is never
+  // written to the audit log.
+  async resetLink(auth: AuthContext, id: string, justification: string): Promise<{ emailed: boolean; link?: string; expires_in_hours: number }> {
+    const shown = !this.env.SMTP_ENABLED;
+    await this.db.tx(async (q) => {
+      await this.target(auth, id, q);
+      await this.log.record(auth, { action: 'admin.reset_link_issued', subjectType: 'user', subjectId: id, justification, payload: { shown_on_screen: shown } }, q);
+    });
+    if (!shown) {
+      await this.auth.sendPasswordLink(id, 'password_reset', RESET_LINK_HOURS);
+      return { emailed: true, expires_in_hours: RESET_LINK_HOURS };
+    }
+    return { emailed: false, link: await this.auth.passwordLink(id, MANUAL_LINK_HOURS), expires_in_hours: MANUAL_LINK_HOURS };
+  }
+
   async revokeSessions(auth: AuthContext, id: string, justification: string) {
     await this.db.tx(async (q) => {
       await this.target(auth, id, q);
@@ -394,6 +417,11 @@ export class AdminUsersController {
   @HttpCode(204)
   forceReset(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
     return this.users.forcePasswordReset(auth, id, body.justification);
+  }
+
+  @Post(':id/reset-link')
+  resetLink(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
+    return this.users.resetLink(auth, id, body.justification);
   }
 
   @Post(':id/revoke-sessions')

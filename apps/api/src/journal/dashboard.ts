@@ -29,7 +29,10 @@ export class DashboardService {
     const { rows: submissions } = await this.db.query(
       `SELECT s.id, s.reference, s.title, s.stage, s.updated_at, s.submitted_at, sec.title AS section_title
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE s.submitter_id = $1 ORDER BY s.updated_at DESC`,
+        WHERE s.submitter_id = $1
+          -- an admin who entered an article by hand is not its author
+          AND NOT EXISTS (SELECT 1 FROM articles m WHERE m.submission_id = s.id AND m.entered_manually)
+        ORDER BY s.updated_at DESC`,
       [auth.user.id],
     );
     const needsAction = (submissions as { stage: string }[]).filter((s) =>

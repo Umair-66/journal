@@ -40,6 +40,8 @@ describe('apiEnvSchema', () => {
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', RATE_LIMIT_ENABLED: 'false' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'true' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'development', CROSSREF_SANDBOX: 'false' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', CROSSREF_SANDBOX: 'false', SMTP_ENABLED: 'false' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'development', SMTP_ENABLED: 'false' }).success).toBe(true);
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', CROSSREF_SANDBOX: 'false' }).success).toBe(true);
   });
 

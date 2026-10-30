@@ -1160,3 +1160,72 @@ audit call it `reference/jbi-prototype/`.
   models, and the isolation tests run under both. The model applies at upload
   time: files uploaded under one model keep their state if it changes. An
   unreadable setting counts as double-blind.
+
+### 1R.5 — Admin
+
+- **D-264 Site settings panel** is the existing settings tab (D-131), with the
+  site keys listed first: `submissions_open` and `show_fees_page` (true or
+  false), `site_notice` (may be blank), `publication_frequency`,
+  `publishing_model`, and `review_model` (a choice of the two models). A
+  value of the wrong kind is refused (400). Every change is an
+  `admin.setting_updated` event with before and after, as before.
+- **D-265 Board management** (`/admin/board`): add, edit, show, hide (each
+  its own audit action), photo, reorder (every member listed once, 422
+  otherwise), remove. The role group must be one of the prototype's eight.
+  Showing someone asks the admin to confirm that written consent is on file,
+  and the justification records it. Photos are PNG or JPEG, at most 2 MB,
+  checked by magic bytes, stored in the public bucket under an unguessable
+  key. Removing a member deletes the row; the audit event keeps what it said.
+- **D-266 Manual entry** (`POST /admin/articles/manual`) is for back-content
+  and editorials. **It changes the publish gate**, so Uzair should look at it:
+  - The article rests on a submission row like any other — reference, section,
+    type, title, abstract, keywords, contributors and the six published
+    declarations — so the article page, Scholar tags, Crossref XML, OAI-PMH,
+    search and the issue gate read it unchanged. The cover letter declaration
+    is filled with "Not applicable: entered by the journal."
+  - That submission never enters the workflow: it starts `scheduled`, has no
+    rounds, and is kept out of the entering admin's own submissions and
+    dashboard and out of the production worklist. Its submitter is the admin
+    who entered it (a submission must have one); the authors are the
+    contributors.
+  - It is placed in an issue (minting its DOI), given a PDF straight into the
+    public bucket (`POST /admin/articles/:id/galley`), and published online
+    first (`POST /admin/articles/:id/publish`) or with its issue — through the
+    publish gate either way.
+  - **In the gate, the `reports` and `accept_decision` checks are replaced by
+    `manual_entry_record` for these articles only:** the peer-review note,
+    required by a CHECK in migration 012, which says where and how it was
+    reviewed and who holds the reports, or that it was not reviewed (an
+    editorial). Every other check — DOI, declarations, galley and its public
+    reachability, publication block, Scholar tags, Crossref and preservation —
+    still applies. Without this a manually entered article could never
+    publish; with it, DELIVERY_PLAN's "every article passes the publish gate"
+    holds, but the gate no longer always means "two reviews in this system".
+  - In-house: if any author holds an editorial role or is on the board (by
+    ORCID in `board_members`), it is in-house, counts towards the 10% cap and
+    is refused (422 `in_house_cap`) if it would take its acceptance year over
+    the cap — checked before anything is written, as an accept decision is.
+  - Editorials are not a type yet (R7), so an editorial is entered under one
+    of the five existing types for now.
+- **D-267 Suspension** (`POST /admin/articles/:id/suspend` and `/unsuspend`):
+  one action, called "suspend", for both faces of the admin's block. A
+  published article leaves the public site (its page and search answer as if
+  it did not exist), and OAI-PMH reports it deleted, dated at suspension, as a
+  retraction is. An unpublished one cannot publish: the publish gate's
+  existing `publication_not_blocked` check now refuses an article suspension
+  as well as the submission-level block of D-127, which keeps its name and
+  route. The nightly drift job skips suspended articles, as it skips
+  retractions. **Known gap:** reinstating does not move the OAI datestamp
+  forward, so an incremental harvester that already saw the deletion will not
+  pick the record up again until a full harvest.
+- **D-268 Reset link** (`POST /admin/users/:id/reset-link`) issues a password
+  reset link without ending sessions or clearing the password. With a mail
+  service it is emailed (1 hour). With `SMTP_ENABLED=false` it is returned and
+  shown once on the admin's screen (24 hours, to allow for handing it over).
+  The env schema refuses `SMTP_ENABLED=false` in production, so a link is
+  never shown there; showing someone's reset link lets an admin sign in as
+  them. The audit event records whether it was shown, never the link.
+- **D-269 Contact inbox** (`/admin/messages`): open, handled or all; marking a
+  message handled or reopening it is an admin action like any other, with a
+  justification (D-120).
+

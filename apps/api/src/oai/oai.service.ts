@@ -70,6 +70,7 @@ interface RecordRow {
   doi: string | null;
   published_at: Date;
   retracted_at: Date | null;
+  deleted_at: Date | null;
   datestamp: Date;
   set_spec: string | null;
   section_title: string | null;
@@ -315,8 +316,8 @@ export class OaiService {
   private query(range: Range, limit: number, offset: number) {
     const where = `
       a.published_at IS NOT NULL AND a.published_at <= now()
-      AND ($1::timestamptz IS NULL OR coalesce(a.retracted_at, a.published_at) >= $1)
-      AND ($2::timestamptz IS NULL OR coalesce(a.retracted_at, a.published_at) <= $2)
+      AND ($1::timestamptz IS NULL OR coalesce(a.retracted_at, a.suspended_at, a.published_at) >= $1)
+      AND ($2::timestamptz IS NULL OR coalesce(a.retracted_at, a.suspended_at, a.published_at) <= $2)
       AND ($3::text IS NULL OR coalesce(sec.slug, osec.slug) = $3)`;
     const from = `
       FROM articles a
@@ -330,7 +331,7 @@ export class OaiService {
     return Promise.all([
       this.db.query<RecordRow>(
         `SELECT ${RECORD_SELECT} ${from} WHERE ${where}
-          ORDER BY coalesce(a.retracted_at, a.published_at), a.id
+          ORDER BY coalesce(a.retracted_at, a.suspended_at, a.published_at), a.id
           LIMIT ${limit} OFFSET ${offset}`,
         params,
       ),
@@ -360,7 +361,7 @@ export class OaiService {
   }
 
   private header(r: RecordRow): string {
-    return el('header', r.retracted_at ? { status: 'deleted' } : {}, [
+    return el('header', r.deleted_at ? { status: 'deleted' } : {}, [
       text('identifier', this.identifier(r.slug)),
       text('datestamp', stamp(r.datestamp)),
       ...(r.set_spec ? [text('setSpec', r.set_spec)] : []),
@@ -369,7 +370,7 @@ export class OaiService {
 
   private async recordXml(r: RecordRow): Promise<string> {
     // A deleted record has a header and nothing else.
-    if (r.retracted_at) return el('record', {}, [this.header(r)]);
+    if (r.deleted_at) return el('record', {}, [this.header(r)]);
     return el('record', {}, [this.header(r), el('metadata', {}, [await this.dublinCore(r)])]);
   }
 
@@ -446,7 +447,10 @@ export class OaiService {
 
 const RECORD_SELECT = `
   a.id, a.slug, a.kind::text, coalesce(a.title, s.title) AS title, s.abstract, a.notice_text, s.keywords, a.doi,
-  a.published_at, a.retracted_at, coalesce(a.retracted_at, a.published_at) AS datestamp,
+  a.published_at, a.retracted_at,
+  -- deleted: retracted, or suspended (Phase 1R) while it is
+  coalesce(a.retracted_at, a.suspended_at) AS deleted_at,
+  coalesce(a.retracted_at, a.suspended_at, a.published_at) AS datestamp,
   coalesce(sec.slug, osec.slug) AS set_spec, coalesce(sec.title, osec.title) AS section_title,
   s.article_type::text, a.licence, i.volume, i.number AS issue, a.first_page, a.last_page,
   coalesce((SELECT json_agg(json_build_object('given_name', c.given_name, 'family_name', c.family_name) ORDER BY c.sort_order)

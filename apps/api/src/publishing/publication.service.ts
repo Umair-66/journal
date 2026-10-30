@@ -23,6 +23,9 @@ export interface ArticleRow {
   retracted_at: Date | null;
   concern_at: Date | null;
   issue_position: number | null;
+  suspended_at: Date | null;
+  entered_manually: boolean;
+  peer_review_note: string | null;
 }
 
 // Reference numbers and the in-house cap follow the journal's calendar year.
@@ -92,6 +95,8 @@ export class PublicationService {
       q,
     );
     return {
+      enteredManually: a.entered_manually,
+      peerReviewNote: a.peer_review_note,
       submittedReportsFinalRound: reports!.n,
       requiredReports: await this.settings.number('required_reports', 2, q),
       hasAcceptDecision: accept !== undefined,
@@ -99,7 +104,9 @@ export class PublicationService {
       declarations: Object.fromEntries(DECLARATION_COLUMNS.map((c) => [c, s[c] ?? null])),
       galleyKey: a.galley_key,
       galleyReachable: a.galley_key ? await this.galleyReachable(a.galley_key) : null,
-      publicationBlocked: s.publication_blocked_at !== null,
+      // Suspending an article is the article-level form of the admin's
+      // publication block (Phase 1R): the same check refuses both.
+      publicationBlocked: s.publication_blocked_at !== null || a.suspended_at !== null,
       scholarMissing: missingScholarTags(await this.scholarInput(a, s, q)),
       ...(await this.depositFacts(a.id, q)),
     };

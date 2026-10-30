@@ -297,6 +297,14 @@ export class AuthService {
     await this.sendPasswordLink(user.id, 'password_reset', RESET_TOKEN_HOURS);
   }
 
+  // A single-use reset link, returned rather than emailed: for an admin to pass
+  // on by hand where no mail service is set up (SMTP_ENABLED=false, refused
+  // in production).
+  async passwordLink(userId: string, hours: number): Promise<string> {
+    const token = await this.issueToken(userId, 'password_reset', hours);
+    return `${this.env.WEB_URL}/reset-password?token=${encodeURIComponent(token)}`;
+  }
+
   // A single-use link to choose a password: a reset, or the welcome message
   // for an account a Journal Manager created (72 hours). Call after the
   // user row is committed: the mail lookup runs outside any transaction.

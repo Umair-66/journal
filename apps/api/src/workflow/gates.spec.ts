@@ -242,6 +242,14 @@ describe('publishGate', () => {
     expect(failed({ ...ok, publicationBlocked: true })).toEqual(['publication_not_blocked']);
   });
 
+  it('takes a manually entered article’s peer-review note in place of reports and an accept decision', () => {
+    const manual = { ...ok, enteredManually: true, submittedReportsFinalRound: 0, hasAcceptDecision: false };
+    expect(() => publishGate({ ...manual, peerReviewNote: 'Reviewed twice in 2025; reports with the EiC.' })).not.toThrow();
+    expect(failed({ ...manual, peerReviewNote: '  ' })).toEqual(['manual_entry_record']);
+    // Every other check still applies.
+    expect(failed({ ...manual, peerReviewNote: 'Editorial, not peer reviewed.', doi: null })).toEqual(['doi']);
+  });
+
   it('throws when a required Google Scholar tag cannot be resolved', () => {
     expect(failed({ ...ok, scholarMissing: ['citation_author'] })).toEqual(['scholar_tags']);
   });
