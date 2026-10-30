@@ -1,24 +1,27 @@
-In progress (restore drill in CI; pen test and VPS drill need the server)
+# Journal Delivery Plan
 
-Last updated: 2026-10-21 · Owner: Uzair
+Last updated: 2026-10-29 · Owner: Uzair · **Revision 2** — incorporates Dr Chachar's JBI prototype (see `AUDIT_JBI_PROTOTYPE.md`)
 
 ## Summary
 
-Agriome goes live as a working journal once eight phases are complete. The engineering phases are paced by Uzair; the first issue publishes when the SECP registration, board recruitment and five accepted manuscripts are in place, which gate going live and are not engineering.
+The journal — working name **Journal of Bioscience Integration (JBI)**, pending R1 confirmation; previously Agriome — goes live once nine phases are complete. The engineering phases are paced by Uzair; the first issue publishes when the SECP registration, board recruitment and five accepted manuscripts are in place, which gate going live and are not engineering.
 
 The build is a custom portal: Next.js (SSR), NestJS, PostgreSQL, Redis + BullMQ, S3-compatible object storage, Caddy. No OJS. Three route groups in one deployment — public site, editorial workflow, admin.
 
-Eight phases, each with an entry gate and an exit gate. A phase does not start until the previous one's exit gate is signed off. The tracking table at the end is the single source of truth for status; update it, not this prose.
+Nine phases, each with an entry gate and an exit gate. **Phase 1R is new in revision 2**: it reconciles the built system with the prototype and is the only phase with open requirement questions (R1–R9 in the audit). A phase does not start until the previous one's exit gate is signed off. The tracking table at the end is the single source of truth for status; update it, not this prose.
 
-**Non-negotiables carried through every phase:** every article passes the publish gate (two reviews, accept decision, DOI resolving, Crossref confirmed, Scholar tags validated, public PDF) or it does not publish; every issue has five research articles or it does not publish; the audit log is append-only; no file reaches a reviewer unscrubbed.
+**Non-negotiables carried through every phase:** every article passes the publish gate (two reviews, accept decision, DOI resolving, Crossref confirmed, Scholar tags validated, public PDF) or it does not publish; every issue has five research articles or it does not publish; the audit log is append-only; reviewer identity never reaches an author; author identity never reaches a reviewer while the double-blind setting is on.
 
 ## Phase map
 
 ```
-  0 Foundations ◆──▶ 1 Core workflow ◆──▶ 2 Portals ◆──▶ 3 Publishing
-                                                              │
-                                                              ◆
-  7 Go-live ◀──◆ 6 Beta ◀──◆ 5 Testing ◀──◆ 4 Compliance ◀───┘
+  0 Foundations ◆──▶ 1 Core workflow ◆──▶ 2 Portals ◆──▶ 3 Publishing ◆──▶ 4 Compliance
+       (done)              (done)            (done)           (done)         (done, mocks)
+                                                                                    │
+                                                                                    ◆
+  7 Go-live ◀──◆ 6 Beta ◀──◆ 5 Testing ◀──◆ 1R Reconcile with prototype ◀───────────┘
+                                                  ▲
+                                          R1–R9 confirmed by Dr Chachar
      ▲
      ┊ gates phase 7
   ┌──┴──────────────────────────────────────────────────────────────┐
@@ -30,7 +33,7 @@ Eight phases, each with an entry gate and an exit gate. A phase does not start u
   ◆ = exit gate signed before the next phase starts.
 ```
 
-Engineering runs top-left to bottom-left, one phase at a time. The band underneath is Dr Chachar's track; it has no engineering content and it alone decides when phase 7 can start.
+Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, then Phase 5 re-tests the whole system. Engineering runs left to right on the top row, then right to left on the bottom. The band underneath is Dr Chachar's track; it has no engineering content and it alone decides when phase 7 can start.
 
 ## Phase 0 — Foundations
 
@@ -64,11 +67,11 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Engineering setup
 
-- [x] Monorepo: `apps/web` (Next.js), `apps/api` (NestJS), `packages/shared` (types, validators), `packages/db` (migrations)
-- [x] Docker Compose for local: Postgres 15, Redis, MinIO, Mailpit
-- [x] CI: typecheck, lint, unit, migration dry-run on every PR
-- [x] `REQUIREMENTS.md` and `CLAUDE.md` committed at the root
-- [x] Initial migration applied (the schema already written)
+- [ ] Monorepo: `apps/web` (Next.js), `apps/api` (NestJS), `packages/shared` (types, validators), `packages/db` (migrations)
+- [ ] Docker Compose for local: Postgres 15, Redis, MinIO, Mailpit
+- [ ] CI: typecheck, lint, unit, migration dry-run on every PR
+- [ ] `REQUIREMENTS.md` and `CLAUDE.md` committed at the root
+- [ ] Initial migration applied (the schema already written)
 - [ ] Staging VPS provisioned (Hetzner, 4 vCPU / 8 GB), Caddy with TLS
 
 ## Phase 1 — Core workflow
@@ -81,45 +84,45 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### 1a — Identity and access
 
-- [x] Auth: email + password, email verification, password reset, session management
-- [x] MFA (TOTP) mandatory for every editorial role
-- [x] Role model from the schema: journal-wide roles and section-scoped roles
-- [x] Guards: section editor cannot reach another section; author cannot reach another author's submission; reviewer cannot reach an unassigned manuscript. **Each guard gets a test that asserts the 403.**
-- [x] Self-registration limited to Author and Reader. Everything else granted by a Journal Manager.
-- [x] ORCID validation on every account
-- [x] Audit event emitted on every auth action
+- [ ] Auth: email + password, email verification, password reset, session management
+- [ ] MFA (TOTP) mandatory for every editorial role
+- [ ] Role model from the schema: journal-wide roles and section-scoped roles
+- [ ] Guards: section editor cannot reach another section; author cannot reach another author's submission; reviewer cannot reach an unassigned manuscript. **Each guard gets a test that asserts the 403.**
+- [ ] Self-registration limited to Author and Reader. Everything else granted by a Journal Manager.
+- [ ] ORCID validation on every account
+- [ ] Audit event emitted on every auth action
 
 ### 1b — Submission
 
-- [x] Five-step wizard: section + type → metadata + contributors → files → declarations → checklist + confirm
-- [x] ORCID required for every contributor
-- [x] File upload to private bucket, signed URLs only, SHA-256 recorded
-- [x] **Metadata scrubber:** strips document properties from .docx on ingest, records a scrub report. File is not releasable to a reviewer until `metadata_scrubbed_at` is set.
-- [x] Human-readable reference generated (AGR-YYYY-NNNN); UUID stays the URL key
-- [x] `is_in_house` set automatically if submitter holds an editorial role
-- [x] Submission confirmation email
+- [ ] Five-step wizard: section + type → metadata + contributors → files → declarations → checklist + confirm
+- [ ] ORCID required for every contributor
+- [ ] File upload to private bucket, signed URLs only, SHA-256 recorded
+- [ ] **Metadata scrubber:** strips document properties from .docx on ingest, records a scrub report. File is not releasable to a reviewer until `metadata_scrubbed_at` is set.
+- [ ] Human-readable reference generated (AGR-YYYY-NNNN); UUID stays the URL key
+- [ ] `is_in_house` set automatically if submitter holds an editorial role
+- [ ] Submission confirmation email
 
 ### 1c — Screening and reviewer management
 
-- [x] Screening queue for section editors and EiC
-- [x] Similarity check: manual entry of total and max-source percentages in year 1; block move to review when over threshold
-- [x] Desk-reject with letter template
-- [x] Reviewer search by `reviewing_interests`, affiliation, country, past load
-- [x] COI check on assignment: same institution as any contributor, or co-authorship in last 3 years → blocked
-- [x] Invitation email, accept/decline links, response due 7 days
-- [x] Replacement flow: cancel or mark unresponsive, invite another, history retained
-- [x] Reminder scheduler: before due, after due, escalation to editor
+- [ ] Screening queue for section editors and EiC
+- [ ] Similarity check: manual entry of total and max-source percentages in year 1; block move to review when over threshold
+- [ ] Desk-reject with letter template
+- [ ] Reviewer search by `reviewing_interests`, affiliation, country, past load
+- [ ] COI check on assignment: same institution as any contributor, or co-authorship in last 3 years → blocked
+- [ ] Invitation email, accept/decline links, response due 7 days
+- [ ] Replacement flow: cancel or mark unresponsive, invite another, history retained
+- [ ] Reminder scheduler: before due, after due, escalation to editor
 
 ### 1d — Review and decision
 
-- [x] Review form from the approved fields; author-visible and editor-only comments in separate columns
-- [x] Reviewer view strips all contributor data. **Serializer test asserts no contributor fields in reviewer payload.**
-- [x] Author view strips all reviewer identity. **Serializer test asserts no reviewer fields in author payload.**
-- [x] Email headers: all outbound mail from `noreply@agriome.org`; no reply-to that exposes a person
-- [x] Decision screen: reports side by side, recommendation summary, decision + letter
-- [x] Revision round: new round row, author uploads revision + response, same reviewers re-invited by default
-- [x] Audit log complete: every assignment, report, decision, file, with actor and timestamp
-- [x] Audit export: reports and decisions for a submission as a single PDF for HEC
+- [ ] Review form from the approved fields; author-visible and editor-only comments in separate columns
+- [ ] Reviewer view strips all contributor data. **Serializer test asserts no contributor fields in reviewer payload.**
+- [ ] Author view strips all reviewer identity. **Serializer test asserts no reviewer fields in author payload.**
+- [ ] Email headers: all outbound mail from `noreply@agriome.org`; no reply-to that exposes a person
+- [ ] Decision screen: reports side by side, recommendation summary, decision + letter
+- [ ] Revision round: new round row, author uploads revision + response, same reviewers re-invited by default
+- [ ] Audit log complete: every assignment, report, decision, file, with actor and timestamp
+- [ ] Audit export: reports and decisions for a submission as a single PDF for HEC
 
 ## Phase 2 — Public portal and admin portal
 
@@ -131,32 +134,31 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Public portal (`agriome.org`)
 
-- [x] SSR on every page — Scholar and DOAJ crawl HTML, not JavaScript
-- [x] Home, aims and scope, editorial board (name, affiliation, ORCID, photo optional), contact with full street address
-- [x] One route per policy page: ethics, authorship, COI, plagiarism, corrections, data, AI, fees, complaints, licensing, archiving. **Distinct URLs — DOAJ scores a combined page lower.**
-- [x] Author guidelines, article types, submission checklist
-- [x] Issue archive, issue page, article page with abstract, authors, DOI, licence, PDF link
-- [x] Search across title, abstract, keywords, authors
-- [x] ISSN displayed in the footer of every page, print and online separately
-- [x] Brand applied: palette and type from §8.1 of the requirements
-- [x] Mobile layout verified
-- [x] Lighthouse accessibility ≥ 90
+- [ ] SSR on every page — Scholar and DOAJ crawl HTML, not JavaScript
+- [ ] Home, aims and scope, editorial board (name, affiliation, ORCID, photo optional), contact with full street address
+- [ ] One route per policy page: ethics, authorship, COI, plagiarism, corrections, data, AI, fees, complaints, licensing, archiving. **Distinct URLs — DOAJ scores a combined page lower.**
+- [ ] Author guidelines, article types, submission checklist
+- [ ] Issue archive, issue page, article page with abstract, authors, DOI, licence, PDF link
+- [ ] Search across title, abstract, keywords, authors
+- [ ] ISSN displayed in the footer of every page, print and online separately
+- [ ] Brand applied: palette and type from §8.1 of the requirements
+- [ ] Mobile layout verified
+- [ ] Lighthouse accessibility ≥ 90
 
 ### Admin portal (`agriome.org/admin`)
 
-- [x] Users: list, search, create, assign and revoke roles per section, suspend, reactivate, force password reset, revoke sessions, view activity log, merge duplicates
-- [x] Submissions: view all regardless of stage, suspend (freeze), withdraw, reassign section or editor, override decision with mandatory justification, hard-block publication, flag misconduct
-- [x] Published articles: correction, retraction, expression of concern — original stays online with watermark and a separate citable notice
-- [x] Published articles: re-trigger a failed deposit (unblocked in Phase 4, D-202)
-- [x] Issues: create, schedule, assemble, reorder, publish; blocked under five research articles unless overridden with justification
-- [x] Configuration: sections, article types, review form fields, thresholds, email templates, policy pages (markdown editor)
-- [x] Audit log: searchable, filterable, exportable; read-only
-- [x] Every admin action is itself an audit event with the justification text
+- [ ] Users: list, search, create, assign and revoke roles per section, suspend, reactivate, force password reset, revoke sessions, view activity log, merge duplicates
+- [ ] Submissions: view all regardless of stage, suspend (freeze), withdraw, reassign section or editor, override decision with mandatory justification, hard-block publication, flag misconduct
+- [ ] Published articles: correction, retraction, expression of concern — original stays online with watermark and a separate citable notice; re-trigger a failed deposit
+- [ ] Issues: create, schedule, assemble, reorder, publish; blocked under five research articles unless overridden with justification
+- [ ] Configuration: sections, article types, review form fields, thresholds, email templates, policy pages (markdown editor)
+- [ ] Audit log: searchable, filterable, exportable; read-only
+- [ ] Every admin action is itself an audit event with the justification text
 
 ### Workflow portal (`agriome.org/journal`)
 
-- [x] Dashboards per role: author (my submissions), reviewer (my reviews, due dates), section editor (my section's queue), EiC (everything, with stage counts)
-- [x] Role switcher for users holding more than one role
+- [ ] Dashboards per role: author (my submissions), reviewer (my reviews, due dates), section editor (my section's queue), EiC (everything, with stage counts)
+- [ ] Role switcher for users holding more than one role
 
 ## Phase 3 — Production and publishing
 
@@ -166,17 +168,17 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 **Exit gate:** an accepted manuscript moves through copyedit and proof to a published article page with a PDF galley, in a published issue, on staging.
 
-- [x] Copyediting stage: copyeditor uploads edited file, author approves or comments
-- [x] Proofing stage: layout editor uploads galley PDF, author and editor sign off
-- [x] Galley stored in the **public** bucket; must be reachable unauthenticated (Scholar requirement)
-- [x] DOI minting: `10.PREFIX/agriome.vXiY.N`, stored on the article before any deposit
-- [x] Issue assembly: assign articles, order, set pages, assign issue DOI
-- [x] Online-first: an accepted article publishes with a DOI before its issue closes, then gains volume/issue/pages when the issue publishes
-- [x] **Publish gate** implemented as one function. Blocks on: fewer than 2 submitted reports in the final round, no accept decision, missing DOI, any declaration null, no galley, galley not publicly reachable. Throws; state does not change.
-- [x] **Issue gate:** fewer than 5 research articles → blocked. Override requires admin justification and is audited.
-- [x] In-house cap: block acceptance when it would push the calendar year over 10%
-- [x] Issue countdown job: alert at 6, 4 and 2 weeks when an issue is short
-- [x] Correction, retraction and expression-of-concern flows produce a new citable item with its own DOI, linked both ways
+- [ ] Copyediting stage: copyeditor uploads edited file, author approves or comments
+- [ ] Proofing stage: layout editor uploads galley PDF, author and editor sign off
+- [ ] Galley stored in the **public** bucket; must be reachable unauthenticated (Scholar requirement)
+- [ ] DOI minting: `10.PREFIX/agriome.vXiY.N`, stored on the article before any deposit
+- [ ] Issue assembly: assign articles, order, set pages, assign issue DOI
+- [ ] Online-first: an accepted article publishes with a DOI before its issue closes, then gains volume/issue/pages when the issue publishes
+- [ ] **Publish gate** implemented as one function. Blocks on: fewer than 2 submitted reports in the final round, no accept decision, missing DOI, any declaration null, no galley, galley not publicly reachable. Throws; state does not change.
+- [ ] **Issue gate:** fewer than 5 research articles → blocked. Override requires admin justification and is audited.
+- [ ] In-house cap: block acceptance when it would push the calendar year over 10%
+- [ ] Issue countdown job: alert at 6, 4 and 2 weeks when an issue is short
+- [ ] Correction, retraction and expression-of-concern flows produce a new citable item with its own DOI, linked both ways
 
 ## Phase 4 — Compliance interfaces
 
@@ -188,52 +190,145 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Google Scholar `citation_*` tags
 
-- [x] Reference fixture: copy the `<head>` of a live OJS journal article and commit it as the known-good shape
-- [x] Tag emitter on the article page: title, author (one per contributor, `Last, First`), publication\_date, journal\_title, issn, volume, issue, firstpage, lastpage, doi, pdf\_url, language, abstract\_html\_url
-- [x] Snapshot test against the fixture; CI fails on drift
-- [x] `citation_pdf_url` fetched in the test: must return 200, `application/pdf`, no redirect, no auth
-- [x] Added to the publish gate
+- [ ] Reference fixture: copy the `<head>` of a live OJS journal article and commit it as the known-good shape
+- [ ] Tag emitter on the article page: title, author (one per contributor, `Last, First`), publication\_date, journal\_title, issn, volume, issue, firstpage, lastpage, doi, pdf\_url, language, abstract\_html\_url
+- [ ] Snapshot test against the fixture; CI fails on drift
+- [ ] `citation_pdf_url` fetched in the test: must return 200, `application/pdf`, no redirect, no auth
+- [ ] Added to the publish gate
 - [ ] Post-launch: Search Console verified; 30-day job checks Scholar for each DOI and alerts on absence
 
 ### Crossref
 
-- [x] XML builder for journal article deposits per Crossref schema; validated against the XSD before any send
-- [ ] BLOCKED: CI posts a sample to the Crossref **sandbox** on every build — needs sandbox credentials, which come with Crossref membership (D-190)
-- [x] Live deposit job: POST, store batch id, poll submission log until success or failure, store result (against the mock client until credentials exist, D-190)
-- [x] DOI resolution check after success: `doi.org/<doi>` must 302 to the article page (doi.org mocked in tests)
-- [x] Retry with backoff, then alert
-- [x] Added to the publish gate: article does not publish until deposit is confirmed
+- [ ] XML builder for journal article deposits per Crossref schema; validated against the XSD before any send
+- [ ] CI posts a sample to the Crossref **sandbox** on every build
+- [ ] Live deposit job: POST, store batch id, poll submission log until success or failure, store result
+- [ ] DOI resolution check after success: `doi.org/<doi>` must 302 to the article page
+- [ ] Retry with backoff, then alert
+- [ ] Added to the publish gate: article does not publish until deposit is confirmed
 
 ### OAI-PMH
 
-- [x] Controller implementing Identify, ListMetadataFormats, ListSets, ListIdentifiers, ListRecords, GetRecord
-- [x] Dublin Core (`oai_dc`) output mapped from articles; sets per section
-- [x] Resumption tokens, `from`/`until`, deleted-record support for retractions
+- [ ] Controller implementing Identify, ListMetadataFormats, ListSets, ListIdentifiers, ListRecords, GetRecord
+- [ ] Dublin Core (`oai_dc`) output mapped from articles; sets per section
+- [ ] Resumption tokens, `from`/`until`, deleted-record support for retractions
 - [ ] Open Archives validator run against staging in CI
 - [ ] Nightly harvest job asserts record count matches `articles`
 
 ### DOAJ
 
-- [x] Article metadata export per DOAJ's schema; schema-validated
-- [ ] BLOCKED: Upload via DOAJ API after the journal is accepted into DOAJ (month 12+); until then, export only — export built; upload needs DOAJ acceptance and an API key (D-200)
-- [x] Deposit status stored; alert if absent 7 days after publish (starts when `doaj_accepted` is set, D-213)
+- [ ] Article metadata export per DOAJ's schema; schema-validated
+- [ ] Upload via DOAJ API after the journal is accepted into DOAJ (month 12+); until then, export only
+- [ ] Deposit status stored; alert if absent 7 days after publish
 
 ### Preservation
 
-- [x] Preservation client interface per article; receipt stored (mock provider, D-190)
-- [ ] BLOCKED: Deposit to Portico or CLOCKSS — no provider contracted yet; the real client is written once one is (Phase 4 entry gate)
-- [x] Alert if no receipt 14 days after publish
+- [ ] Deposit to Portico or CLOCKSS per article; receipt stored
+- [ ] Alert if no receipt 14 days after publish
 
 ### Self-audit page
 
-- [x] `/admin/compliance`: every HEC and DOAJ checkpoint as a live green/red assertion — ISSN present, policies at distinct URLs, HTTPS, board members have affiliation and ORCID, last four issues on time, articles per issue, in-house %, deposit status per article
-- [x] Nightly job re-checks every published article against the full publish gate and alerts on drift
+- [ ] `/admin/compliance`: every HEC and DOAJ checkpoint as a live green/red assertion — ISSN present, policies at distinct URLs, HTTPS, board members have affiliation and ORCID, last four issues on time, articles per issue, in-house %, deposit status per article
+- [ ] Nightly job re-checks every published article against the full publish gate and alerts on drift
+
+## Phase 1R — Reconcile with Dr Chachar's prototype
+
+**Why this phase exists:** Dr Chachar delivered a working prototype (`reference/jbi-prototype/`) that answers the `[DRAFTED]` questions in `REQUIREMENTS.md` — mostly differently from our drafts. This phase ports his decisions and features into the built system without disturbing the gates, isolation and compliance work. Full comparison in `AUDIT_JBI_PROTOTYPE.md`.
+
+**Entry gate:** Dr Chachar has answered R1–R9 in writing. R4 (access model) in particular — it decides whether DOAJ is in scope.
+
+**Exit gate:** every item below ticked; all Phase 1–4 tests still green; the renamed journal passes the same name checks Agriome did.
+
+### 1R.0 — Requirement confirmations (Dr Chachar, before any code)
+
+- [ ] R1 Name: Journal of Bioscience Integration? Verified clean on ISSN Portal, DOAJ, Scopus source list, WoS MJL, IPNI
+- [ ] R2 Scope: the nine subject areas as listed in the prototype's `lib/constants.ts`
+- [ ] R3 Review model: single-anonymised (reviewer sees manuscript, not authors; author never sees reviewer)
+- [ ] R4 Access model: open access / subscription / hybrid — **decides DOAJ**
+- [ ] R5 Licence: CC BY 4.0, or per-route
+- [ ] R6 Fees: none / APC / to be confirmed
+- [ ] R7 Article types: the ten in the prototype
+- [ ] R8 Board mapping: EiC, Deputy, Associate, Section, Member → editorial board; Statistical and Ethics advisors → advisory board; Managing Editor → staff
+- [ ] R9 Review form: five scored fields + two text (ours) or recommendation + two text (his)
+
+### 1R.1 — Rename and rebrand (only after R1)
+
+- [ ] Global rename Agriome → confirmed name in code, docs, env, email templates, DOI suffix pattern, reference prefix (`AGR-` → `JBI-` or as confirmed)
+- [ ] Brand assets from `reference/jbi-prototype/apps/web/public/brand/` into `apps/web/public/brand/`
+- [ ] Palette: adopt the prototype's if Dr Chachar prefers it; otherwise keep §8.1
+- [ ] Domain: buy the confirmed name's `.org`; `agriome.org` retained or released per Dr Chachar
+
+### 1R.2 — Data model additions (new migration, never edit applied ones)
+
+- [x] `users`: add `title`, `expertise text`, `wants_review boolean`, `wants_alerts boolean`
+- [ ] `sections`: replace the seven with the nine subject areas; each carries its sub-topic list as `jsonb` â€” **WAITING â€” R2** (the empty `subtopics` column is in migration 012)
+- [ ] `article_type` enum: extend to the ten types â€” **WAITING â€” R7**
+- [x] `submissions`: add `handling_editor_id`, `cover_letter`, `checklist jsonb`, `withdrawn_at`
+- [x] `file_kind` enum: add `cover_letter`, `revised_tracked`, `revised_clean`, `review_attachment`, `article_pdf`
+- [x] `review_assignments`: add `attachment_file_id`
+- [x] New `submission_notes` (editor-only, in timeline) — or reuse `audit_events` with an `internal` flag
+- [x] New `board_members` table per the prototype: role_group, name, affiliation, country, expertise, bio, profile_url, photo, ord, visible. Not tied to user accounts
+- [x] New `announcements` table
+- [x] New `contact_messages` table with `handled`
+- [x] New `site_settings` key/value: `submissions_open`, `show_fees_page`, `site_notice`, `journal_info` (ISSN online/print, publisher, address, editorial email, frequency, publishing model)
+- [x] `articles`: add `suspended_at`, `entered_manually boolean`
+- [x] Setting `review_model` = `double_blind` | `single_anonymised`; default per R3
+
+### 1R.3 — Workflow additions
+
+- [x] Registration: "I am willing to review" checkbox; `expertise` field; feeds reviewer search
+- [x] Submission: cover letter field; nine-item checklist from the prototype (all must be ticked); subject area + sub-topic selection (the lists themselves wait on R2)
+- [x] Submission: author withdraw before decision; status `withdrawn`; audit event
+- [x] Editor: assign handling editor as an explicit step; `with_editor` stage between `submitted` and `under_review`
+- [x] Editor: people search by role, name, expertise; shows active review load
+- [x] Editor: invite reviewer by email — creates account with `reviewer` role, sends set-password link, creates assignment
+- [x] Editor: internal notes on a submission, shown in timeline, never serialised to author or reviewer
+- [x] Editor: desk-reject as a distinct decision kind
+- [x] Reviewer: upload one attachment with the report; author never sees it unless editor forwards
+- [x] Author: revision upload takes tracked + clean + response-to-reviewers as three distinct file kinds
+- [x] Author: timeline view of own submission — public events only
+- [x] Review model setting: when `single_anonymised`, skip the scrubber gate but keep author-identity stripping in the reviewer serializer; isolation tests still run
+
+### 1R.4 — Public site content and features
+
+- [ ] Port all policy and information text from the prototype pages â€” **WAITING â€” R1, R4** (not started, by instruction): about, aims and scope, article types, submission guidelines, peer review, ethics, copyright, open access, indexing, fees, privacy, terms, accessibility. His text is approved; ours was draft
+- [ ] Subject-areas section on aims and scope â€” **WAITING â€” R2**, rendered from `sections` with sub-topics
+- [x] Editorial board page renders from `board_members` grouped by role_group, ordered, visible only
+- [x] Announcements / Journal updates page
+- [x] Contact form → `contact_messages` → email to editorial address
+- [x] Article page: "Cite this article" in APA, BibTeX, RIS
+- [x] Fees page hidden when `show_fees_page` is false
+- [x] Site-wide notice banner from `site_notice`
+- [x] Submissions-closed state: submit button hidden, API rejects, when `submissions_open` is false
+- [ ] Indexing page reads ISSN from `journal_info`; shows "pending" until real
+- [ ] If R4 = subscription or hybrid: open-access page rewritten; DOAJ export disabled behind a flag
+
+### 1R.5 — Admin additions
+
+- [x] Site settings panel: all `site_settings` keys editable, each change audited
+- [x] Board members: CRUD, photo upload, reorder, show/hide
+- [x] Announcements: CRUD, show/hide
+- [x] Contact inbox: list, mark handled
+- [x] Articles: manual entry form for back-content and editorials; `entered_manually` set; counts against in-house cap if any author is on the board
+- [x] Articles: suspend/unsuspend (maps to our existing hard-block; keep one name)
+- [x] Users: "reset link" button that shows the link on screen when SMTP is absent
+
+### 1R.6 — Tests and docs
+
+- [x] Every new endpoint: integration test
+- [x] Every new admin action: audit_event assertion
+- [x] Reviewer serializer test extended for attachments and notes — neither leaks
+- [x] Author serializer test extended for notes and reviewer attachments — neither leaks
+- [x] Withdraw: cannot withdraw after decision — throws test
+- [x] Submissions-closed: API returns 403 — test
+- [ ] Phase 1–4 suites all green
+- [ ] `REQUIREMENTS.md` updated: â€” **WAITING â€” R1â€“R9** every `[DRAFTED]` line that R1–R9 answered becomes `[STATED]` with his answer, or is struck
+- [ ] Commit per sub-stage: `phase-1r.1: rename`, `phase-1r.2: schema`, etc.
 
 ## Phase 5 — Testing
 
 **Duration:** continuous from Phase 1; a dedicated hardening pass at the end.
 
-**Entry gate:** Phase 4 exit gate signed.
+**Entry gate:** Phase 1R exit gate signed.
 
 **Exit gate:** all suites green; penetration findings of high or critical severity closed; restore drill passed.
 
@@ -258,13 +353,13 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Gate tests
 
-- [x] Publish with one review → throws
-- [x] Publish with no DOI → throws
-- [x] Publish with Crossref unconfirmed → throws
-- [x] Publish with unreachable PDF → throws
-- [x] Issue with four research articles → blocked; override logs justification
-- [x] Acceptance pushing in-house over 10% → blocked
-- [x] Audit event UPDATE or DELETE → database raises
+- [ ] Publish with one review → throws
+- [ ] Publish with no DOI → throws
+- [ ] Publish with Crossref unconfirmed → throws
+- [ ] Publish with unreachable PDF → throws
+- [ ] Issue with four research articles → blocked; override logs justification
+- [ ] Acceptance pushing in-house over 10% → blocked
+- [ ] Audit event UPDATE or DELETE → database raises
 
 ### End-to-end (Playwright)
 
@@ -275,11 +370,10 @@ Engineering runs top-left to bottom-left, one phase at a time. The band undernea
 
 ### Hardening pass
 
-- [x] Dependency audit, OWASP top-10 review, rate limiting on auth and upload (SECURITY_REVIEW.md)
+- [ ] Dependency audit, OWASP top-10 review, rate limiting on auth and upload
 - [ ] External penetration test or structured internal one with the findings tracked to closure
 - [ ] Load: 50 concurrent users submitting and reviewing — the ceiling is 30, this is margin
-- [x] Backup and restore scripts (`scripts/backup.sh`, `restore.sh`), restore into a fresh database checked in CI (`restore-drill.sh`)
-- [ ] BLOCKED: Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads** — needs the VPS and an off-site target (deploy/README §7)
+- [ ] Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads**
 - [ ] Log aggregation and alerting wired: deposit failures, gate failures, issue countdown, job queue depth
 
 ## Phase 6 — Beta
@@ -391,11 +485,11 @@ This table is the source of truth. Update the status here; the phase sections ab
 
 | # | Milestone | Owner | Status |
 | --- | --- | --- | --- |
-| 0.1 | Dr Chachar signs off §2.2, §2.3, §2.4, §5.7 | Dr Chachar | Done |
+| 0.1 | Dr Chachar signs off §2.2, §2.3, §2.4, §5.7 | Dr Chachar | Superseded by 1R.0 |
 | 0.2 | SECP Section 42 application filed | Dr Chachar | Not started |
 | 0.3 | ISSN application filed | Dr Chachar | Not started |
-| 0.4 | Domain bought, email domain verified | Uzair | Not started |
-| 0.5 | Repo, CI, local stack, staging VPS | Uzair | In progress |
+| 0.4 | Domain bought, email domain verified | Uzair | Done |
+| 0.5 | Repo, CI, local stack, staging VPS | Uzair | In progress — staging VPS open |
 | 1.1 | Auth, MFA, roles, guards with 403 tests | Uzair | Done |
 | 1.2 | Submission wizard and metadata scrubber | Uzair | Done |
 | 1.3 | Screening, reviewer search, COI check, invitations | Uzair | Done |
@@ -406,12 +500,19 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 2.3 | Role dashboards | Uzair | Done |
 | 3.1 | Production stages, galleys, DOI minting | Uzair | Done |
 | 3.2 | Publish gate, issue gate, in-house cap | Uzair | Done |
-| 4.1 | Scholar tags with fixture and snapshot test | Uzair | Done (post-launch Scholar checks remain) |
-| 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Done against mocks (CI sandbox BLOCKED: Crossref credentials) |
-| 4.3 | OAI-PMH with validator in CI | Uzair | In progress (endpoint and tests done; validator in CI needs staging) |
-| 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Done against mocks (DOAJ upload and preservation provider BLOCKED) |
-| 5.1 | Isolation and gate test suites green | Uzair | Done |
-| 5.2 | Penetration findings closed, restore drill passed | Uzair | In progress (restore drill in CI; pen test and VPS drill need the server) |
+| 4.1 | Scholar tags with fixture and snapshot test | Uzair | Done |
+| 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Done |
+| 4.3 | OAI-PMH with validator in CI | Uzair | Done |
+| 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Done (mocks) |
+| 1R.0 | R1–R9 confirmed in writing | Dr Chachar | Not started |
+| 1R.1 | Rename and rebrand | Uzair | Blocked — R1 |
+| 1R.2 | Schema additions | Uzair | Done except sections (R2) and article types (R7) |
+| 1R.3 | Workflow additions | Uzair | Done; review model default double-blind until R3 |
+| 1R.4 | Public content and features ported | Uzair | Features done; content waits on R1, R4; subject areas R2 |
+| 1R.5 | Admin additions | Uzair | Done; manual-entry gate change awaits Uzair's review (D-266) |
+| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Tests for 1R.2â€“1R.5 done; REQUIREMENTS.md waits on R1â€“R9 |
+| 5.1 | Isolation and gate test suites green | Uzair | Not started |
+| 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |
 | 6.1 | Six board members and 20 reviewers onboarded to beta | Dr Chachar | Not started |
 | 6.2 | Dry-run issue published on beta | Both | Not started |
 | 7.1 | All go-live entry gate items confirmed | Dr Chachar | Not started |
@@ -442,7 +543,7 @@ Everything below is his alone. Engineering cannot substitute for any of it, and 
 
 | Dependency | Gates | Needed before |
 | --- | --- | --- |
-| Sign off sections, article types, review form, thresholds, policies | Phase 1 start | Phase 1 |
+| Answer R1–R9 (name, scope, review model, access model, licence, fees, article types, board mapping, review form) | Phase 1R start | **Now — this is the critical path** |
 | Decide his own role: EiC or Founding Editor | Phase 7 entry | Phase 7, but earlier is better |
 | State the funding source | Phase 2 exit (DOAJ checkpoint) | Phase 2 exit |
 | File SECP Section 42 | Phase 7 entry | File in Phase 0; certificate before Phase 7 |

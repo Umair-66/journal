@@ -1001,8 +1001,9 @@ decided during the build and is open to review.
 ## 1R — Reconciliation with the prototype (partial: R1–R9 unanswered)
 
 Built on Uzair's instruction of 2026-10-30 to do only what does not depend on
-R1–R9. The prototype is at `reference-jbi-prototype/`; DELIVERY_PLAN and the
-audit call it `reference/jbi-prototype/`.
+R1–R9. The prototype is at `reference/jbi-prototype/`, where DELIVERY_PLAN and
+the audit place it (it arrived at `reference-jbi-prototype/` and was moved
+after this run); it is excluded from lint.
 
 - **D-240 Test database for this run.** Docker was stopped, so the integration
   suites ran against a private PostgreSQL **17** cluster started from the

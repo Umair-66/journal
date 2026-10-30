@@ -12,7 +12,7 @@ export default tseslint.config(
       '**/coverage/**',
       'apps/web/next-env.d.ts',
       // Dr Chachar's prototype, kept for reference while porting (Phase 1R).
-      'reference-jbi-prototype/**',
+      'reference/**',
     ],
   },
   js.configs.recommended,

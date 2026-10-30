@@ -1,0 +1,14 @@
+import { Policy, SubmitRail } from '@/components/Page';
+import { getSettings } from '@/lib/api';
+export const metadata = { title: 'About the journal' };
+export default async function Page() {
+  const s: any = await getSettings(); const j = s.journal || {};
+  const rows: [string, string][] = [['Journal', 'Journal of Bioscience Integration'], ['Abbreviation', j.abbreviation], ['Publisher', j.publisher], ['ISSN (online)', j.issn_online], ['ISSN (print)', j.issn_print], ['Publication frequency', j.frequency], ['Publishing model', j.publishing_model]];
+  return <Policy eyebrow="About this journal" title="About the journal" lead="An international, multidisciplinary scholarly journal dedicated to integrating the biological sciences." sections={[
+    ['Overview', <><p>The <strong>Journal of Bioscience Integration (JBI)</strong> is an international, multidisciplinary scholarly journal dedicated to advancing scientific knowledge through the integration of biological sciences, agricultural research, biotechnology, environmental science, and biomedical innovation.</p><p>The journal provides a platform for researchers, academics, clinicians, agricultural scientists, and biotechnology professionals to publish original discoveries, methodological advances, and evidence-based insights across interconnected areas of the life sciences.</p></>],
+    ['What we publish', <><p>JBI welcomes experimental, theoretical, computational, and applied research that improves our understanding of biological systems and addresses challenges in agriculture, human and environmental health, biotechnology, and sustainable development.</p><p>The journal encourages interdisciplinary collaboration, methodological innovation, scientific reproducibility, and the responsible translation of research findings into practical applications.</p></>],
+    ['Editorial priorities', <p>Its editorial priorities are scientific rigour, originality, transparency, ethical research conduct, and relevance to the scientific community.</p>],
+    ['Mission statement', <p>The mission of the Journal of Bioscience Integration is to advance scientific understanding by fostering rigorous, interdisciplinary research across the biological sciences and their applications. The journal seeks to connect discoveries in agriculture, plant science, molecular biology, biotechnology, microbiology, environmental science, computational biology, and biomedical research to promote scientific collaboration, methodological innovation, and responsible applications that benefit society and the environment.</p>],
+    ['Journal information', <div className="tbl-wrap"><table className="about-tbl"><tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v || 'To be confirmed'}</td></tr>)}</tbody></table></div>],
+  ]} rail={<SubmitRail />} />;
+}
