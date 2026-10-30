@@ -997,3 +997,61 @@ decided during the build and is open to review.
     on this machine for it, and Caddy is not installed. Run
     `caddy validate --config deploy/Caddyfile --adapter caddyfile` on the
     server before first start (deploy/README §4).
+
+## 1R — Reconciliation with the prototype (partial: R1–R9 unanswered)
+
+Built on Uzair's instruction of 2026-10-30 to do only what does not depend on
+R1–R9. The prototype is at `reference-jbi-prototype/`; DELIVERY_PLAN and the
+audit call it `reference/jbi-prototype/`.
+
+- **D-240 Test database for this run.** Docker was stopped, so the integration
+  suites ran against a private PostgreSQL **17** cluster started from the
+  installed binaries in a scratch directory on port 55432
+  (`TEST_DATABASE_URL` set in the shell; `.env` and the Windows PostgreSQL
+  service untouched). CI runs PostgreSQL 15. The baseline before any change:
+  api 328 passed, 5 opt-in skipped.
+
+### 1R.2 — Schema (migration 012)
+
+- **D-241 Not in 012, by instruction:** the nine subject areas replacing the
+  seven sections (R2) and the ten article types (R7). `sections.subtopics`
+  (jsonb array, empty) is added so the sub-topic machinery can be built and
+  tested; the lists arrive with R2.
+- **D-242 Columns that already existed** were not re-added:
+  `submissions.handling_editor_id` (007, D-125), `cover_letter` (001, a
+  declaration) and `checklist` (004). New: `subtopic`, `withdrawn_at`,
+  `withdrawal_reason`.
+- **D-243 `with_editor` stage** added after `submitted` (`ALTER TYPE … ADD
+  VALUE … AFTER`). The enum-drift test in `packages/db` now replays `ADD
+  VALUE` statements, so the shared mirror is still checked.
+- **D-244 Site settings live in `journal_settings`,** not a new
+  `site_settings` table: `journal_settings` already holds the ISSNs,
+  publisher, address and contact (editorial) email, and two tables would be
+  two sources of truth. New keys: `submissions_open` (true), `show_fees_page`
+  (true), `site_notice` (empty), `review_model` (`double_blind`),
+  `publication_frequency` and `publishing_model`. The last two are
+  placeholders: frequency is `[DRAFTED]` in REQUIREMENTS.md, and the model is
+  R4.
+- **D-245 Notes are their own table** (`submission_notes`), not
+  `audit_events` with an `internal` flag. Every serializer that reads the
+  audit trail would otherwise have to remember the flag; with a separate
+  table there is nothing to forget. Adding a note still writes an audit event
+  (`note.added`, carrying the note's id, not its text).
+- **D-246 `board_members` adds `degrees` and `orcid`** to the prototype's
+  fields, because the DOAJ and HEC board checks (D-211) read both. A member is
+  **hidden by default** (`visible` false; the prototype defaults to true):
+  REQUIREMENTS.md §11 forbids listing anyone without written consent, so
+  showing someone is a deliberate, audited act. The prototype's seeded board
+  (real names) was not copied.
+- **D-247 Photos** are a `photo_key` in the public bucket, not a file row:
+  `submission_files` belongs to a submission.
+- **D-248 Review attachments** are `submission_files` rows of kind
+  `review_attachment`, referenced from `review_assignments.attachment_file_id`;
+  `attachment_forwarded_at` records an editor forwarding one to the author.
+- **D-249 Articles:** `suspended_at`/`suspended_reason`; `entered_manually`
+  with `peer_review_note`, required by a CHECK when the article was entered
+  by hand (see D-266).
+- **D-250 `article_pdf`** is added to `file_kind` as the plan lists it, but
+  nothing stores one: a manually entered article's PDF goes straight to the
+  public bucket as its galley (`articles.galley_key`), the same as a
+  workflow galley.

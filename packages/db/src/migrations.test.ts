@@ -113,10 +113,19 @@ describe('shared enums', () => {
     .map((m) => m.sql)
     .join('\n');
 
+  // The CREATE TYPE, then every later ALTER TYPE … ADD VALUE in migration
+  // order, honouring BEFORE and AFTER.
   function sqlEnum(name: string): string[] {
     const match = new RegExp(`CREATE TYPE ${name} AS ENUM \\(([^;]*?)\\);`, 's').exec(sql);
     if (!match?.[1]) throw new Error(`enum ${name} not found`);
-    return [...match[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
+    const values = [...match[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
+    const added = new RegExp(`ALTER TYPE ${name} ADD VALUE '([a-z_]+)'(?:\\s+(BEFORE|AFTER)\\s+'([a-z_]+)')?`, 'g');
+    for (const [, value, where, anchor] of sql.matchAll(added)) {
+      const at = anchor ? values.indexOf(anchor) : values.length;
+      if (at < 0) throw new Error(`${name}: ${where} '${anchor}' names no existing value`);
+      values.splice(where === 'AFTER' ? at + 1 : at, 0, value!);
+    }
+    return values;
   }
 
   it.each([

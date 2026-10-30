@@ -54,6 +54,8 @@ export const ROLE_ADMIN_ROLES = ['site_admin', 'journal_manager'] as const satis
 export const SUBMISSION_STAGES = [
   'incomplete',
   'submitted',
+  // An editor has taken it as handling editor (Phase 1R).
+  'with_editor',
   'screening',
   'desk_rejected',
   'under_review',
@@ -106,6 +108,12 @@ export const FILE_KINDS = [
   'copyedited',
   'proof',
   'galley_pdf',
+  // Phase 1R.
+  'cover_letter',
+  'revised_tracked',
+  'revised_clean',
+  'review_attachment',
+  'article_pdf',
 ] as const;
 export const fileKindSchema = z.enum(FILE_KINDS);
 export type FileKind = z.infer<typeof fileKindSchema>;
