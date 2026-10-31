@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type ApiEnv, issnValid } from '@jbi/shared';
+import { ADVISORY_BOARD_GROUPS, type ApiEnv, EDITORIAL_BOARD_GROUPS, issnValid, publishingModel, PUBLISHING_MODEL_LABELS, STAFF_GROUPS } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
@@ -133,9 +133,17 @@ export class ComplianceService {
     const drafts = REQUIRED_POLICIES.filter((slug) => page(slug)?.body_markdown.includes(DRAFT));
     add('policies_approved', 'DOAJ', 'Policy text approved by the Editor-in-Chief', drafts.length === 0, drafts.length ? `${drafts.length} of ${REQUIRED_POLICIES.length} still marked as drafts: ${drafts.join(', ')}.` : 'No policy is marked as a draft.');
 
+    // The policy must name the review model the journal runs (review_model).
     const peer = page('peer-review');
-    const peerType = Boolean(peer && /double[- ](blind|anonymous)/i.test(peer.body_markdown));
-    add('peer_review_type', 'DOAJ', 'Peer review policy stating the type explicitly', peerType, peerType ? 'The peer review policy names double-anonymous review.' : 'The peer review policy does not name the review type.');
+    const model = await this.settings.reviewModel();
+    const named = model === 'single_anonymised' ? /single[- ](anonymi[sz]ed|blind)/i : /double[- ](blind|anonymous|anonymi[sz]ed)/i;
+    const modelName = model === 'single_anonymised' ? 'single-anonymised' : 'double-anonymous';
+    const peerType = Boolean(peer && named.test(peer.body_markdown));
+    add('peer_review_type', 'DOAJ', 'Peer review policy stating the type explicitly', peerType, peerType ? `The peer review policy names ${modelName} review, the journal's setting.` : `The journal runs ${modelName} review, and the peer review policy does not say so.`);
+
+    // R4: DOAJ lists fully open-access journals only.
+    const access = publishingModel(s.publishing_model);
+    add('publishing_model', 'DOAJ', 'Fully open access', access === 'open_access', access === 'open_access' ? 'The publishing model is open access.' : access === 'tbc' ? 'The publishing model is still to be confirmed.' : `The publishing model is ${PUBLISHING_MODEL_LABELS[access].toLowerCase()}: DOAJ does not list it, and the DOAJ export is off.`);
 
     // Board: every editorial-role user has an affiliation and an ORCID.
     const { rows: editors } = await this.db.query<{ name: string; affiliation: string | null; orcid: string | null; degrees: string | null; listed: boolean }>(
@@ -146,13 +154,30 @@ export class ComplianceService {
     const incomplete = editors.filter((e) => !e.affiliation?.trim() || !e.orcid);
     add('board_identity', 'HEC and DOAJ', 'Every editorial-role user has an affiliation and an ORCID', editors.length > 0 && incomplete.length === 0, editors.length === 0 ? 'There are no editorial users.' : incomplete.length ? `Missing affiliation or ORCID: ${incomplete.map((e) => e.name).join(', ')}.` : `All ${editors.length} have both.`);
     // The public board page lists board_members (Phase 1R): check what it shows.
-    const { rows: listed } = await this.db.query<{ name: string; affiliation: string; orcid: string | null; degrees: string | null }>(
-      'SELECT name, affiliation, orcid, degrees FROM board_members WHERE visible ORDER BY ord, name',
+    // R8: the editorial board is the EiC, Deputy, Associate and Section Editor
+    // and Board Member groups; the two Advisor groups are the advisory board;
+    // the Managing Editor is staff.
+    const { rows: listed } = await this.db.query<{ name: string; role_group: string; affiliation: string; orcid: string | null; degrees: string | null }>(
+      'SELECT name, role_group, affiliation, orcid, degrees FROM board_members WHERE visible ORDER BY ord, name',
     );
+    const editorial = listed.filter((e) => EDITORIAL_BOARD_GROUPS.includes(e.role_group as never));
+    const advisory = listed.filter((e) => ADVISORY_BOARD_GROUPS.includes(e.role_group as never));
+    const staff = listed.filter((e) => STAFF_GROUPS.includes(e.role_group as never));
     const partial = listed.filter((e) => !e.degrees?.trim() || !e.affiliation.trim() || !e.orcid);
-    add('board_listed', 'DOAJ', 'Full editorial board published with names, affiliations, degrees and ORCID', listed.length > 0 && partial.length === 0, listed.length === 0 ? 'Nobody is shown on the board page yet.' : partial.length ? `Shown without degrees, affiliation or ORCID: ${partial.map((e) => e.name).join(', ')}.` : `${listed.length} shown.`);
-    add('board_phd', 'HEC', 'Editorial board members hold PhDs in the field', listed.length > 0 && listed.every((e) => /\bph\.?\s?d\b|\bdphil\b/i.test(e.degrees ?? '')), listed.length === 0 ? 'No listed board members.' : `Degrees recorded: ${listed.map((e) => `${e.name} (${e.degrees ?? '—'})`).join('; ')}.`);
-    add('board_advisory_separate', 'HEC', 'Editorial and advisory boards are separate, no person on both', 'manual', 'There is no advisory board in the system; Dr Chachar confirms its membership against the editorial board.');
+    add('board_listed', 'DOAJ', 'Full editorial board published with names, affiliations, degrees and ORCID', editorial.length > 0 && partial.length === 0, listed.length === 0 ? 'Nobody is shown on the board page yet.' : partial.length ? `Shown without degrees, affiliation or ORCID: ${partial.map((e) => e.name).join(', ')}.` : `${listed.length} shown.`);
+    add('board_phd', 'HEC', 'Editorial board members hold PhDs in the field', editorial.length > 0 && editorial.every((e) => /\bph\.?\s?d\b|\bdphil\b/i.test(e.degrees ?? '')), editorial.length === 0 ? 'No editorial board members are shown.' : `Degrees recorded: ${editorial.map((e) => `${e.name} (${e.degrees ?? '—'})`).join('; ')}.`);
+    // The same person on both boards: the same ORCID, or the same name once
+    // titles are dropped.
+    const person = (name: string) => name.toLowerCase().replace(/^((prof|dr|mr|ms|mrs)\.?\s+)+/, '').replace(/\s+/g, ' ').trim();
+    const both = advisory.filter((a) => editorial.some((e) => (a.orcid !== null && a.orcid === e.orcid) || person(a.name) === person(e.name)));
+    const composition = `Editorial board: ${editorial.length} (${EDITORIAL_BOARD_GROUPS.join(', ')}). Advisory board: ${advisory.length} (${ADVISORY_BOARD_GROUPS.join(', ')}). Staff, on neither: ${staff.length} (${STAFF_GROUPS.join(', ')}).`;
+    add(
+      'board_advisory_separate',
+      'HEC',
+      'Editorial and advisory boards are separate, no person on both',
+      editorial.length > 0 && advisory.length > 0 && both.length === 0,
+      both.length ? `On both boards: ${both.map((e) => e.name).join(', ')}. ${composition}` : advisory.length === 0 ? `No advisory board member is shown. ${composition}` : composition,
+    );
     add('legal_owner', 'HEC', 'Owned by a registered non-profit society (SECP or Registrar of Societies)', 'manual', 'Outside the system: SECP Section 42 registration (tracking row 0.2).');
     add('mobile', 'DOAJ', 'Working on mobile', 'manual', 'Checked with Lighthouse at 390px on every public page (PHASE2_3_REPORT); not a database fact.');
 

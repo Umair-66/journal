@@ -5,7 +5,7 @@ import { publicGet } from '@/lib/public-api';
 import { renderMarkdown } from '@/lib/markdown';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'Author guidelines' };
+export const metadata: Metadata = { title: 'Submission guidelines' };
 
 export default async function GuidelinesPage() {
   const page = await publicGet<{ title: string; body_markdown: string }>('/pages/author-guidelines');

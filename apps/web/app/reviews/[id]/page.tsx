@@ -42,8 +42,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
         {working && <span>Review due {formatDate(a.review_due)}</span>}
       </p>
       <p className="text-sm text-muted">
-        Review is double-anonymous. Please do not try to identify the authors, and do not upload the manuscript to
-        generative AI tools.
+        The authors are not shown to you, and you are not named to them. Please do not try to identify the authors, and
+        do not upload the manuscript to generative AI tools.
       </p>
       <Card title="Abstract">
         <p className="text-sm">{a.manuscript.abstract}</p>

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { EDITORIAL_ROLES, type MeResponse, type RoleName, type SiteInfo } from '@jbi/shared';
+import { EDITORIAL_ROLES, PUBLISHING_MODEL_LABELS, publishingModel, type MeResponse, type RoleName, type SiteInfo } from '@jbi/shared';
 import { LogoutButton } from './logout-button';
 
 function holds(me: MeResponse, ...roles: readonly RoleName[]) {
@@ -23,6 +23,7 @@ export function SiteHeader({ me, site = null }: { me: MeResponse | null; site?: 
       </div>
       <nav aria-label="Main" className="mx-auto max-w-5xl px-4 py-3">
         <ul className="flex flex-wrap gap-x-5 gap-y-1 font-sans text-sm [&_a]:inline-block [&_a]:py-1 [&_a]:text-band-fg [&_a]:no-underline [&_a:hover]:underline">
+          <li><Link href="/about">About</Link></li>
           <li><Link href="/about/aims-and-scope">Aims and scope</Link></li>
           <li><Link href="/about/editorial-board">Editorial board</Link></li>
           <li><Link href="/issues">Issues</Link></li>
@@ -84,15 +85,17 @@ export function SiteFooter({ site }: { site: SiteInfo | null }) {
           </ul>
         </div>
         <div className="space-y-1">
-          <p>
-            Articles are open access under{' '}
-            <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener noreferrer">
-              CC BY 4.0
-            </a>
-            . No fees to publish or to read.
+          {/* R4, R5: the access model is a setting, and the licence is per article. */}
+          <p data-testid="footer-model">
+            Publishing model: {PUBLISHING_MODEL_LABELS[publishingModel(site?.publishing_model)]}. The licence of each article is shown on its
+            page.
           </p>
           <p>
-            <Link href="/about/contact">Contact</Link> · <Link href="/about/editorial-board">Editorial board</Link>
+            <Link href="/about">About</Link> · <Link href="/about/contact">Contact</Link> · <Link href="/about/editorial-board">Editorial board</Link> ·{' '}
+            <Link href="/about/indexing">Indexing</Link>
+          </p>
+          <p>
+            <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms of use</Link> · <Link href="/accessibility">Accessibility</Link>
           </p>
         </div>
       </div>

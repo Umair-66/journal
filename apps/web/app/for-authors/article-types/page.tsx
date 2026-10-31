@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PublicPage } from '@/components/articles';
+import { Note } from '@/components/site-page';
 import { publicGet } from '@/lib/public-api';
 
 export const dynamic = 'force-dynamic';
@@ -18,13 +19,18 @@ function length(t: ArticleTypeRow): string {
   const fmt = (n: number) => n.toLocaleString('en-GB');
   if (t.min_words && t.max_words) return `${fmt(t.min_words)}–${fmt(t.max_words)} words`;
   if (t.max_words) return `Up to ${fmt(t.max_words)} words`;
-  return '—';
+  return 'To be confirmed';
 }
 
 export default async function ArticleTypesPage() {
   const types = await publicGet<ArticleTypeRow[]>('/article-types');
   return (
     <PublicPage title="Article types" eyebrow="For authors">
+      {/* The prototype's lead and note (R7); the types and their
+          descriptions come from article_type_settings. */}
+      <p className="max-w-3xl">
+        Subject to editorial policies and available editorial capacity, JBI considers the following manuscript categories.
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
@@ -32,7 +38,7 @@ export default async function ArticleTypesPage() {
               <th scope="col" className="py-2 pr-4">Type</th>
               <th scope="col" className="py-2 pr-4">Length</th>
               <th scope="col" className="py-2 pr-4">Abstract</th>
-              <th scope="col" className="py-2">Notes</th>
+              <th scope="col" className="py-2">Description</th>
             </tr>
           </thead>
           <tbody>
@@ -47,6 +53,7 @@ export default async function ArticleTypesPage() {
           </tbody>
         </table>
       </div>
+      <Note>Only manuscript categories supported by appropriate editorial expertise and review procedures will be accepted.</Note>
       <p className="text-sm">Titles and abstracts are in English, whatever the language of the full text.</p>
     </PublicPage>
   );

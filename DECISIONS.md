@@ -1468,3 +1468,87 @@ decided. Work ran without questions; the choices made along the way are below.
 
   Tests that list sections ignore the ones other suites create, whose slugs
   contain "test" or start "oai-".
+
+### 1R.4 — Public content (migration 016) and the R4/R8 checks
+
+- **D-291 His text replaces ours, as markdown in `site_pages`.**
+  - **Conversion:** each prototype page's JSX became markdown, with the words
+    unchanged. Bullet lists, the numbered workflow and the manuscript-structure
+    table carry over. Links point to our routes: `/about/contact`, `/submit`
+    and `/register`.
+  - **Approval:** the draft marker is gone from every ported page, because
+    his text is approved.
+  - **Admin edits:** existing pages are overwritten whether or not an admin
+    edited them, because the instruction was that his text replaces ours.
+    Their `updated_by` is cleared.
+  - **New pages:** `about`, `indexing`, `privacy`, `terms` and
+    `accessibility` (page kind), and `open-access` (policy kind, so it
+    appears in the policy index and footer).
+  - **Values from settings:** none are written into the text. The pages render
+    the journal information, ISSN, fees status and publishing model from
+    `journal_settings`, and a placeholder reads "To be confirmed".
+- **D-292 Policies the prototype has no page for.** DOAJ looks for each
+  policy at its own URL, so the eight separate policy pages stay.
+  - Authorship, conflicts of interest (with funding), data availability,
+    generative AI, corrections and complaints each take the matching section
+    of his ethics page, word for word.
+  - Two keep a sentence that describes what this system does:
+    - plagiarism keeps the screening thresholds the gate enforces (below 19%,
+      no single source above 5%; EiC-approved, and not changed);
+    - corrections says that the original stays online and each notice has its
+      own DOI (Phase 3).
+  - **Archiving** has no text of his. His indexing page says preservation is
+    "planned". It says that, plus the OAI-PMH fact, and **keeps the draft
+    marker**. The self-audit's "policies approved" check therefore reports
+    1 of 12 as a draft.
+- **D-293 Pages.**
+  - `/about` shows his text and then the journal information table.
+  - `/about/aims-and-scope` renders the nine areas and their sub-topics from
+    `sections`, at a `<!-- subject-areas -->` marker in his text. The marker
+    lets the admin portal move the areas within the text.
+  - `/about/indexing` shows "ISSN registration: Pending" until a real ISSN is
+    set, then "Registered: <ISSN>". The other rows are his.
+  - `/policies/fees` puts the six charges after the opening line:
+    - "To be confirmed" when `fees_status` is `tbc`, with his note;
+    - "None" when it is `none`;
+    - "Applies" for the APC when it is `apc`, the rest still to be confirmed.
+
+    The funding source is stated once it is set, which DOAJ asks for.
+  - `/policies/open-access` states the current publishing model.
+  - `/for-authors/article-types` uses his lead and note. A type with no word
+    limit reads "To be confirmed".
+  - `/privacy`, `/terms` and `/accessibility` are new.
+  - The footer no longer claims CC BY or no fees. It gives the publishing
+    model, says each article's licence is on its page, and links the new
+    pages. The header gains "About".
+  - The home page uses his one-line description. The reviewer page no longer
+    says "double-anonymous": it gives a wording true under both models.
+- **D-294 Self-audit: review type.** `peer_review_type` now requires the peer
+  review policy to name the model the journal actually runs: single-anonymised
+  under `single_anonymised`, double-anonymous or double-blind under
+  `double_blind`. Switching the setting without updating the policy fails the
+  check.
+- **D-295 Self-audit: board mapping (R8).**
+  - **Groups:** `EDITORIAL_BOARD_GROUPS` (EiC, Deputy, Associate, Section,
+    Board Member), `ADVISORY_BOARD_GROUPS` (the two Advisors) and
+    `STAFF_GROUPS` (Managing Editor) are in `packages/shared`.
+  - **`board_advisory_separate`** was manual and is now computed. It passes
+    when both boards have shown members and nobody is on both. "Both" means
+    the same ORCID, or the same name once titles such as Dr and Prof are
+    dropped. Its reason states the count of each board and which groups make
+    it up, which is the report HEC needs.
+  - **`board_phd`** now asks for PhDs of the editorial board only.
+  - **`board_listed`** needs at least one editorial-board member shown.
+  - The public board page is unchanged: it is still grouped by role.
+- **D-296 R4 and DOAJ.**
+  - **Export:** under `subscription` or `hybrid` the DOAJ export answers 409
+    (`doaj_not_open_access`), because DOAJ lists only fully open-access
+    journals. Under `open_access` or `tbc` it stays available, as the plan
+    item reads.
+  - **Self-audit:** a new `publishing_model` check (DOAJ) passes only when
+    the model is open access.
+- **D-297 Phase 2 tests changed.**
+  - The "lists every required policy" test gains `open-access` in its
+    expected list.
+  - "Marks drafted policy text" now reads `archiving`, the one draft left.
+    It was `generative-ai`, which is now approved text.

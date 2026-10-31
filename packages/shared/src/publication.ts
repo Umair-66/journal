@@ -50,6 +50,13 @@ export function publishingModel(value: unknown): PublishingModel {
   return (PUBLISHING_MODELS as readonly unknown[]).includes(value) ? (value as PublishingModel) : 'tbc';
 }
 
+// DOAJ lists fully open-access journals only. Under a subscription or hybrid
+// model the DOAJ export is switched off (DELIVERY_PLAN 1R.4); while the model
+// is open access or still to be confirmed, it stays available.
+export function doajApplies(model: PublishingModel): boolean {
+  return model === 'open_access' || model === 'tbc';
+}
+
 // Author charges (R6, journal setting fees_status). Undecided: tbc.
 export const FEES_STATUSES = ['none', 'apc', 'tbc'] as const;
 export type FeesStatus = (typeof FEES_STATUSES)[number];
@@ -72,7 +79,8 @@ export interface SiteInfo {
   contact_email: string;
   funding_source: string;
   policies: { slug: string; title: string }[];
-  sections: { id: number; slug: string; title: string; scope: string }[];
+  // subtopics: the subject area's sub-topics (R2), in order.
+  sections: { id: number; slug: string; title: string; scope: string; subtopics?: string[] }[];
   // Site switches (Phase 1R). Absent means the default: open, fees page
   // shown, no notice.
   submissions_open?: boolean;

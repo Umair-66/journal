@@ -87,7 +87,7 @@ export class PublicService {
       [await this.hidden()],
     );
     const { rows: sections } = await this.db.query<SiteInfo['sections'][number]>(
-      'SELECT id, slug, title, scope FROM sections ORDER BY sort_order, id',
+      'SELECT id, slug, title, scope, subtopics FROM sections ORDER BY sort_order, id',
     );
     return {
       issn_online: str('issn_online'),

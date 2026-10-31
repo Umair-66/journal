@@ -47,6 +47,7 @@ describe('public site', () => {
       'data-availability',
       'generative-ai',
       'fees',
+      'open-access',
       'complaints-and-appeals',
       'licensing',
       'archiving',
@@ -59,7 +60,9 @@ describe('public site', () => {
   });
 
   it('marks drafted policy text as needing EiC approval', async () => {
-    const page = await t.http().get('/public/pages/generative-ai').expect(200);
+    // The prototype's text is approved (016); archiving is the one policy it
+    // has no text for.
+    const page = await t.http().get('/public/pages/archiving').expect(200);
     expect(page.body.body_markdown).toContain('[DRAFT — needs EiC approval]');
   });
 

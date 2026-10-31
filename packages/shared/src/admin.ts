@@ -237,8 +237,7 @@ export const auditQuerySchema = z.object({
 
 // ---------------------------------------------------- editorial board
 
-// The prototype's role groups (its lib/constants.ts), in display order. Which
-// are the editorial board and which the advisory board is R8.
+// The prototype's role groups (its lib/constants.ts), in display order.
 export const BOARD_ROLE_GROUPS = [
   'Editor-in-Chief',
   'Deputy Editor',
@@ -249,6 +248,23 @@ export const BOARD_ROLE_GROUPS = [
   'Research Integrity and Ethics Advisor',
   'Managing Editor',
 ] as const;
+export type BoardRoleGroup = (typeof BOARD_ROLE_GROUPS)[number];
+
+// R8: for HEC, which groups are the editorial board and which the advisory
+// board; HEC requires the two to be separate, with no person on both. The
+// Managing Editor is editorial-office staff, on neither.
+export const EDITORIAL_BOARD_GROUPS: readonly BoardRoleGroup[] = [
+  'Editor-in-Chief',
+  'Deputy Editor',
+  'Associate Editor',
+  'Section Editor',
+  'Editorial Board Member',
+];
+export const ADVISORY_BOARD_GROUPS: readonly BoardRoleGroup[] = [
+  'Statistical and Methodological Advisor',
+  'Research Integrity and Ethics Advisor',
+];
+export const STAFF_GROUPS: readonly BoardRoleGroup[] = ['Managing Editor'];
 
 const boardFields = {
   role_group: z.enum(BOARD_ROLE_GROUPS),

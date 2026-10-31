@@ -15,14 +15,13 @@ export default async function HomePage() {
       <section className="space-y-3">
         <h1 className="text-3xl font-semibold leading-tight">Journal of Bioscience Integration</h1>
         <p className="max-w-3xl text-lg">
-          A peer-reviewed, fully open-access journal of agriculture and plant science — crop genetics, breeding,
-          physiology, nutrition, protection and post-harvest biology. Double-anonymous review by at least two
-          reviewers. No fees to publish or to read.
+          An international, multidisciplinary scholarly journal dedicated to integrating the biological sciences.
+          Peer review by at least two independent reviewers.
         </p>
         <p className="flex flex-wrap gap-4 font-sans text-sm">
           <Link href="/submit">Submit a manuscript</Link>
           <Link href="/about/aims-and-scope">Aims and scope</Link>
-          <Link href="/for-authors/guidelines">Author guidelines</Link>
+          <Link href="/for-authors/guidelines">Submission guidelines</Link>
         </p>
       </section>
 

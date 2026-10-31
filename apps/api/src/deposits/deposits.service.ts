@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { articleSlug, JOURNAL_TITLE, type ApiEnv } from '@jbi/shared';
+import { articleSlug, doajApplies, JOURNAL_TITLE, publishingModel, type ApiEnv } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext } from '../auth/auth-context';
 import { API_ENV } from '../config';
@@ -231,12 +231,15 @@ export class DepositsService {
   // DOAJ metadata for every published article (or the ones named), for
   // upload by hand once the journal is in DOAJ. Records the export per article.
   async doajExport(auth: AuthContext, articleIds?: string[]): Promise<DoajArticle[]> {
+    const settings = await this.settings.all();
+    if (!doajApplies(publishingModel(settings.publishing_model))) {
+      throw new ConflictException({ code: 'doaj_not_open_access', message: 'DOAJ lists fully open-access journals only; the publishing model is subscription or hybrid' });
+    }
     const { rows } = await this.db.query<{ id: string }>(
       `SELECT id FROM articles WHERE published_at IS NOT NULL AND published_at <= now() AND doi IS NOT NULL
          AND ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY published_at`,
       [articleIds ?? null],
     );
-    const settings = await this.settings.all();
     const journal = { issnOnline: (settings.issn_online as string) ?? null, issnPrint: (settings.issn_print as string) ?? null };
     const out: DoajArticle[] = [];
     for (const { id } of rows) out.push(doajArticleJson(await this.metadata(id), journal));

@@ -290,8 +290,8 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 
 ### 1R.4 — Public site content and features
 
-- [ ] Port all policy and information text from the prototype pages — **WAITING — R1, R4** (not started, by instruction): about, aims and scope, article types, submission guidelines, peer review, ethics, copyright, open access, indexing, fees, privacy, terms, accessibility. His text is approved; ours was draft
-- [ ] Subject-areas section on aims and scope — **WAITING — R2**, rendered from `sections` with sub-topics
+- [x] Port all policy and information text from the prototype pages: about, aims and scope, article types, submission guidelines, peer review, ethics, copyright, open access, indexing, fees, privacy, terms, accessibility. His text is approved; ours was draft — migration 016 (D-291 to D-293); archiving, which he has no text for, stays a draft (D-292)
+- [x] Subject-areas section on aims and scope, rendered from `sections` with sub-topics (D-293)
 - [x] Editorial board page renders from `board_members` grouped by role_group, ordered, visible only
 - [x] Announcements / Journal updates page
 - [x] Contact form → `contact_messages` → email to editorial address
@@ -299,8 +299,8 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 - [x] Fees page hidden when `show_fees_page` is false
 - [x] Site-wide notice banner from `site_notice`
 - [x] Submissions-closed state: submit button hidden, API rejects, when `submissions_open` is false
-- [ ] Indexing page reads ISSN from `journal_info`; shows "pending" until real
-- [ ] If R4 = subscription or hybrid: open-access page rewritten; DOAJ export disabled behind a flag
+- [x] Indexing page reads ISSN from `journal_info`; shows "pending" until real (D-293)
+- [x] If R4 = subscription or hybrid: open-access page rewritten; DOAJ export disabled behind a flag — the page states the `publishing_model` setting; the export answers 409 under subscription or hybrid (D-296)
 
 ### 1R.5 — Admin additions
 
