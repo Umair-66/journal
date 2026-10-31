@@ -240,15 +240,15 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 
 ### 1R.0 — Requirement confirmations (Dr Chachar, before any code)
 
-- [ ] R1 Name: Journal of Bioscience Integration? Verified clean on ISSN Portal, DOAJ, Scopus source list, WoS MJL, IPNI
-- [ ] R2 Scope: the nine subject areas as listed in the prototype's `lib/constants.ts`
-- [ ] R3 Review model: single-anonymised (reviewer sees manuscript, not authors; author never sees reviewer)
-- [ ] R4 Access model: open access / subscription / hybrid — **decides DOAJ**
-- [ ] R5 Licence: CC BY 4.0, or per-route
-- [ ] R6 Fees: none / APC / to be confirmed
-- [ ] R7 Article types: the ten in the prototype
-- [ ] R8 Board mapping: EiC, Deputy, Associate, Section, Member → editorial board; Statistical and Ethics advisors → advisory board; Managing Editor → staff
-- [ ] R9 Review form: five scored fields + two text (ours) or recommendation + two text (his)
+- [x] R1 Name: Journal of Bioscience Integration? Verified clean on ISSN Portal, DOAJ, Scopus source list, WoS MJL, IPNI — the name is answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277); **the verification has not been done** (REQUIREMENTS §2.1 [OPEN], O3)
+- [x] R2 Scope: the nine subject areas as listed in the prototype's `lib/constants.ts` — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277)
+- [x] R3 Review model: single-anonymised (reviewer sees manuscript, not authors; author never sees reviewer) — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277); double-blind stays available
+- [x] R4 Access model: open access / subscription / hybrid — **decides DOAJ** — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277): **still undecided**, held as `publishing_model = tbc`
+- [x] R5 Licence: CC BY 4.0, or per-route — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277): per article, empty until set
+- [x] R6 Fees: none / APC / to be confirmed — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277): `fees_status = tbc`
+- [x] R7 Article types: the ten in the prototype — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277)
+- [x] R8 Board mapping: EiC, Deputy, Associate, Section, Member → editorial board; Statistical and Ethics advisors → advisory board; Managing Editor → staff — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277)
+- [x] R9 Review form: five scored fields + two text (ours) or recommendation + two text (his) — answered by the prototype, on Uzair’s instruction of 2026-10-31 (D-277): ours, with his recommendation enum alongside
 
 ### 1R.1 — Rename and rebrand (only after R1)
 
@@ -320,9 +320,9 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 - [x] Author serializer test extended for notes and reviewer attachments — neither leaks
 - [x] Withdraw: cannot withdraw after decision — throws test
 - [x] Submissions-closed: API returns 403 — test
-- [ ] Phase 1–4 suites all green
-- [ ] `REQUIREMENTS.md` updated: — **WAITING — R1–R9** every `[DRAFTED]` line that R1–R9 answered becomes `[STATED]` with his answer, or is struck
-- [ ] Commit per sub-stage: `phase-1r.1: rename`, `phase-1r.2: schema`, etc.
+- [x] Phase 1–4 suites all green — counts in PHASE1R_REPORT.md; tests changed to fit the answers are listed in D-282, D-287, D-290 and D-297
+- [x] `REQUIREMENTS.md` updated: every `[DRAFTED]` line that R1–R9 answered becomes `[STATED]` with his answer, or is struck
+- [x] Commit per sub-stage: `phase-1r.1: rename`, `phase-1r.2: schema`, etc. — 1r.2 to 1r.5 in the partial run; 1r.1, 1r.2b, 1r.4b and 1r.6 in this one
 
 ## Phase 5 — Testing
 
@@ -504,13 +504,13 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 4.2 | Crossref deposit, sandbox in CI, polling | Uzair | Done |
 | 4.3 | OAI-PMH with validator in CI | Uzair | Done |
 | 4.4 | DOAJ export, preservation deposit, self-audit page | Uzair | Done (mocks) |
-| 1R.0 | R1–R9 confirmed in writing | Dr Chachar | Not started |
-| 1R.1 | Rename and rebrand | Uzair | Blocked — R1 |
-| 1R.2 | Schema additions | Uzair | Done except sections (R2) and article types (R7) |
-| 1R.3 | Workflow additions | Uzair | Done; review model default double-blind until R3 |
-| 1R.4 | Public content and features ported | Uzair | Features done; content waits on R1, R4; subject areas R2 |
-| 1R.5 | Admin additions | Uzair | Done; manual-entry gate change awaits Uzair's review (D-266) |
-| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Tests for 1R.2–1R.5 done; REQUIREMENTS.md waits on R1–R9 |
+| 1R.0 | R1–R9 confirmed in writing | Dr Chachar | Done — answered by the prototype on Uzair’s instruction (D-277); name checks not yet run |
+| 1R.1 | Rename and rebrand | Uzair | Done — domain still agriome.org until a JBI domain is bought (D-280) |
+| 1R.2 | Schema additions | Uzair | Done |
+| 1R.3 | Workflow additions | Uzair | Done |
+| 1R.4 | Public content and features ported | Uzair | Done — archiving policy still a draft (D-292) |
+| 1R.5 | Admin additions | Uzair | Done — manual-entry gate change awaits Uzair’s review (D-266) |
+| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Done — exit gate for Uzair to sign |
 | 5.1 | Isolation and gate test suites green | Uzair | Not started |
 | 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |
 | 6.1 | Six board members and 20 reviewers onboarded to beta | Dr Chachar | Not started |

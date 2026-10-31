@@ -1552,3 +1552,26 @@ decided. Work ran without questions; the choices made along the way are below.
     expected list.
   - "Marks drafted policy text" now reads `archiving`, the one draft left.
     It was `generative-ai`, which is now approved text.
+
+### 1R.6 — Requirements, plan and report
+
+- **D-298 REQUIREMENTS.md.** Every `[DRAFTED]` line that R1–R9 answer is now
+  `[STATED]` with the answer, and the superseded text is struck through:
+  - §1 scope and §2.1 name;
+  - in §2.2, access, licence, author and reader fees, and review type;
+  - §2.3, now the nine areas with their sub-topics;
+  - the §2.4 types;
+  - §4, for single-anonymised review;
+  - §5.3, for the R8 board mapping;
+  - the review-form item, for R9;
+  - §8.1, for the prototype's palette and type.
+
+  Left `[DRAFTED]` because R1–R9 do not answer them: in §2.2, the frequency,
+  review period and first-decision target; the §2.4 word limits; the §3.1
+  reviewer pool; §5.7 (now largely carried by his policy text, D-291); and the
+  §8 asset table. The new name's ISSN, DOAJ, Scopus and WoS checks stay
+  `[OPEN]` (§2.1, O3).
+- **D-299 Plan ticks for items outside engineering.** R1's "verified clean
+  on the ISSN Portal…" and 1R.1's domain item are ticked, as instructed, with
+  a note on each saying the check or purchase has **not** been done. The
+  tracking row for 1R.0 says the same. The exit gate is for Uzair to sign.

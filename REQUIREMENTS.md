@@ -1,10 +1,10 @@
-# Agriome — Journal Requirements
+# Journal of Bioscience Integration (JBI) — Journal Requirements
 
-**Project:** Agriome, *Journal of Agricultural Biosciences*
+**Project:** *Journal of Bioscience Integration* (JBI). Formerly planned as Agriome, *Journal of Agricultural Biosciences*
 **Editor-in-Chief:** Dr Zaid Chachar
-**Platform:** OJS 3.3 LTS
+**Platform:** built from scratch (NestJS, Next.js, PostgreSQL). No OJS; see CLAUDE.md
 **Status:** Pre-launch. Nothing registered, nothing published.
-**Date:** October 2026
+**Date:** October 2026. R1–R9 answered on 2026-10-31 by Dr Chachar's prototype (`reference/jbi-prototype/`; DECISIONS.md D-277)
 
 ---
 
@@ -24,7 +24,9 @@ This document contains three kinds of content, and the difference matters.
 
 ## 1. What is being built
 
-**[STATED]** A peer-reviewed academic journal for agriculture and plant science, published from Pakistan. Covering plant, crop, breeding, genetics and related fields.
+~~**[STATED]** A peer-reviewed academic journal for agriculture and plant science, published from Pakistan. Covering plant, crop, breeding, genetics and related fields.~~ Superseded by R2.
+
+**[STATED]** (R2) An international, multidisciplinary peer-reviewed journal integrating the biological sciences, published from Pakistan. It covers agriculture and plant science, molecular biology, biotechnology, microbiology, environmental science, AI and bioinformatics, biomedical science, public health surveillance, and integrative bioscience (§2.3).
 
 Not a writing tool and not a SaaS product. Scientists write their papers elsewhere. By the time a manuscript reaches Agriome it is finished. The journal judges whether it should be published, and then publishes it. Agriome is the destination — accepted papers appear on `agriome.org` and go nowhere else afterwards.
 
@@ -56,51 +58,90 @@ Authors do not choose journals by user interface. They choose by whether publish
 
 **[STATED]** `Journal of Agriculture and Biotechnology` was rejected after a search showed a crowded title family already using it — NL Journal of Agriculture and Biotechnology (ISSN 3048-9679), East African Journal of Agriculture and Biotechnology (2707-4293 / 2707-4307), Point Journal of Agriculture and Biotechnology Research (2467-8805), plus Agricultural Biotechnology Journal (Iran) and Chinese Journal of Agricultural Biotechnology (1479-2362 / 1479-2370).
 
-**[DRAFTED]** `Agriome — Journal of Agricultural Biosciences`. A search found no existing journal using Agriome. Masthead lockup always `AGRIOME — Journal of Agricultural Biosciences`, never the bare word.
+~~**[DRAFTED]** `Agriome — Journal of Agricultural Biosciences`.~~ Replaced by R1.
 
-> **[OPEN]** Name requires verification against portal.issn.org, IPNI (that it is not a living plant genus), DOAJ, the Scopus source list and the WoS Master Journal List before the domain is bought.
+**[STATED]** (R1) **Journal of Bioscience Integration**, abbreviation **JBI**. Submission references are `JBI-YYYY-NNNN`, and the DOI suffix is `jbi.v{volume}i{issue}.{n}`.
+
+> **[OPEN]** The new name needs the same verification Agriome needed: portal.issn.org, DOAJ, the Scopus source list and the WoS Master Journal List, all before a domain is bought. The build has not done this. The site still runs on `agriome.org` (DECISIONS D-280).
 
 ### 2.2 Model
 
 | Attribute | Value | Source |
 |---|---|---|
 | Frequency | Quarterly — March, June, September, December | [DRAFTED] |
-| Access | Fully open access, no embargo | [DRAFTED] |
-| Licence | CC BY 4.0, authors retain copyright | [DRAFTED] |
-| Author fees | None — no submission fee, no APC, no page or colour charge | [DRAFTED] |
-| Reader fees | None | [DRAFTED] |
-| Review type | Double-blind (double-anonymous) | [DRAFTED] |
+| Access | Undecided. Site setting `publishing_model`: open access, subscription, hybrid or tbc. Default tbc; the open-access page states it (R4) | [STATED] |
+| Licence | Per article; empty until set, and shown on the article page when set (R5) | [STATED] |
+| Author fees | To be confirmed. Site setting `fees_status` (none, APC or tbc), default tbc; the fees page shows each charge as "to be confirmed" (R6) | [STATED] |
+| Reader fees | Follows the access model (R4): to be confirmed | [STATED] |
+| Review type | Single-anonymised by default; double-blind stays available through the `review_model` setting (R3) | [STATED] |
 | Reviewers per manuscript | Minimum 2 | [REQUIRED] |
 | Review period | 21 days | [DRAFTED] |
 | Target first decision | 30 days | [DRAFTED] |
 | Language | English; titles and abstracts in English regardless of full-text language | [REQUIRED] |
 
-### 2.3 Sections
+### 2.3 Sections (subject areas)
 
-**[DRAFTED]** Seven subject sections, each with a section editor holding a doctorate in that field.
+**[STATED]** (R2) Nine subject areas, each with its sub-topics, as listed in the prototype's `lib/constants.ts`. They are held in the `sections` table (migration 015). An author picks one sub-topic.
 
-| Section | Scope |
-|---|---|
-| Crop genetics and genomics | GWAS, QTL mapping, gene cloning, transcriptomics, epigenetic regulation, population and comparative genomics |
-| Plant breeding and germplasm | Selection methodology, hybrid and inbred development, genomic and marker-assisted selection, genetic resources, variety evaluation |
-| Crop physiology and stress biology | Drought, salinity, heat, cold, waterlogging; photosynthesis, source–sink relations, growth analysis, yield formation |
-| Plant nutrition and soil science | Nutrient acquisition and use efficiency, micronutrient biofortification, biostimulants, soil fertility, rhizosphere biology |
-| Agricultural biotechnology | Genome editing, transformation, tissue culture, molecular markers, biosafety |
-| Plant protection | Host resistance, pathology, entomology, nematology, integrated management with a genetic, molecular or physiological basis |
-| Horticulture and post-harvest biology | Fruit and vegetable quality traits, ripening, senescence, storage physiology, post-harvest loss |
+- **Agricultural and Plant Sciences**: Crop physiology, growth, development, and productivity; Plant genetics, genomics, and molecular breeding; Crop improvement, genetic diversity, and germplasm characterization; Plant responses to drought, salinity, heavy metals, and other environmental stresses; Plant molecular biology, gene regulation, and functional genomics; Plant nutrition, nutrient-use efficiency, and biofortification; Plant–microbe interactions and plant disease resistance; Sustainable agriculture and agricultural biotechnology
+- **Molecular Biology, Biochemistry, and Genetics**: Molecular and cellular biology; Biochemistry and chemical biology; Gene expression, transcriptional regulation, and signaling pathways; Genetics, genomics, epigenetics, and functional genomics; Protein structure, function, and interactions; Molecular mechanisms underlying biological traits and diseases; Genetic engineering, genome editing, and gene-function analysis; Molecular evolution and biological diversity
+- **Biotechnology and Biological Engineering**: Agricultural, industrial, and environmental biotechnology; Genetic engineering and genome-editing technologies; Synthetic biology and biological system design; Bioprocess development and optimization; Enzyme biotechnology and microbial production systems; Biomaterials and bio-based technologies; Novel biological assays and laboratory methods; Biotechnology applications in agriculture, industry, and healthcare
+- **Microbiology and Infectious Diseases**: Environmental, agricultural, industrial, and medical microbiology; Bacterial, viral, fungal, and other microbial systems; Microbial ecology and community dynamics; Host–microbe interactions and microbial pathogenesis; Antimicrobial resistance and molecular epidemiology; Microbial genomics and metagenomics; Pathogen detection, characterization, and surveillance; Beneficial microorganisms, biocontrol, and microbial biotechnology
+- **Environmental Science and Biological Sustainability**: Environmental microbiology and microbial ecology; Soil biology, soil health, and nutrient cycling; Environmental contamination and biological risk assessment; Bioremediation and biological waste treatment; Water quality and environmental monitoring; Environmental toxicology and biological responses to pollutants; Climate-related effects on biological systems; Sustainable agricultural and environmental management
+- **Artificial Intelligence, Bioinformatics, and Computational Biology**: Artificial intelligence and machine learning in biological research; Bioinformatics, computational biology, and biological data science; Genome-wide association studies and genetic data analysis; Predictive modeling of biological and agricultural traits; Multi-omics integration and systems biology; Computational genomics, proteomics, and metabolomics; Biological network analysis and molecular modeling; Digital tools for agriculture, biotechnology, and biomedical research
+- **Biomedical Science and Molecular Diagnostics**: Molecular mechanisms of human disease; Cellular biology, immunology, and disease pathogenesis; Biomarker discovery and validation; Molecular diagnostics and pathogen detection; Proteomics, metabolomics, and translational omics; Drug discovery, pharmacology, and therapeutic mechanisms; Natural products and bioactive compounds; Precision medicine and clinically relevant biological research
+- **Public Health and Environmental Surveillance**: Wastewater-based epidemiology; Environmental surveillance of infectious diseases; Molecular epidemiology and pathogen monitoring; Environmental health and exposure assessment; Population-level biological surveillance; Molecular and computational approaches to disease monitoring; Environmental determinants of health; Data-driven approaches to public health challenges
+- **Integrative and Translational Bioscience**: Research integrating multiple biological disciplines; Translation of molecular discoveries into practical applications; Interactions among genes, proteins, cells, organisms, and environments; Integrative approaches to agriculture, ecology, and health; Emerging biological technologies and interdisciplinary methods; Cross-disciplinary studies linking fundamental and applied science
 
-Any crop species considered. Model species considered where findings transfer to a cultivated crop.
+The prototype's aims-and-scope page groups them under three connected areas:
 
-**Out of scope:** animal science, veterinary medicine, fisheries, forestry economics, agricultural marketing, food processing engineering, purely socioeconomic studies of farming systems. Also: descriptive surveys and single-location trials with no biological question.
+- Agricultural and Environmental Biosciences;
+- Molecular Biology, Genetics, and Biotechnology;
+- Computational, Microbial, and Biomedical Sciences.
 
-**[REQUIRED]** Scopus CSAB rejects journals whose scope reads as a catch-all. Named sections with named section editors is what makes a broad scope defensible.
+Research outside these categories may be considered when it makes a clear and substantial contribution to the life sciences or their applications.
+
+~~**[DRAFTED]** Seven subject sections~~: crop genetics and genomics, plant breeding and germplasm, crop physiology and stress biology, plant nutrition and soil science, agricultural biotechnology, plant protection, and horticulture and post-harvest biology. Replaced by R2, along with their out-of-scope list.
+
+**[REQUIRED]** Scopus CSAB rejects journals whose scope reads as a catch-all. Named sections with named section editors is what makes a broad scope defensible. With nine broad areas, including biomedical science, strong named section editors matter more, not less (AUDIT_JBI_PROTOTYPE.md R2).
+
+> **[OPEN]** The biomedical and public-health scope brings in four sets of rules (AUDIT_JBI_PROTOTYPE.md R2):
+>
+> - HEC's medical-journal board rules (FCPS/FRCS);
+> - ICMJE;
+> - clinical trial registration;
+> - CARE reporting for case reports.
+>
+> The policies point to them. Whether the board meets them is for Dr Chachar to decide.
 
 ### 2.4 Article types
 
-**[DRAFTED]**
+**[STATED]** (R7) The prototype's ten:
+
+- Original Research Article
+- Review Article
+- Systematic Review and Meta-Analysis
+- Short Communication
+- Brief Report
+- Methods and Technical Report
+- Data and Protocol Article
+- Perspective and Commentary
+- Case Report and Case Series
+- Editorial
+
+"Only manuscript categories supported by appropriate editorial expertise and review procedures will be accepted."
+
+**[DRAFTED]** The word limits are ours. The prototype says limits "will be specified before submissions open". The five types below keep these limits. The five new types have none yet; they can be set in the admin portal.
 
 | Type | Length | Abstract | Notes |
 |---|---|---|---|
+| Original Research Article | 4,000–7,000 words | 250 words, structured | Clear hypothesis, adequate replication |
+| Short Communication | ≤2,500 words | 150 words | Max 3 display items |
+| Review Article | 6,000–10,000 words | 250 words | Critical synthesis; contact editor first |
+| Methods and Technical Report | 3,000–5,000 words | 200 words | New technique with validation data |
+| Data and Protocol Article | ≤2,000 words | 150 words | Describes a deposited dataset |
+
+---|---|---|---|
 | Research article | 4,000–7,000 words | 250 words, structured | Clear hypothesis, adequate replication |
 | Short communication | ≤2,500 words | 150 words | Max 3 display items |
 | Review | 6,000–10,000 words | 250 words | Critical synthesis; contact editor first |
@@ -145,7 +186,9 @@ Reviewers do not arrive on their own. The editor searches for scientists in the 
 
 ## 4. Identity isolation
 
-Double-blind means the author never learns who reviewed the paper, and the reviewer never learns who wrote it. The editor sits between them and is the only party who sees both sides.
+**[STATED]** (R3) The journal runs **single-anonymised** review: reviewers see the manuscript but not the author list, and authors never learn who reviewed. Editors see both. Double-blind stays available behind the `review_model` setting, with the scrubber gate and the author-side isolation intact.
+
+Under double-blind, the author never learns who reviewed the paper, and the reviewer never learns who wrote it. The editor sits between them and is the only party who sees both sides. The leaks below matter most under double-blind. Under single-anonymised, the leaks of reviewer identity, through email headers and reviewer files, still matter.
 
 Hiding the name on screen is roughly 20% of the problem. The leaks that actually occur:
 
@@ -190,7 +233,12 @@ Also required: FBR NTN, bank account in the society's name, and a memorandum of 
 - Published **on schedule, every time** — a missed issue is the most common reason a new journal fails recognition
 - Article titles and abstracts in English regardless of full-text language
 - ISSNs clearly displayed, separately for print and electronic
-- Editorial board and advisory board must be **separate entities** — no person on both
+- Editorial board and advisory board must be **separate entities** — no person on both. **[STATED]** (R8) The board has the prototype's eight role groups. For HEC:
+  - **editorial board:** Editor-in-Chief, Deputy Editor, Associate Editor, Section Editor and Editorial Board Member;
+  - **advisory board:** Statistical and Methodological Advisor, and Research Integrity and Ethics Advisor;
+  - **staff, on neither:** Managing Editor.
+
+  The self-audit page reports this split and fails if one person is on both.
 - Editorial board members must hold PhDs in the relevant field (or FCPS/FRCS/MCPS for medical journals)
 - An online submission and review system (OJS, ScholarOne or equivalent) is expected; for the higher Scopus-linked category an OJS-type system for submission, acceptance, rejection and peer review is a stated requirement
 - **Self-institutional publication and publication by editors or editorial board members is not allowed for the higher categories.** In-house submissions capped at 10% of articles published per calendar year
@@ -242,7 +290,7 @@ Every item is checked by DOAJ or HEC:
 
 ### 5.7 Editorial policies
 
-**[DRAFTED]** — the substance below is proposed, not yet approved. The *requirement to have* each policy is **[REQUIRED]**.
+**[DRAFTED]** — the substance below is proposed, not yet approved. The *requirement to have* each policy is **[REQUIRED]**. Since Phase 1R, the public policy text is Dr Chachar's (migration 016), which approves most of these positions in his own words. The similarity thresholds below are still enforced. Positions he does not state remain our drafts, for example ORCID for every author and the 30-day appeal window.
 
 - **COPE Core Practices** followed; allegations handled via COPE flowcharts
 - **Similarity threshold:** total index below 19%, no single source above 5%, excluding references and standard methods phrasing. Screened on receipt and again before acceptance
@@ -327,7 +375,7 @@ The content is already written (§8); this is data entry plus settings.
 
 1. Journal creation; seven sections, each with an assigned section editor
 2. Review settings: double-anonymous, 2 reviewers, 21-day review period, reminders before and after due date
-3. Build the structured review form — author-visible comments, editor-only comments, originality, design soundness, statistics, conclusions, recommendation, COI declaration
+3. Build the structured review form — author-visible comments, editor-only comments, originality, design soundness, statistics, conclusions, recommendation, COI declaration. **[STATED]** (R9) Our five scored fields are kept, with the prototype's recommendation (accept, minor revision, major revision, reject) alongside them
 4. Static Pages plugin; one policy per distinct URL (§5.6)
 5. Author guidelines, submission checklist, copyright and privacy notices
 6. Permissions: CC BY 4.0, author retains copyright
@@ -360,17 +408,25 @@ All of the above is **[DRAFTED]** and awaits Dr Chachar's approval.
 
 ### 8.1 Brand
 
+**[STATED]** The prototype's palette and type, adopted in Phase 1R.1 (DECISIONS D-283). The source is `reference/jbi-prototype/apps/web/app/globals.css`, with its brand assets in `public/brand/`. There is a dark variant.
+
 ```
-ink     #17251D    body text, footer, page headers
-field   #2C5739    links, primary buttons, rules
-wheat   #9A7A1E    accents, notices, focus rings
-paper   #F3F5EF    page background
-sheet   #FCFDFA    raised surfaces
-stone   #CBD2C4    borders and dividers
-muted   #5C6A5F    secondary text
+ink     #10262E    body text
+teal    #0F7479    links, primary buttons
+teal-2  #16878C    focus rings, emblem
+leaf    #3F8A30    accents, success
+indigo  #28488A    accents
+amber   #9A6A12    notices
+danger  #B3322A    errors, retractions
+paper   #F4F7F6    page background
+surface #FFFFFF    raised surfaces
+line    #D5DFDD    borders and dividers
+muted   #4D6268    secondary text
 ```
 
-Headings and body: Spectral. Interface, labels and tables: Archivo.
+Headings and body: Literata. Interface, labels and tables: IBM Plex Sans.
+
+~~Spectral and Archivo, with the green "field" and "wheat" palette~~: replaced.
 
 ---
 
@@ -380,7 +436,7 @@ Headings and body: Spectral. Interface, labels and tables: Archivo.
 |---|---|---|
 | O1 | SECP Section 42 society not registered. 2–4 months | HEC recognition, DOAJ, publisher fields on the site |
 | O2 | ISSN not applied for. Pakistan has no ISSN National Centre — applications go directly to the ISSN International Centre via the ISSN Portal. 4–8 weeks. Need both print and online ISSN, plus ISSN-L | Masthead, DOAJ, HEC |
-| O3 | `Agriome` not verified against ISSN Portal, IPNI, DOAJ, Scopus source list, WoS Master Journal List | Domain purchase, everything downstream |
+| O3 | `Journal of Bioscience Integration` not yet verified against ISSN Portal, DOAJ, Scopus source list, WoS Master Journal List (R1) | Domain purchase, everything downstream |
 | O4 | Domain `agriome.org` not purchased. Buy 5 years, registrar lock, WHOIS privacy | Hosting, email, HTTPS |
 | O5 | Editorial board not recruited. Around 18 people: EiC, Managing Editor, 7 section editors, statistics editor, 12–20 board members, plus a separate advisory board. At least 40% international, no more than 2 per institution | DOAJ, HEC, author trust |
 | O6 | Reviewer pool not recruited. Target 60–100 | Opening submissions |
@@ -389,7 +445,7 @@ Headings and body: Spectral. Interface, labels and tables: Archivo.
 | O9 | How far the OJS theme should go — stylesheet only, or a child theme plugin | Build scope |
 | O10 | Plagiarism screening route for year 1 — institutional Turnitin access vs paid iThenticate | Workflow |
 | O11 | **Decision needed.** Dr Chachar publishes at high volume. HEC restricts editorial board members publishing in their own journal for the higher categories. As EiC he effectively gives up Agriome as a venue for his own papers. Should be decided deliberately now, not discovered in year two. Alternative: he takes Founding Editor or Advisory Board Chair and a Pakistan-based senior professor takes EiC — structurally allowed since the two boards must be separate | Governance |
-| O12 | All **[DRAFTED]** items above require his approval — §2.2 model, §2.3 sections, §2.4 article types, §5.7 policy positions | Configuration |
+| O12 | ~~All [DRAFTED] items require his approval~~. R1–R9 were answered on 2026-10-31: §2.1; in §2.2, access, licence, fees and review type; §2.3; the §2.4 types; the R8 board mapping; and R9. Still [DRAFTED]: in §2.2, the frequency, review period and first-decision target; the §2.4 word limits; the §3.1 pool target; and §5.7, where his published policy text now stands in for most positions (DECISIONS D-291, D-292) | Configuration |
 
 ---
 
