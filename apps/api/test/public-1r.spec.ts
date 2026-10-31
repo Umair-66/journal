@@ -30,7 +30,7 @@ describe('site switches', () => {
     await set('site_notice', 'The site is read-only on Sunday.');
     const site = await t.http().get('/public/site').expect(200);
     expect(site.body).toMatchObject({ site_notice: 'The site is read-only on Sunday.', submissions_open: true, show_fees_page: true });
-    expect(site.body.publishing_model).toMatch(/^\[/);
+    expect(site.body).toMatchObject({ publishing_model: 'tbc', fees_status: 'tbc' });
   });
 
   it('hides the fees page, and its link, when show_fees_page is off', async () => {

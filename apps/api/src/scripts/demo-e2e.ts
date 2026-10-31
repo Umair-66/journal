@@ -117,7 +117,7 @@ async function main() {
   const at = (who: string) => `${who}-${RUN}@demo.example`;
   // 1. Staff and reviewers, as an operator would create them.
   createUser(at('eic'), 'Demo', 'Editor-in-Chief', orcid(1001), 'JBI', ['editor_in_chief', 'journal_manager']);
-  createUser(at('se'), 'Demo', 'Section-Editor', orcid(1002), 'JBI', ['section_editor'], ['--section', 'crop-genetics-genomics']);
+  createUser(at('se'), 'Demo', 'Section-Editor', orcid(1002), 'JBI', ['section_editor'], ['--section', 'molecular-biology-genetics']);
   createUser(at('r1'), 'First', 'Reviewer', orcid(1003), 'Rothamsted Research', ['reviewer'], ['--country', 'GB', '--interests', 'wheat genetics,drought']);
   createUser(at('r2'), 'Second', 'Reviewer', orcid(1004), 'CIMMYT', ['reviewer'], ['--country', 'MX', '--interests', 'wheat genetics,GWAS']);
   createUser(at('ce'), 'Copy', 'Editor', orcid(1005), 'JBI', ['copyeditor']);
@@ -137,8 +137,8 @@ async function main() {
 
   // 3. Submission.
   const sections = await author.get<{ id: number; slug: string }[]>('/sections');
-  const section = sections.find((s) => s.slug === 'crop-genetics-genomics')!.id;
-  const { id } = await author.post<{ id: string }>('/submissions', { section_id: section, article_type: 'research_article' });
+  const section = sections.find((s) => s.slug === 'molecular-biology-genetics')!.id;
+  const { id } = await author.post<{ id: string }>('/submissions', { section_id: section, subtopic: 'Genetics, genomics, epigenetics, and functional genomics', article_type: 'research_article' });
   await author.call('PUT', `/submissions/${id}/metadata`, {
     title: 'Heat tolerance loci in Pakistani wheat landraces',
     abstract: 'We mapped heat tolerance loci across 300 wheat landraces grown in three environments.',

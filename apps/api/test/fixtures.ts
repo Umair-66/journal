@@ -1,7 +1,7 @@
 import type TestAgent from 'supertest/lib/agent';
 import { SUBMISSION_CHECKLIST, type ContributorInput } from '@jbi/shared';
 import { makeDocx, PDF_BYTES } from './docx';
-import { randomOrcid, sectionId, type TestApp, type TestUser, uniqueEmail } from './helpers';
+import { draftBody, randomOrcid, sectionId, type TestApp, type TestUser, uniqueEmail } from './helpers';
 
 export const FULL_CHECKLIST = Object.fromEntries(Object.keys(SUBMISSION_CHECKLIST).map((k) => [k, true]));
 
@@ -41,7 +41,7 @@ export interface DraftOptions {
 export async function draft(t: TestApp, agent: TestAgent, author: TestUser, options: DraftOptions = {}) {
   const created = await agent
     .post('/submissions')
-    .send({ section_id: await sectionId(t.db, options.section), article_type: options.articleType ?? 'research_article' })
+    .send(await draftBody(t.db, await sectionId(t.db, options.section), options.articleType ?? 'research_article'))
     .expect(201);
   const id: string = created.body.id;
 
@@ -88,7 +88,7 @@ export async function submitted(t: TestApp, agent: TestAgent, author: TestUser, 
 
 // A journal with one section, its section editor, an EiC and an author whose
 // manuscript has been submitted to that section.
-export async function editorialWorld(t: TestApp, slug = 'crop-physiology-stress') {
+export async function editorialWorld(t: TestApp, slug = 'environmental-science-sustainability') {
   const { createUser, login } = await import('./helpers');
   const section = await sectionId(t.db, slug);
   const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });

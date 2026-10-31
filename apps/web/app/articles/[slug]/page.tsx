@@ -133,16 +133,21 @@ export default async function ArticlePage({ params }: { params: Params }) {
             </dd>
           </>
         )}
-        <dt className="text-muted">Licence</dt>
-        <dd>
-          {a.licence === 'CC BY 4.0' ? (
-            <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener noreferrer">
-              Creative Commons Attribution 4.0 (CC BY 4.0)
-            </a>
-          ) : (
-            a.licence
-          )}
-        </dd>
+        {/* Per article, and only once set (R5). */}
+        {a.licence && (
+          <>
+            <dt className="text-muted">Licence</dt>
+            <dd data-testid="licence">
+              {a.licence === 'CC BY 4.0' ? (
+                <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener noreferrer">
+                  Creative Commons Attribution 4.0 (CC BY 4.0)
+                </a>
+              ) : (
+                a.licence
+              )}
+            </dd>
+          </>
+        )}
       </dl>
 
       {a.galley_url && (

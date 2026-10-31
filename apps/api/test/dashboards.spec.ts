@@ -57,14 +57,14 @@ describe('role dashboards', () => {
   });
 
   it('section editor: own section only, with what needs attention', async () => {
-    const w = await editorialWorld(t, 'plant-nutrition-soil');
-    const elsewhere = await editorialWorld(t, 'plant-protection');
+    const w = await editorialWorld(t, 'microbiology-infectious-diseases');
+    const elsewhere = await editorialWorld(t, 'biomedical-science-diagnostics');
     const res = await w.editorAgent.get('/journal/dashboard/section_editor').expect(200);
     const ids = res.body.attention.map((a: { id: string }) => a.id);
     expect(ids).toContain(w.id);
     expect(ids).not.toContain(elsewhere.id);
     expect(res.body.attention.find((a: { id: string }) => a.id === w.id).reason).toBe('Awaiting screening');
-    expect(res.body.stage_counts.every((c: { section: string }) => c.section === 'Plant nutrition and soil science')).toBe(true);
+    expect(res.body.stage_counts.every((c: { section: string }) => c.section === 'Microbiology and Infectious Diseases')).toBe(true);
     expect(res.body.upcoming_issues).toBeUndefined();
   });
 
@@ -77,8 +77,8 @@ describe('role dashboards', () => {
   it('EiC: everything, with stage counts, issues and the in-house share — but never their own paper', async () => {
     const eicUser = await createUser(t.db, { roles: ['editor_in_chief', 'author'], mfa: true });
     const eic = await login(t, eicUser);
-    const a = await editorialWorld(t, 'plant-protection');
-    const b = await editorialWorld(t, 'horticulture-postharvest');
+    const a = await editorialWorld(t, 'biomedical-science-diagnostics');
+    const b = await editorialWorld(t, 'public-health-surveillance');
     const own = await submitted(t, eic, eicUser, {
       contributors: [contributor({ is_corresponding: true, orcid: eicUser.orcid, email: eicUser.email })],
     });

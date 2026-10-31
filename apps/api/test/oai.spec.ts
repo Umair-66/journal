@@ -136,7 +136,7 @@ describe('ListSets', () => {
   it('lists one set per section, with its scope', async () => {
     const { doc } = await oai('verb=ListSets');
     const sets = doc.ListSets.set as Doc[];
-    expect(sets.map((s) => s.setSpec)).toEqual(expect.arrayContaining(['crop-genetics-genomics', 'plant-protection', set]));
+    expect(sets.map((s) => s.setSpec)).toEqual(expect.arrayContaining(['molecular-biology-genetics', 'biomedical-science-diagnostics', set]));
     expect(sets.find((s) => s.setSpec === set)!.setName).toBe('OAI test section');
   });
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeDocx } from './docx';
 import { contributor, DECLARATIONS, FULL_CHECKLIST, invite, REPORT, reviewer, sendToReview } from './fixtures';
-import { createTestApp, createUser, login, sectionId, type TestApp, uniqueEmail } from './helpers';
+import { createTestApp, createUser, draftBody, login, sectionId, type TestApp, uniqueEmail } from './helpers';
 
 // CLAUDE.md rule 2: identity is a property of the view. These tests walk every
 // key and every string value of the payloads and assert that nothing
@@ -43,7 +43,7 @@ function assertAbsent(payload: unknown, forbiddenKeys: string[], forbiddenValues
 // name, an editor writes a note, and the attachment is forwarded after the
 // decision.
 async function scenario(extras = false) {
-  const section = await sectionId(t.db, 'plant-breeding-germplasm');
+  const section = await sectionId(t.db, 'agricultural-plant-sciences');
   const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
   const editorAgent = await login(t, editor);
 
@@ -62,7 +62,7 @@ async function scenario(extras = false) {
 
   const created = await authorAgent
     .post('/submissions')
-    .send({ section_id: section, article_type: 'research_article' })
+    .send(await draftBody(t.db, section, 'research_article'))
     .expect(201);
   const id: string = created.body.id;
   await authorAgent
@@ -267,12 +267,12 @@ describe('reviewer payload', () => {
   });
 
   it('gives no files to a reviewer who has not accepted (403)', async () => {
-    const section = await sectionId(t.db, 'plant-protection');
+    const section = await sectionId(t.db, 'biomedical-science-diagnostics');
     const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
     const editorAgent = await login(t, editor);
     const author = await createUser(t.db);
     const { submitted } = await import('./fixtures');
-    const { id } = await submitted(t, await login(t, author), author, { section: 'plant-protection' });
+    const { id } = await submitted(t, await login(t, author), author, { section: 'biomedical-science-diagnostics' });
     await sendToReview(editorAgent, id);
     const r = await reviewer(t);
     const assignment = await invite(editorAgent, id, r.user.id);

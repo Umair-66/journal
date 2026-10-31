@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { makeDocx } from './docx';
 import { contributor, editorialWorld, invite, reviewer, sendToReview, submitted } from './fixtures';
-import { auditActions, createTestApp, createUser, login, loginAs, sectionId, type TestApp } from './helpers';
+import { auditActions, createTestApp, createUser, draftBody, login, loginAs, sectionId, type TestApp } from './helpers';
 
 let t: TestApp;
 beforeAll(async () => {
@@ -15,9 +15,9 @@ const DAY = 24 * 60 * 60 * 1000;
 
 describe('screening queue', () => {
   it('shows a section editor their own section only; the EiC sees every section', async () => {
-    const w = await editorialWorld(t, 'plant-nutrition-soil');
+    const w = await editorialWorld(t, 'microbiology-infectious-diseases');
     const other = await loginAs(t, {
-      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }],
+      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }],
     });
     const eic = await loginAs(t, { roles: ['editor_in_chief'] });
 
@@ -44,9 +44,9 @@ describe('screening queue', () => {
 
 describe('section guard', () => {
   it('answers 403 when a section editor reaches into another section, on every route', async () => {
-    const w = await editorialWorld(t, 'horticulture-postharvest');
+    const w = await editorialWorld(t, 'public-health-surveillance');
     const outsider = await loginAs(t, {
-      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'agricultural-biotechnology') }],
+      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biotechnology-bioengineering') }],
     });
     const r = await reviewer(t);
     const base = `/editorial/submissions/${w.id}`;
@@ -67,11 +67,11 @@ describe('section guard', () => {
   });
 
   it('answers 403 when an editor opens a submission they co-authored (in-house)', async () => {
-    const section = await sectionId(t.db, 'crop-genetics-genomics');
+    const section = await sectionId(t.db, 'molecular-biology-genetics');
     const editor = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
     const author = await loginAs(t);
     const { id } = await submitted(t, author.agent, author.user, {
-      section: 'crop-genetics-genomics',
+      section: 'molecular-biology-genetics',
       contributors: [contributor({ is_corresponding: true }), contributor({ orcid: editor.orcid })],
     });
     const agent = await login(t, editor);
@@ -85,7 +85,7 @@ describe('section guard', () => {
     const author = await loginAs(t);
     const created = await author.agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'review' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'review'))
       .expect(201);
     await eic.agent.get(`/editorial/submissions/${created.body.id}`).expect(403);
   });
@@ -116,13 +116,17 @@ describe('similarity and sending to review', () => {
   });
 
   it('blocks review until an unscrubbable manuscript is cleared by an editor', async () => {
-    const section = await sectionId(t.db, 'crop-genetics-genomics');
+    // The scrubber gate is a double-blind rule (D-263); the journal default is
+    // single-anonymised (R3), so this test chooses double-blind.
+    await t.db.query(`UPDATE journal_settings SET value = '"double_blind"' WHERE key = 'review_model'`);
+    onTestFinished(() => t.db.query(`UPDATE journal_settings SET value = '"single_anonymised"' WHERE key = 'review_model'`).then(() => undefined));
+    const section = await sectionId(t.db, 'molecular-biology-genetics');
     const editorUser = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: true });
     const editor = await login(t, editorUser);
     const author = await loginAs(t);
     const created = await author.agent
       .post('/submissions')
-      .send({ section_id: section, article_type: 'research_article' })
+      .send(await draftBody(t.db, section, 'research_article'))
       .expect(201);
     const id = created.body.id;
     await author.agent

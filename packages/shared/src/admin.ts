@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { countryCodeSchema } from './auth';
 import { articleTypeSchema, decisionKindSchema, roleNameSchema, uuidSchema } from './domain';
 import { orcidSchema } from './orcid';
-import { NOTICE_KINDS } from './publication';
+import { FEES_STATUSES, NOTICE_KINDS, PUBLISHING_MODELS } from './publication';
 import { contributorSchema, REVIEW_MODELS } from './submission';
 
 // Every admin action carries a justification, recorded in its audit event
@@ -14,6 +14,10 @@ export const justification = z
   .max(2000);
 
 export const justified = z.object({ justification });
+
+// An article's licence (R5): set per article, empty until it is. Blank clears
+// it, but only before publication.
+export const articleLicenceSchema = z.object({ licence: z.string().trim().max(200), justification });
 
 // ------------------------------------------------------------- users
 
@@ -339,7 +343,8 @@ export const EDITABLE_SETTINGS: Record<string, EditableSetting> = {
   show_fees_page: { kind: 'flag', label: 'Show the fees page', group: 'site' },
   site_notice: { kind: 'text', label: 'Site-wide notice (blank for none)', allowEmpty: true, group: 'site' },
   publication_frequency: { kind: 'text', label: 'Publication frequency', group: 'site' },
-  publishing_model: { kind: 'text', label: 'Publishing model', group: 'site' },
+  publishing_model: { kind: 'choice', label: 'Publishing model', options: PUBLISHING_MODELS, group: 'site' },
+  fees_status: { kind: 'choice', label: 'Author charges', options: FEES_STATUSES, group: 'site' },
   review_model: { kind: 'choice', label: 'Review model', options: REVIEW_MODELS, group: 'site' },
   issn_online: { kind: 'issn', label: 'ISSN (online)' },
   issn_print: { kind: 'issn', label: 'ISSN (print)' },

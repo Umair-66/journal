@@ -41,12 +41,14 @@ export interface ArticleOptions {
   reviewed?: boolean;
   // Crossref's schema refuses the 10.XXXXX placeholder; deposit tests use 10.5555.
   doiPrefix?: string;
+  // Empty by default in the schema (R5); a published fixture carries one.
+  licence?: string;
 }
 
 // A submission that went all the way through, with its article row.
 export async function createArticle(db: Database, options: ArticleOptions = {}) {
   const submitter = await createUser(db);
-  const section = await sectionId(db, options.section ?? 'crop-genetics-genomics');
+  const section = await sectionId(db, options.section ?? 'molecular-biology-genetics');
   const reference = `JBI-2099-${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
   const { rows: subs } = await db.query<{ id: string }>(
     `INSERT INTO submissions (reference, section_id, article_type, title, abstract, keywords, submitter_id, stage,
@@ -105,8 +107,8 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
   const doi = articleDoi(options.doiPrefix ?? '10.XXXXX', issue.volume, issue.number, Math.floor(Math.random() * 1e9));
   const id = randomUUID();
   await db.query(
-    `INSERT INTO articles (id, submission_id, issue_id, slug, doi, published_at, galley_key, issue_position)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO articles (id, submission_id, issue_id, slug, doi, published_at, galley_key, issue_position, licence)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       id,
       submissionId,
@@ -116,6 +118,7 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
       options.published === false ? null : new Date(Date.now() - 86400_000),
       options.galley === false ? null : `galleys/${id}.pdf`,
       options.position ?? null,
+      options.licence ?? 'CC BY 4.0',
     ],
   );
   await db.query('SELECT refresh_article_search($1)', [id]);

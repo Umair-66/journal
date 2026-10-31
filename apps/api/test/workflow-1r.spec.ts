@@ -16,6 +16,7 @@ import {
   auditActions,
   createTestApp,
   createUser,
+  draftBody,
   login,
   loginAs,
   PASSWORD,
@@ -38,8 +39,14 @@ afterAll(async () => {
 async function setReviewModel(model: 'double_blind' | 'single_anonymised') {
   await t.db.query(`UPDATE journal_settings SET value = $1 WHERE key = 'review_model'`, [JSON.stringify(model)]);
 }
+// These tests were written with double-blind as the baseline and choose
+// single-anonymised where they need it; the file leaves the journal default
+// (single-anonymised, R3) for the suites after it.
 afterEach(async () => {
   await setReviewModel('double_blind');
+});
+afterAll(async () => {
+  await setReviewModel('single_anonymised');
 });
 
 async function eic() {
@@ -89,25 +96,28 @@ describe('registration and profile', () => {
 
 describe('submission: sub-topic and checklist', () => {
   it('requires a listed sub-topic when the section has sub-topics, and refuses one when it has none', async () => {
-    const slug = 'horticulture-postharvest';
+    const slug = 'public-health-surveillance';
     const section = await sectionId(t.db, slug);
+    const { subtopics } = (await t.db.one<{ subtopics: string[] }>('SELECT subtopics FROM sections WHERE id = $1', [section]))!;
+    expect(subtopics).toContain('Wastewater-based epidemiology');
     const { agent } = await loginAs(t);
-    // No sub-topics yet (R2): a sub-topic is refused, none is fine.
-    await agent.post('/submissions').send({ section_id: section, article_type: 'research_article', subtopic: 'Ripening' }).expect(400);
-    await agent.post('/submissions').send({ section_id: section, article_type: 'research_article' }).expect(201);
-
-    await t.db.query(`UPDATE sections SET subtopics = '["Ripening", "Storage physiology"]' WHERE id = $1`, [section]);
     try {
+      // Every subject area lists its sub-topics (R2): none, or one not listed, is refused.
       await agent.post('/submissions').send({ section_id: section, article_type: 'research_article' }).expect(400);
       await agent.post('/submissions').send({ section_id: section, article_type: 'research_article', subtopic: 'Pruning' }).expect(400);
       const created = await agent
         .post('/submissions')
-        .send({ section_id: section, article_type: 'research_article', subtopic: 'Ripening' })
+        .send({ section_id: section, article_type: 'research_article', subtopic: 'Wastewater-based epidemiology' })
         .expect(201);
       const view = await agent.get(`/submissions/${created.body.id}`).expect(200);
-      expect(view.body.subtopic).toBe('Ripening');
-    } finally {
+      expect(view.body.subtopic).toBe('Wastewater-based epidemiology');
+
+      // A section an admin adds without sub-topics: a sub-topic is refused, none is fine.
       await t.db.query(`UPDATE sections SET subtopics = '[]' WHERE id = $1`, [section]);
+      await agent.post('/submissions').send({ section_id: section, article_type: 'research_article', subtopic: 'Ripening' }).expect(400);
+      await agent.post('/submissions').send({ section_id: section, article_type: 'research_article' }).expect(201);
+    } finally {
+      await t.db.query('UPDATE sections SET subtopics = $2 WHERE id = $1', [section, JSON.stringify(subtopics)]);
     }
   });
 
@@ -247,7 +257,7 @@ describe('handling editor', () => {
 
   it('refuses an editor of another section, an author of the paper, and non-editors (422, 422, 403)', async () => {
     const w = await editorialWorld(t);
-    const elsewhere = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }], mfa: true });
+    const elsewhere = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }], mfa: true });
     await w.editorAgent.put(`/editorial/submissions/${w.id}/handling-editor`).send({ editor_id: elsewhere.id }).expect(422);
 
     const authorEditor = await createUser(t.db, { roles: ['editor_in_chief'], mfa: true });
@@ -499,7 +509,7 @@ describe('review attachments', () => {
 
   it('cannot be forwarded by someone outside the section (403)', async () => {
     const w = await inProgress();
-    const outsider = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }], mfa: true });
+    const outsider = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }], mfa: true });
     await (await login(t, outsider)).post(`/editorial/assignments/${w.reviewers[0]!.assignment}/attachment/forward`).expect(403);
   });
 });
@@ -568,7 +578,7 @@ describe('author timeline', () => {
 describe('review model', () => {
   it('double-blind: a manuscript with comments is held until an editor clears it', async () => {
     const { user, agent } = await loginAs(t);
-    const created = await agent.post('/submissions').send({ section_id: await sectionId(t.db), article_type: 'research_article' }).expect(201);
+    const created = await agent.post('/submissions').send(await draftBody(t.db, await sectionId(t.db), 'research_article')).expect(201);
     const res = await agent
       .post(`/submissions/${created.body.id}/files`)
       .field('kind', 'manuscript_anonymised')
@@ -582,7 +592,7 @@ describe('review model', () => {
     const w = await editorialWorld(t);
     const author = w.author;
     // A manuscript with tracked changes by the author: held under double-blind.
-    const created = await w.authorAgent.post('/submissions').send({ section_id: w.section, article_type: 'research_article' }).expect(201);
+    const created = await w.authorAgent.post('/submissions').send(await draftBody(t.db, w.section, 'research_article')).expect(201);
     const id: string = created.body.id;
     await w.authorAgent
       .put(`/submissions/${id}/metadata`)

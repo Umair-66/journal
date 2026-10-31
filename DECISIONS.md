@@ -1376,3 +1376,95 @@ decided. Work ran without questions; the choices made along the way are below.
     `apps/web/public/brand/`. The masthead uses the white emblem; the
     prototype's `app/icon.svg` is the favicon.
   - REQUIREMENTS §8.1 is updated to match.
+
+### 1R.2 — Remaining schema (migrations 014, 015)
+
+- **D-284 Nine subject areas replace the seven sections** (R2).
+  - **The data:** titles and sub-topics are copied from the prototype's
+    `lib/constants.ts` by a script, not retyped, and a test reads the
+    prototype file and compares the two. The sub-topics are a `jsonb` array
+    in order. `scope` holds them joined by semicolons, for the OAI-PMH set
+    descriptions.
+  - **Slugs and abbreviations:** the prototype has neither, so they were
+    made up here: `agricultural-plant-sciences` (APS),
+    `molecular-biology-genetics` (MBG), `biotechnology-bioengineering` (BBE),
+    `microbiology-infectious-diseases` (MID),
+    `environmental-science-sustainability` (ESS),
+    `ai-bioinformatics-computational-biology` (ABC),
+    `biomedical-science-diagnostics` (BMD), `public-health-surveillance`
+    (PHS), `integrative-translational-bioscience` (ITB).
+  - **Existing data:** submissions and section-editor grants on the old
+    seven move to the area that holds their subject. Crop genetics goes to
+    MBG, agricultural biotechnology to BBE and the other five to APS. A grant
+    is made once where two old sections land on one area. The old seven are
+    then deleted. A fresh database has nothing to move.
+  - **Sub-topics:** because every area now lists them, every new submission
+    must name one (D-252). The api tests create drafts through a new
+    `draftBody` helper that takes the area's first sub-topic. The beta seed
+    and demo script name sub-topics that fit their manuscripts.
+- **D-285 Ten article types** (R7).
+  - **Values:** the five existing enum values are kept and given the
+    prototype's labels: `methods_paper` is "Methods and Technical Report" and
+    `data_note` is "Data and Protocol Article". Renaming an enum value would
+    break every stored row and payload for no gain. Five values are added:
+    `systematic_review`, `brief_report`, `perspective`, `case_report` and
+    `editorial`.
+  - **Migrations:** the values are added in 014 and used in 015, because
+    Postgres will not use an enum value in the transaction that added it.
+  - **Settings:** notes are the prototype's descriptions, in its order. The
+    five old types keep their word limits. The new ones have none: the
+    prototype says limits will be set before submissions open, and the admin
+    portal can set them. Each new type has an abstract cap of 150 words, or
+    250 for systematic reviews, because the column requires one.
+  - **Issue gate:** it still counts only `research_article`.
+- **D-286 Settings.**
+  - `publishing_model` becomes a choice (`open_access` | `subscription` |
+    `hybrid` | `tbc`) and is set to `tbc`.
+  - New `fees_status` (`none` | `apc` | `tbc`), set to `tbc`.
+  - `review_model` is set to `single_anonymised`, unless an admin has already
+    set it (`updated_by` is not null).
+  - Unknown values read as `tbc`, which never claims open access or no fees.
+- **D-287 What the review model falls back to.**
+  - `DEFAULT_REVIEW_MODEL` is now `single_anonymised`.
+  - A missing or unreadable `review_model` still reads as double-blind,
+    through a new `FALLBACK_REVIEW_MODEL`, so a broken setting never weakens
+    anonymity.
+  - Three Phase 1–4 tests check behaviour that only exists under
+    double-blind: "blocks review until an unscrubbable manuscript is cleared"
+    in editorial, and the two "not marked scrubbed" tests in submission's
+    files block. Each now sets double-blind for itself. Their assertions are
+    unchanged.
+  - workflow-1r still resets to double-blind after each test, as before, and
+    now leaves the journal default when it finishes. admin-1r returns the
+    review model and publication frequency to their seeded values, because
+    other suites read the seed.
+- **D-288 Licence per article** (R5).
+  - **The column:** `articles.licence` defaults to `''`. Published articles
+    keep theirs.
+  - **Setting it:** `PUT /admin/articles/:id/licence` with a justification,
+    audited with before and after. Before publication it can change or be
+    cleared. After publication an empty licence can be filled in, but a set
+    one cannot be changed (409), because readers were granted it when the
+    article appeared. The admin articles list has the action.
+  - **Where it shows:** the article page shows the licence only when set.
+    OAI-PMH leaves out `dc:rights` when it is empty. Crossref already gave
+    access indicators only for CC BY.
+  - **Fixtures:** the test fixture for a published article now sets
+    `CC BY 4.0` explicitly, so the Phase 2 and 4 tests that check a licensed
+    article are unchanged.
+- **D-289 R9 needed no schema change.** The review form already has the five
+  scores and the `recommendation` enum, with exactly the prototype's four
+  values (001, D-060). A test now pins both.
+- **D-290 Tests changed to fit the answers.** Only fixtures, and assertions
+  that pinned the old seven sections, five types or placeholder defaults, were
+  changed:
+  - section slugs and titles in fixtures;
+  - auth "lists the sections" now lists nine;
+  - admin "configuration" expects ten article types;
+  - schema-1r's two "until R2/R3/R4" tests are now one test of the answered
+    defaults;
+  - admin-1r's settings test uses the new choice values and `fees_status`;
+  - public-1r expects `tbc`.
+
+  Tests that list sections ignore the ones other suites create, whose slugs
+  contain "test" or start "oai-".

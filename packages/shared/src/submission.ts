@@ -174,10 +174,13 @@ export const DECLARATION_LABELS: Record<keyof DeclarationsInput, string> = {
 // ---------------------------------------------------------------- step 5
 
 // How reviewers and authors are hidden from each other (journal setting
-// review_model). Double-blind until Dr Chachar answers R3.
+// review_model). Single-anonymised is the journal's model (R3); double-blind
+// stays available, and is what an unreadable setting falls back to, since
+// that never weakens anonymity.
 export const REVIEW_MODELS = ['double_blind', 'single_anonymised'] as const;
 export type ReviewModel = (typeof REVIEW_MODELS)[number];
-export const DEFAULT_REVIEW_MODEL: ReviewModel = 'double_blind';
+export const DEFAULT_REVIEW_MODEL: ReviewModel = 'single_anonymised';
+export const FALLBACK_REVIEW_MODEL: ReviewModel = 'double_blind';
 
 // The nine items of Dr Chachar's prototype (its lib/constants.ts), then the
 // four that only double-blind review needs, from our author guidelines

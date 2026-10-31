@@ -403,7 +403,8 @@ export class OaiService {
       text('dc:source', `ISSN ${issn('issn_online')}`),
       text('dc:language', 'en'),
       ...(r.related_slug ? [text('dc:relation', `${this.env.WEB_URL}/articles/${r.related_slug}`)] : []),
-      text('dc:rights', r.licence === 'CC BY 4.0' ? 'https://creativecommons.org/licenses/by/4.0/' : r.licence),
+      // No licence set (R5): no rights statement, rather than an empty one.
+      ...(r.licence ? [text('dc:rights', r.licence === 'CC BY 4.0' ? 'https://creativecommons.org/licenses/by/4.0/' : r.licence)] : []),
     ];
     return el(
       'oai_dc:dc',

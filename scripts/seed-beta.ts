@@ -40,13 +40,13 @@ function testOrcid(): string {
 }
 
 const SECTIONS = [
-  'crop-genetics-genomics',
-  'plant-breeding-germplasm',
-  'crop-physiology-stress',
-  'plant-nutrition-soil',
-  'agricultural-biotechnology',
-  'plant-protection',
-  'horticulture-postharvest',
+  'molecular-biology-genetics',
+  'agricultural-plant-sciences',
+  'environmental-science-sustainability',
+  'microbiology-infectious-diseases',
+  'biotechnology-bioengineering',
+  'biomedical-science-diagnostics',
+  'public-health-surveillance',
 ];
 
 const INTERESTS = [
@@ -59,12 +59,13 @@ const INTERESTS = [
   ['postharvest physiology', 'mango'],
 ];
 
+// Each in a subject area that fits it, with one of that area's sub-topics.
 const MANUSCRIPTS = [
-  { section: 'crop-genetics-genomics', title: '[TEST] Fictional heat tolerance loci in an imaginary wheat panel', keywords: ['test', 'wheat', 'GWAS'] },
-  { section: 'crop-physiology-stress', title: '[TEST] Invented root traits under simulated drought', keywords: ['test', 'drought', 'roots'] },
-  { section: 'plant-protection', title: '[TEST] A made-up survey of rust in demonstration plots', keywords: ['test', 'rust', 'survey'] },
-  { section: 'plant-nutrition-soil', title: '[TEST] Placeholder zinc trial on sample soils', keywords: ['test', 'zinc', 'soil'] },
-  { section: 'horticulture-postharvest', title: '[TEST] Mock shelf-life study of demonstration mangoes', keywords: ['test', 'mango', 'shelf life'] },
+  { section: 'agricultural-plant-sciences', subtopic: 'Plant genetics, genomics, and molecular breeding', title: '[TEST] Fictional heat tolerance loci in an imaginary wheat panel', keywords: ['test', 'wheat', 'GWAS'] },
+  { section: 'agricultural-plant-sciences', subtopic: 'Plant responses to drought, salinity, heavy metals, and other environmental stresses', title: '[TEST] Invented root traits under simulated drought', keywords: ['test', 'drought', 'roots'] },
+  { section: 'microbiology-infectious-diseases', subtopic: 'Pathogen detection, characterization, and surveillance', title: '[TEST] A made-up survey of rust in demonstration plots', keywords: ['test', 'rust', 'survey'] },
+  { section: 'environmental-science-sustainability', subtopic: 'Soil biology, soil health, and nutrient cycling', title: '[TEST] Placeholder zinc trial on sample soils', keywords: ['test', 'zinc', 'soil'] },
+  { section: 'agricultural-plant-sciences', subtopic: 'Crop physiology, growth, development, and productivity', title: '[TEST] Mock shelf-life study of demonstration mangoes', keywords: ['test', 'mango', 'shelf life'] },
 ];
 
 export interface SeedResult {
@@ -117,7 +118,7 @@ export async function seedBeta(options: { databaseUrl: string; apiUrl: string; w
     const json = (body: unknown) => ({ headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
     const section = (await db.query<{ id: number }>('SELECT id FROM sections WHERE slug = $1', [m.section])).rows[0]!.id;
-    const created = await expectOk(call('/submissions', { method: 'POST', ...json({ section_id: section, article_type: 'research_article' }) }));
+    const created = await expectOk(call('/submissions', { method: 'POST', ...json({ section_id: section, subtopic: m.subtopic, article_type: 'research_article' }) }));
     const id = ((await created.json()) as { id: string }).id;
     await expectOk(
       call(`/submissions/${id}/metadata`, {

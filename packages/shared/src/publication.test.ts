@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { articleDoi, articleSlug, noticeDoi } from './publication';
+import {
+  articleDoi,
+  articleSlug,
+  FEES_STATUS_LABELS,
+  FEES_STATUSES,
+  feesStatus,
+  noticeDoi,
+  PUBLISHING_MODEL_LABELS,
+  PUBLISHING_MODELS,
+  publishingModel,
+} from './publication';
 
 describe('DOIs', () => {
   it('follows 10.PREFIX/jbi.v{volume}i{issue}.{n}', () => {
@@ -16,5 +26,23 @@ describe('DOIs', () => {
 
   it('uses the lower-cased DOI suffix as the public slug', () => {
     expect(articleSlug('10.XXXXX/jbi.v1i2.3.R')).toBe('jbi.v1i2.3.r');
+  });
+});
+
+describe('publishing model and fees status (R4, R6)', () => {
+  it('reads a known value and treats anything else as to be confirmed', () => {
+    expect(publishingModel('open_access')).toBe('open_access');
+    expect(publishingModel('hybrid')).toBe('hybrid');
+    expect(publishingModel('Open access')).toBe('tbc');
+    expect(publishingModel(undefined)).toBe('tbc');
+    expect(feesStatus('none')).toBe('none');
+    expect(feesStatus('apc')).toBe('apc');
+    expect(feesStatus('free')).toBe('tbc');
+  });
+
+  it('labels every value', () => {
+    for (const m of PUBLISHING_MODELS) expect(PUBLISHING_MODEL_LABELS[m]).toBeTruthy();
+    for (const f of FEES_STATUSES) expect(FEES_STATUS_LABELS[f]).toBeTruthy();
+    expect(PUBLISHING_MODEL_LABELS.tbc).toBe('To be confirmed');
   });
 });

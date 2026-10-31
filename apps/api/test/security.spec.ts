@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CSRF_HEADER, SESSION_COOKIE } from '@jbi/shared';
 import { RATE_LIMITS } from '../src/common/rate-limit';
-import { createTestApp, loginAs, PASSWORD, sectionId, type TestApp, uniqueEmail } from './helpers';
+import { createTestApp, draftBody, loginAs, PASSWORD, sectionId, type TestApp, uniqueEmail } from './helpers';
 
 // Hardening (DELIVERY_PLAN 5): security headers, CSRF and rate limits. The
 // rest of the suite runs with rate limits off; this file turns them on.
@@ -105,7 +105,7 @@ describe('rate limits', () => {
     const { agent } = await loginAs(r, { roles: ['author'] });
     const created = await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(r.db, 'crop-genetics-genomics'), article_type: 'research_article' })
+      .send(await draftBody(r.db, await sectionId(r.db, 'molecular-biology-genetics'), 'research_article'))
       .expect(201);
     // Without a file the upload is refused (400) — after it has been counted.
     for (let i = 0; i < RATE_LIMITS.upload.limit; i++) {

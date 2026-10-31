@@ -36,6 +36,32 @@ export function articleSlug(doi: string): string {
   return doiSuffix(doi).toLowerCase();
 }
 
+// The access model (R4, journal setting publishing_model). Undecided: tbc.
+export const PUBLISHING_MODELS = ['open_access', 'subscription', 'hybrid', 'tbc'] as const;
+export type PublishingModel = (typeof PUBLISHING_MODELS)[number];
+export const PUBLISHING_MODEL_LABELS: Record<PublishingModel, string> = {
+  open_access: 'Open access',
+  subscription: 'Subscription',
+  hybrid: 'Subscription, with an open-access option',
+  tbc: 'To be confirmed',
+};
+// Anything else reads as tbc: an unknown value never claims open access.
+export function publishingModel(value: unknown): PublishingModel {
+  return (PUBLISHING_MODELS as readonly unknown[]).includes(value) ? (value as PublishingModel) : 'tbc';
+}
+
+// Author charges (R6, journal setting fees_status). Undecided: tbc.
+export const FEES_STATUSES = ['none', 'apc', 'tbc'] as const;
+export type FeesStatus = (typeof FEES_STATUSES)[number];
+export const FEES_STATUS_LABELS: Record<FeesStatus, string> = {
+  none: 'No charges',
+  apc: 'An article processing charge applies',
+  tbc: 'To be confirmed',
+};
+export function feesStatus(value: unknown): FeesStatus {
+  return (FEES_STATUSES as readonly unknown[]).includes(value) ? (value as FeesStatus) : 'tbc';
+}
+
 export interface SiteInfo {
   issn_online: string;
   issn_print: string;
@@ -53,7 +79,8 @@ export interface SiteInfo {
   show_fees_page?: boolean;
   site_notice?: string;
   publication_frequency?: string;
-  publishing_model?: string;
+  publishing_model?: PublishingModel;
+  fees_status?: FeesStatus;
 }
 
 // The public editorial board (Phase 1R): board_members that are shown, in

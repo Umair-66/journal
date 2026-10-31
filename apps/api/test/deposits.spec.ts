@@ -69,7 +69,7 @@ describe('deposit guards', () => {
     const reviewer = (await loginAs(t, { roles: ['reviewer'] })).agent;
     const copyeditor = (await loginAs(t, { roles: ['copyeditor'] })).agent;
     const proofreader = (await loginAs(t, { roles: ['proofreader'] })).agent;
-    const outsider = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }] })).agent;
+    const outsider = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }] })).agent;
     for (const agent of [author, reviewer, copyeditor, proofreader, outsider]) {
       await agent.get(deposits(a.id)).expect(403);
       await agent.post(`${deposits(a.id)}/crossref`).expect(403);
@@ -90,7 +90,7 @@ describe('deposit guards', () => {
 
   it('lets the section’s editor and a layout editor deposit', async () => {
     const a = await scheduled();
-    const se = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'crop-genetics-genomics') }] })).agent;
+    const se = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'molecular-biology-genetics') }] })).agent;
     await se.get(deposits(a.id)).expect(200);
     const layout = (await loginAs(t, { roles: ['layout_editor'] })).agent;
     await layout.post(`${deposits(a.id)}/crossref`).expect(201);
@@ -98,7 +98,7 @@ describe('deposit guards', () => {
 
   it('answers 403 to everyone but the site admin and Journal Manager on the DOAJ export', async () => {
     await eic.get('/admin/deposits/doaj-export.json').expect(403);
-    const se = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'crop-genetics-genomics') }] })).agent;
+    const se = (await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'molecular-biology-genetics') }] })).agent;
     await se.get('/admin/deposits/doaj-export.json').expect(403);
   });
 });

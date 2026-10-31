@@ -77,16 +77,29 @@ export const ARTICLE_TYPES = [
   'review',
   'methods_paper',
   'data_note',
+  // Phase 1R (R7): the rest of the prototype's ten.
+  'systematic_review',
+  'brief_report',
+  'perspective',
+  'case_report',
+  'editorial',
 ] as const;
 export const articleTypeSchema = z.enum(ARTICLE_TYPES);
 export type ArticleType = z.infer<typeof articleTypeSchema>;
 
+// The prototype's names (R7). article_type_settings holds the same labels
+// for the public pages; the admin portal may change those.
 export const ARTICLE_TYPE_LABELS: Record<ArticleType, string> = {
-  research_article: 'Research article',
-  short_communication: 'Short communication',
-  review: 'Review',
-  methods_paper: 'Methods paper',
-  data_note: 'Data note',
+  research_article: 'Original Research Article',
+  short_communication: 'Short Communication',
+  review: 'Review Article',
+  methods_paper: 'Methods and Technical Report',
+  data_note: 'Data and Protocol Article',
+  systematic_review: 'Systematic Review and Meta-Analysis',
+  brief_report: 'Brief Report',
+  perspective: 'Perspective and Commentary',
+  case_report: 'Case Report and Case Series',
+  editorial: 'Editorial',
 };
 
 // REQUIREMENTS.md §2.4.
@@ -96,6 +109,11 @@ export const ABSTRACT_WORD_LIMITS: Record<ArticleType, number> = {
   review: 250,
   methods_paper: 200,
   data_note: 150,
+  systematic_review: 250,
+  brief_report: 150,
+  perspective: 150,
+  case_report: 150,
+  editorial: 150,
 };
 
 export const FILE_KINDS = [

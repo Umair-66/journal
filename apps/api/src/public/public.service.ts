@@ -2,6 +2,8 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from '@nes
 import { z } from 'zod';
 import {
   FEES_PAGE_SLUG,
+  feesStatus,
+  publishingModel,
   type ApiEnv,
   type BoardMember,
   type contactSchema,
@@ -102,7 +104,8 @@ export class PublicService {
       show_fees_page: s.show_fees_page !== false,
       site_notice: str('site_notice'),
       publication_frequency: str('publication_frequency'),
-      publishing_model: str('publishing_model'),
+      publishing_model: publishingModel(s.publishing_model),
+      fees_status: feesStatus(s.fees_status),
     };
   }
 

@@ -27,6 +27,7 @@ interface Row {
   suspended_reason: string | null;
   entered_manually: boolean;
   has_galley: boolean;
+  licence?: string;
 }
 
 export default async function AdminArticlesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -99,6 +100,16 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
                     confirm="The article leaves the public site (and OAI-PMH reports it deleted) until reinstated; unpublished, it cannot publish."
                   />
                 ))}
+              {a.kind === 'article' && (!a.published_at || !a.licence) && (
+                <AdminAction
+                  label={a.licence ? `Licence: ${a.licence}` : 'Set the licence'}
+                  method="PUT"
+                  variant="secondary"
+                  path={`/admin/articles/${a.id}/licence`}
+                  fields={[{ name: 'licence', label: 'Licence', type: 'text', defaultValue: a.licence ?? '', hint: 'For example CC BY 4.0. Once the article is published with a licence, it cannot be changed.' }]}
+                />
+              )}
+              {a.kind === 'article' && a.published_at && a.licence && <div className="text-xs">Licence: {a.licence}</div>}
               {a.doi && (
                 <AdminAction
                   label="Re-trigger a deposit"

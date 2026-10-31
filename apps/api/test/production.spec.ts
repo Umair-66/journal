@@ -150,7 +150,7 @@ describe('production guard', () => {
 
   it('answers 403 to an author, a reviewer and another section’s editor on production routes', async () => {
     const w = await accepted();
-    const outsider = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }] });
+    const outsider = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }] });
     await w.authorAgent.get('/production').expect(403);
     await w.reviewers[0]!.agent.get(`/production/submissions/${w.id}`).expect(403);
     await outsider.agent.get(`/production/submissions/${w.id}`).expect(403);

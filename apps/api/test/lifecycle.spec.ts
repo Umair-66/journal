@@ -14,6 +14,7 @@ import {
   auditActions,
   createTestApp,
   createUser,
+  draftBody,
   login,
   loginAs,
   PASSWORD,
@@ -169,7 +170,7 @@ describe('decisions', () => {
   it('answers 403 when a section editor of another section tries to decide', async () => {
     const w = await reviewed(t);
     const outsider = await loginAs(t, {
-      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }],
+      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }],
     });
     await outsider.agent
       .post(`/editorial/submissions/${w.id}/decisions`)
@@ -296,7 +297,7 @@ describe('audit log', () => {
 // api, with every step in the audit log.
 describe('end-to-end lifecycle', () => {
   it('runs a manuscript from registration to acceptance with a complete audit trail', async () => {
-    const section = await sectionId(t.db, 'crop-genetics-genomics');
+    const section = await sectionId(t.db, 'molecular-biology-genetics');
     const editorUser = await createUser(t.db, { roles: [{ role: 'section_editor', section_id: section }], mfa: false });
 
     // Register and verify.
@@ -311,7 +312,7 @@ describe('end-to-end lifecycle', () => {
     await author.post('/auth/verify-email').send({ token }).expect(204);
 
     // Submit.
-    const draft = await author.post('/submissions').send({ section_id: section, article_type: 'research_article' }).expect(201);
+    const draft = await author.post('/submissions').send(await draftBody(t.db, section, 'research_article')).expect(201);
     const id: string = draft.body.id;
     await author
       .put(`/submissions/${id}/metadata`)

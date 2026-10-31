@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { REFERENCE_PATTERN } from '@jbi/shared';
 import { allDocxText, makeDocx, PDF_BYTES, PNG_BYTES } from './docx';
 import { contributor, DECLARATIONS, draft, FULL_CHECKLIST, submitted } from './fixtures';
-import { auditActions, createTestApp, createUser, loginAs, sectionId, type TestApp } from './helpers';
+import { auditActions, createTestApp, createUser, draftBody, loginAs, sectionId, type TestApp } from './helpers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -71,7 +71,7 @@ describe('the five-step wizard', () => {
     const { agent } = await loginAs(t);
     const created = await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'review' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'review'))
       .expect(201);
     const res = await agent
       .post(`/submissions/${created.body.id}/submit`)
@@ -106,7 +106,7 @@ describe('the five-step wizard', () => {
     const { agent } = await loginAs(t, { verified: false });
     const res = await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'research_article' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'research_article'))
       .expect(403);
     expect(res.body.code).toBe('email_unverified');
   });
@@ -115,7 +115,7 @@ describe('the five-step wizard', () => {
     const { agent } = await loginAs(t, { roles: ['reviewer'] });
     await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'research_article' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'research_article'))
       .expect(403);
   });
 });
@@ -125,7 +125,7 @@ describe('metadata and contributors', () => {
     const { user, agent } = await loginAs(t);
     const created = await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'short_communication' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'short_communication'))
       .expect(201);
     return { user, agent, id: created.body.id as string };
   }
@@ -184,11 +184,17 @@ describe('metadata and contributors', () => {
 });
 
 describe('files', () => {
+  // What "scrubbed" means here is the double-blind rule (D-263); the journal
+  // default is single-anonymised (R3), so these tests choose double-blind.
+  const setModel = (m: string) => t.db.query(`UPDATE journal_settings SET value = $1 WHERE key = 'review_model'`, [JSON.stringify(m)]);
+  beforeAll(() => setModel('double_blind'));
+  afterAll(() => setModel('single_anonymised'));
+
   async function newDraft() {
     const { user, agent } = await loginAs(t);
     const created = await agent
       .post('/submissions')
-      .send({ section_id: await sectionId(t.db), article_type: 'research_article' })
+      .send(await draftBody(t.db, await sectionId(t.db), 'research_article'))
       .expect(201);
     return { user, agent, id: created.body.id as string };
   }
@@ -347,7 +353,7 @@ describe('in-house flag', () => {
 
   it('is set when the submitter holds an editorial role', async () => {
     const { user, agent } = await loginAs(t, {
-      roles: ['author', { role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }],
+      roles: ['author', { role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }],
     });
     const { id } = await submitted(t, agent, user);
     const row = await t.db.one<{ is_in_house: boolean }>('SELECT is_in_house FROM submissions WHERE id = $1', [id]);

@@ -44,24 +44,15 @@ describe('migration 012', () => {
     );
   });
 
-  it('leaves the sections and article types alone (R2, R7 unanswered)', async () => {
-    const sections = await t.db.one<{ n: number }>('SELECT count(*)::int AS n FROM sections WHERE slug IN ($1, $2)', [
-      'crop-genetics-genomics',
-      'horticulture-postharvest',
-    ]);
-    expect(sections!.n).toBe(2);
-    const types = await t.db.query('SELECT unnest(enum_range(NULL::article_type))');
-    expect(types.rows).toHaveLength(5);
-  });
-
-  it('seeds the site settings, double-blind by default, with placeholders for what is undecided', async () => {
+  // 012 left sections, article types and the R3/R4 settings for the answers;
+  // migration 015 applied them (schema-1r-answers.spec.ts covers it in full).
+  it('seeds the site settings, with the answered defaults (015) and placeholders for what is undecided', async () => {
     const { rows } = await t.db.query<{ key: string; value: unknown }>(
       `SELECT key, value FROM journal_settings
         WHERE key IN ('submissions_open', 'show_fees_page', 'site_notice', 'review_model', 'publishing_model', 'publication_frequency')`,
     );
     const s = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-    expect(s).toMatchObject({ submissions_open: true, show_fees_page: true, site_notice: '', review_model: 'double_blind' });
-    expect(String(s.publishing_model)).toMatch(/^\[/);
+    expect(s).toMatchObject({ submissions_open: true, show_fees_page: true, site_notice: '', review_model: 'single_anonymised', publishing_model: 'tbc' });
     expect(String(s.publication_frequency)).toMatch(/^\[/);
   });
 

@@ -5,6 +5,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -16,6 +17,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  articleLicenceSchema,
   issueAssignSchema,
   issueCreateSchema,
   issueOrderSchema,
@@ -60,7 +62,7 @@ export class AdminArticlesController {
     const { rows } = await this.db.query(
       `SELECT a.id, a.kind, coalesce(a.title, s.title) AS title, a.doi, a.slug, a.published_at, a.retracted_at,
               a.concern_at, a.related_article_id, s.reference, s.stage, i.volume, i.number AS issue,
-              a.suspended_at, a.suspended_reason, a.entered_manually, a.galley_key IS NOT NULL AS has_galley,
+              a.suspended_at, a.suspended_reason, a.entered_manually, a.galley_key IS NOT NULL AS has_galley, a.licence,
               coalesce((SELECT json_object_agg(d.target, d.status) FROM deposits d WHERE d.article_id = a.id), '{}') AS deposits
          FROM articles a
          LEFT JOIN submissions s ON s.id = a.submission_id
@@ -124,6 +126,35 @@ export class AdminArticlesController {
       );
       if (!rowCount) throw new ConflictException('No such article, or it is not suspended');
       await this.log.record(auth, { action: 'admin.article_unsuspended', subjectType: 'article', subjectId: id, justification: body.justification }, q);
+    });
+  }
+
+  // The licence (R5), shown on the article page when set. A published
+  // article's licence was granted to readers when it appeared, so once set it
+  // cannot be changed or cleared (409); an empty one may still be filled in.
+  @Put(':id/licence')
+  @HttpCode(204)
+  async licence(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(articleLicenceSchema)) body: z.output<typeof articleLicenceSchema>,
+  ) {
+    await this.db.tx(async (q) => {
+      const a = await this.db.one<{ licence: string; published_at: Date | null }>(
+        'SELECT licence, published_at FROM articles WHERE id = $1 FOR UPDATE',
+        [id],
+        q,
+      );
+      if (!a) throw new NotFoundException('No such article');
+      if (a.published_at && a.licence !== '' && a.licence !== body.licence) {
+        throw new ConflictException('A published article keeps the licence it was published under');
+      }
+      await q.query('UPDATE articles SET licence = $2 WHERE id = $1', [id, body.licence]);
+      await this.log.record(
+        auth,
+        { action: 'admin.article_licence_set', subjectType: 'article', subjectId: id, justification: body.justification, payload: { before: a.licence, after: body.licence } },
+        q,
+      );
     });
   }
 

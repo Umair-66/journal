@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type TestAgent from 'supertest/lib/agent';
 import { contributor, editorialWorld, invite, reviewer, sendToReview, submitted } from './fixtures';
-import { createTestApp, createUser, login, loginAs, PASSWORD, randomOrcid, sectionId, type TestApp, uniqueEmail } from './helpers';
+import { createTestApp, createUser, login, draftBody, loginAs, PASSWORD, randomOrcid, sectionId, type TestApp, uniqueEmail } from './helpers';
 import { createArticle, createIssue } from './publishing-fixtures';
 
 let t: TestApp;
@@ -124,7 +124,7 @@ describe('users', () => {
 
   it('grants and revokes a section-scoped role', async () => {
     const u = await createUser(t.db);
-    const section = await sectionId(t.db, 'plant-protection');
+    const section = await sectionId(t.db, 'biomedical-science-diagnostics');
     await admin.post(`/admin/users/${u.id}/roles`).send({ role: 'section_editor', section_id: section, justification: WHY }).expect(204);
     await expectAudit(u.id, 'role.granted');
     await admin.delete(`/admin/users/${u.id}/roles`).send({ role: 'section_editor', section_id: section, justification: WHY }).expect(204);
@@ -215,7 +215,7 @@ describe('users', () => {
 describe('submissions', () => {
   it('lists every submission at any stage, drafts included', async () => {
     const { user, agent } = await loginAs(t);
-    const draft = await agent.post('/submissions').send({ section_id: await sectionId(t.db), article_type: 'review' }).expect(201);
+    const draft = await agent.post('/submissions').send(await draftBody(t.db, await sectionId(t.db), 'review')).expect(201);
     const res = await admin.get(`/admin/submissions?q=${encodeURIComponent(user.family_name)}`).expect(200);
     expect(res.body.map((s: { id: string; stage: string }) => [s.id, s.stage])).toContainEqual([draft.body.id, 'incomplete']);
     await admin.get(`/admin/submissions/${draft.body.id}`).expect(200);
@@ -262,9 +262,9 @@ describe('submissions', () => {
   });
 
   it('reassigns section and handling editor; the new editor gains access', async () => {
-    const w = await editorialWorld(t, 'plant-protection');
-    const newSection = await sectionId(t.db, 'horticulture-postharvest');
-    const outsider = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'agricultural-biotechnology') }] });
+    const w = await editorialWorld(t, 'biomedical-science-diagnostics');
+    const newSection = await sectionId(t.db, 'public-health-surveillance');
+    const outsider = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biotechnology-bioengineering') }] });
     await outsider.agent.get(`/editorial/submissions/${w.id}`).expect(403);
 
     await admin.post(`/admin/submissions/${w.id}/reassign`).send({ section_id: newSection, handling_editor_id: outsider.user.id, justification: WHY }).expect(204);
@@ -470,7 +470,7 @@ describe('configuration', () => {
   it('shows every configurable thing', async () => {
     const res = await admin.get('/admin/config').expect(200);
     expect(res.body.sections.length).toBeGreaterThanOrEqual(7);
-    expect(res.body.article_types).toHaveLength(5);
+    expect(res.body.article_types).toHaveLength(10);
     expect(res.body.review_form.map((f: { field: string }) => f.field)).toContain('originality');
     expect(res.body.settings.map((s: { key: string }) => s.key)).toContain('similarity_total_max');
     expect(res.body.templates.map((s: { key: string }) => s.key)).toContain('review_invitation');
@@ -491,7 +491,7 @@ describe('configuration', () => {
     await admin.patch('/admin/config/article-types/data_note').send({ abstract_words: 5, justification: WHY }).expect(204);
     await expectAudit('article_type:data_note', 'admin.article_type_updated');
     const { agent } = await loginAs(t);
-    const created = await agent.post('/submissions').send({ section_id: await sectionId(t.db), article_type: 'data_note' }).expect(201);
+    const created = await agent.post('/submissions').send(await draftBody(t.db, await sectionId(t.db), 'data_note')).expect(201);
     await agent
       .put(`/submissions/${created.body.id}/metadata`)
       .send({ title: 'T', abstract: 'one two three four five six', keywords: ['a', 'b', 'c'], contributors: [contributor({ is_corresponding: true })] })

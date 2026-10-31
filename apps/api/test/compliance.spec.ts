@@ -39,7 +39,7 @@ function site({ policies = 200, galley = 200, down = [] as string[] } = {}) {
 
 describe('/admin/compliance guard', () => {
   it('answers 403 to the Editor-in-Chief, a section editor, a reviewer and an author', async () => {
-    for (const roles of [['editor_in_chief'], [{ role: 'section_editor' as const, section_id: await sectionId(t.db, 'crop-genetics-genomics') }], ['reviewer'], ['author']] as const) {
+    for (const roles of [['editor_in_chief'], [{ role: 'section_editor' as const, section_id: await sectionId(t.db, 'molecular-biology-genetics') }], ['reviewer'], ['author']] as const) {
       const agent = (await loginAs(t, { roles: [...roles] })).agent;
       await agent.get('/admin/compliance').expect(403);
     }
@@ -85,7 +85,7 @@ describe('/admin/compliance', () => {
 
   it('flags an editorial user without an ORCID', async () => {
     site();
-    const { user } = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-nutrition-soil') }] });
+    const { user } = await loginAs(t, { roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'microbiology-infectious-diseases') }] });
     await t.db.query('UPDATE users SET orcid = NULL WHERE id = $1', [user.id]);
     const res = await jm.get('/admin/compliance').expect(200);
     const board = res.body.checks.find((c: { key: string }) => c.key === 'board_identity');

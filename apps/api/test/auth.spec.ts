@@ -352,16 +352,20 @@ describe('role administration', () => {
 });
 
 describe('sections', () => {
-  it('lists the seven sections without a session', async () => {
+  it('lists the nine subject areas without a session', async () => {
     const res = await t.http().get('/sections').expect(200);
-    expect(res.body.map((s: { slug: string }) => s.slug)).toEqual([
-      'crop-genetics-genomics',
-      'plant-breeding-germplasm',
-      'crop-physiology-stress',
-      'plant-nutrition-soil',
-      'agricultural-biotechnology',
-      'plant-protection',
-      'horticulture-postharvest',
+    // Other suites add sections of their own; theirs have "test" in the slug or start "oai-".
+    const slugs = res.body.map((s: { slug: string }) => s.slug).filter((s: string) => !/test|^oai-/.test(s));
+    expect(slugs).toEqual([
+      'agricultural-plant-sciences',
+      'molecular-biology-genetics',
+      'biotechnology-bioengineering',
+      'microbiology-infectious-diseases',
+      'environmental-science-sustainability',
+      'ai-bioinformatics-computational-biology',
+      'biomedical-science-diagnostics',
+      'public-health-surveillance',
+      'integrative-translational-bioscience',
     ]);
   });
 });

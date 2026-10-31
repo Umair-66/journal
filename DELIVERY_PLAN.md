@@ -260,8 +260,8 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 ### 1R.2 — Data model additions (new migration, never edit applied ones)
 
 - [x] `users`: add `title`, `expertise text`, `wants_review boolean`, `wants_alerts boolean`
-- [ ] `sections`: replace the seven with the nine subject areas; each carries its sub-topic list as `jsonb` — **WAITING — R2** (the empty `subtopics` column is in migration 012)
-- [ ] `article_type` enum: extend to the ten types — **WAITING — R7**
+- [x] `sections`: replace the seven with the nine subject areas; each carries its sub-topic list as `jsonb` — migration 015 (D-284)
+- [x] `article_type` enum: extend to the ten types — migrations 014–015 (D-285)
 - [x] `submissions`: add `handling_editor_id`, `cover_letter`, `checklist jsonb`, `withdrawn_at`
 - [x] `file_kind` enum: add `cover_letter`, `revised_tracked`, `revised_clean`, `review_attachment`, `article_pdf`
 - [x] `review_assignments`: add `attachment_file_id`
@@ -271,7 +271,7 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 - [x] New `contact_messages` table with `handled`
 - [x] New `site_settings` key/value: `submissions_open`, `show_fees_page`, `site_notice`, `journal_info` (ISSN online/print, publisher, address, editorial email, frequency, publishing model)
 - [x] `articles`: add `suspended_at`, `entered_manually boolean`
-- [x] Setting `review_model` = `double_blind` | `single_anonymised`; default per R3
+- [x] Setting `review_model` = `double_blind` | `single_anonymised`; default per R3 — `single_anonymised` (015, D-286, D-287); also `publishing_model` and `fees_status` = `tbc`, and `articles.licence` empty by default with an admin action to set it (D-288)
 
 ### 1R.3 — Workflow additions
 

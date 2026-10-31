@@ -59,23 +59,30 @@ describe('site settings', () => {
     await admin.put('/admin/config/settings/show_fees_page').send({ value: false, justification: WHY }).expect(204);
     await admin.put('/admin/config/settings/site_notice').send({ value: 'Maintenance on Sunday.', justification: WHY }).expect(204);
     await admin.put('/admin/config/settings/site_notice').send({ value: '', justification: WHY }).expect(204);
-    await admin.put('/admin/config/settings/review_model').send({ value: 'single_anonymised', justification: WHY }).expect(204);
     await admin.put('/admin/config/settings/review_model').send({ value: 'double_blind', justification: WHY }).expect(204);
-    await admin.put('/admin/config/settings/publishing_model').send({ value: 'Open access', justification: WHY }).expect(204);
+    await admin.put('/admin/config/settings/review_model').send({ value: 'single_anonymised', justification: WHY }).expect(204);
+    await admin.put('/admin/config/settings/publishing_model').send({ value: 'open_access', justification: WHY }).expect(204);
+    await admin.put('/admin/config/settings/publishing_model').send({ value: 'tbc', justification: WHY }).expect(204);
+    await admin.put('/admin/config/settings/fees_status').send({ value: 'none', justification: WHY }).expect(204);
+    await admin.put('/admin/config/settings/fees_status').send({ value: 'tbc', justification: WHY }).expect(204);
     await admin.put('/admin/config/settings/publication_frequency').send({ value: 'Quarterly', justification: WHY }).expect(204);
+    // Back to the seeded placeholder: other suites read the seed.
+    await t.db.query(`UPDATE journal_settings SET value = '"[Publication frequency — to be confirmed]"' WHERE key = 'publication_frequency'`);
     await admin.put('/admin/config/settings/submissions_open').send({ value: true, justification: WHY }).expect(204);
 
     const event = await lastEvent('admin.setting_updated', 'setting:submissions_open');
     expect(event).toMatchObject({ actor_id: adminId, payload: { before: false, after: true, justification: WHY } });
     const listed = await admin.get('/admin/config').expect(200);
     const keys = listed.body.settings.filter((s: { group?: string }) => s.group === 'site').map((s: { key: string }) => s.key);
-    expect(keys).toEqual(['submissions_open', 'show_fees_page', 'site_notice', 'publication_frequency', 'publishing_model', 'review_model']);
+    expect(keys).toEqual(['submissions_open', 'show_fees_page', 'site_notice', 'publication_frequency', 'publishing_model', 'fees_status', 'review_model']);
   });
 
   it('refuses values of the wrong kind (400) and a missing justification (400)', async () => {
     await admin.put('/admin/config/settings/submissions_open').send({ value: 'yes', justification: WHY }).expect(400);
     await admin.put('/admin/config/settings/review_model').send({ value: 'open', justification: WHY }).expect(400);
     await admin.put('/admin/config/settings/publishing_model').send({ value: '', justification: WHY }).expect(400);
+    await admin.put('/admin/config/settings/publishing_model').send({ value: 'Open access', justification: WHY }).expect(400);
+    await admin.put('/admin/config/settings/fees_status').send({ value: 'free', justification: WHY }).expect(400);
     await admin.put('/admin/config/settings/issn_online').send({ value: true, justification: WHY }).expect(400);
     await admin.put('/admin/config/settings/show_fees_page').send({ value: true }).expect(400);
   });

@@ -200,9 +200,16 @@ export async function loginAs(t: TestApp, options: UserOptions = {}) {
   return { user, agent: await login(t, user) };
 }
 
-export async function sectionId(db: Database, slug = 'crop-genetics-genomics'): Promise<number> {
+export async function sectionId(db: Database, slug = 'molecular-biology-genetics'): Promise<number> {
   const row = await db.one<{ id: number }>('SELECT id FROM sections WHERE slug = $1', [slug]);
   return row!.id;
+}
+
+// A new draft's body. Every subject area lists sub-topics (R2) and a draft
+// must name one of its area's, so this takes the first.
+export async function draftBody(db: Database, section: number, articleType: string): Promise<{ section_id: number; article_type: string; subtopic: string }> {
+  const row = await db.one<{ subtopics: string[] }>('SELECT subtopics FROM sections WHERE id = $1', [section]);
+  return { section_id: section, article_type: articleType, subtopic: row!.subtopics[0]! };
 }
 
 export async function auditActions(db: Database, subjectId: string): Promise<string[]> {

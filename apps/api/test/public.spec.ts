@@ -24,13 +24,13 @@ describe('public site', () => {
     // The seven seeded sections (other suites may add their own).
     expect(res.body.sections.map((s: { slug: string }) => s.slug)).toEqual(
       expect.arrayContaining([
-        'crop-genetics-genomics',
-        'plant-breeding-germplasm',
-        'crop-physiology-stress',
-        'plant-nutrition-soil',
-        'agricultural-biotechnology',
-        'plant-protection',
-        'horticulture-postharvest',
+        'molecular-biology-genetics',
+        'agricultural-plant-sciences',
+        'environmental-science-sustainability',
+        'microbiology-infectious-diseases',
+        'biotechnology-bioengineering',
+        'biomedical-science-diagnostics',
+        'public-health-surveillance',
       ]),
     );
   });
@@ -78,7 +78,7 @@ describe('public site', () => {
 describe('editorial board', () => {
   it('lists only editors who have consented to be listed, with affiliation and ORCID, and no email', async () => {
     const listed = await createUser(t.db, {
-      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'plant-protection') }],
+      roles: [{ role: 'section_editor', section_id: await sectionId(t.db, 'biomedical-science-diagnostics') }],
       family_name: 'ListedEditor',
     });
     await t.db.query(`UPDATE users SET board_listed_at = now(), degrees = 'PhD' WHERE id = $1`, [listed.id]);
@@ -89,7 +89,7 @@ describe('editorial board', () => {
     expect(names).toContain('ListedEditor');
     expect(names).not.toContain(unlisted.family_name);
     const member = res.body.find((m: { family_name: string }) => m.family_name === 'ListedEditor');
-    expect(member).toMatchObject({ degrees: 'PhD', orcid: listed.orcid, affiliation: listed.affiliation, section: 'Plant protection' });
+    expect(member).toMatchObject({ degrees: 'PhD', orcid: listed.orcid, affiliation: listed.affiliation, section: 'Biomedical Science and Molecular Diagnostics' });
     expect(JSON.stringify(res.body)).not.toContain('@');
   });
 });
