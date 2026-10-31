@@ -23,7 +23,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ slug: s
   if (page.kind !== 'policy') notFound();
   return (
     <PublicPage title={page.title} eyebrow="Policy">
-      <div className="prose-agriome" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body_markdown) }} />
+      <div className="prose-jbi" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body_markdown) }} />
       <p className="font-sans text-xs text-muted">
         Last updated {new Date(page.updated_at).toLocaleDateString('en-GB', { dateStyle: 'long' })}
       </p>

@@ -1,5 +1,5 @@
 import { Controller, ForbiddenException, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { EDITORIAL_ROLES, ROLE_ADMIN_ROLES } from '@agriome/shared';
+import { EDITORIAL_ROLES, ROLE_ADMIN_ROLES } from '@jbi/shared';
 import { hasRole, type AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';
 import { ProductionService } from '../publishing/production.service';
@@ -67,7 +67,7 @@ export class AdminDepositsController {
   constructor(private readonly deposits: DepositsService) {}
 
   @Get('doaj-export.json')
-  @Header('content-disposition', 'attachment; filename="agriome-doaj-articles.json"')
+  @Header('content-disposition', 'attachment; filename="jbi-doaj-articles.json"')
   doaj(@Auth() auth: AuthContext, @Query('article') article?: string | string[]) {
     const ids = article === undefined ? undefined : (Array.isArray(article) ? article : [article]).filter((a) => /^[0-9a-f-]{36}$/i.test(a));
     return this.deposits.doajExport(auth, ids);

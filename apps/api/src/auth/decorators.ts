@@ -1,12 +1,12 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
-import type { RoleName } from '@agriome/shared';
+import type { RoleName } from '@jbi/shared';
 import type { ApiRequest } from '../common/request';
 import type { AuthContext } from './auth-context';
 
-export const IS_PUBLIC = 'agriome:public';
-export const ALLOW_WITHOUT_MFA = 'agriome:allow-without-mfa';
-export const REQUIRED_ROLES = 'agriome:roles';
-export const REQUIRE_VERIFIED_EMAIL = 'agriome:verified-email';
+export const IS_PUBLIC = 'jbi:public';
+export const ALLOW_WITHOUT_MFA = 'jbi:allow-without-mfa';
+export const REQUIRED_ROLES = 'jbi:roles';
+export const REQUIRE_VERIFIED_EMAIL = 'jbi:verified-email';
 
 // No session required.
 export const Public = () => SetMetadata(IS_PUBLIC, true);

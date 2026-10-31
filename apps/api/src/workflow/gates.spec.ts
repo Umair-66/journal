@@ -188,7 +188,7 @@ describe('publishGate', () => {
     submittedReportsFinalRound: 2,
     requiredReports: 2,
     hasAcceptDecision: true,
-    doi: '10.XXXXX/agriome.v1i1.1',
+    doi: '10.XXXXX/jbi.v1i1.1',
     declarations: { conflict_statement: 'None.', funding_statement: 'Grant.', data_statement: 'NCBI.', ethics_approval: 'N/A', biosafety_approval: 'N/A', ai_disclosure: 'None.', cover_letter: 'Cover.' },
     galleyKey: 'galleys/x.pdf',
     galleyReachable: true,

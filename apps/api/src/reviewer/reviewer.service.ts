@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { REVIEW_PERIOD_DAYS, type respondToInvitationSchema, type reviewReportSchema } from '@agriome/shared';
+import { REVIEW_PERIOD_DAYS, type respondToInvitationSchema, type reviewReportSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext } from '../auth/auth-context';

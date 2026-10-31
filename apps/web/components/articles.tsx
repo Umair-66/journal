@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ARTICLE_TYPE_LABELS, NOTICE_LABELS, type NoticeKind, type PublicArticleSummary } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS, NOTICE_LABELS, type NoticeKind, type PublicArticleSummary } from '@jbi/shared';
 
 export function authorLine(authors: { given_name: string; family_name: string }[]): string {
   return authors.map((a) => `${a.given_name} ${a.family_name}`).join(', ');

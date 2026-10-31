@@ -1,7 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { MeResponse } from '@agriome/shared';
+import type { MeResponse } from '@jbi/shared';
 import { webEnv } from './env';
 
 // Server-side fetch to the api, forwarding the visitor's session cookie.

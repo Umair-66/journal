@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { BOARD_ROLE_GROUPS, type PublicBoardMember } from '@agriome/shared';
+import { BOARD_ROLE_GROUPS, type PublicBoardMember } from '@jbi/shared';
 import { PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 

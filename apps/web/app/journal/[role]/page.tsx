@@ -101,7 +101,7 @@ function ReviewerDashboard({ d }: { d: { open: Assignment[]; completed: Assignme
               <td className="px-2 py-1">
                 <Badge>{label(a.status)}</Badge>
               </td>
-              <td className={`px-2 py-1 ${a.status === 'overdue' ? 'font-semibold text-red-700' : ''}`}>
+              <td className={`px-2 py-1 ${a.status === 'overdue' ? 'font-semibold text-danger' : ''}`}>
                 {a.status === 'invited' ? `Reply by ${formatDate(a.response_due)}` : formatDate(a.review_due)}
               </td>
             </tr>
@@ -143,7 +143,7 @@ function EditorDashboard({
               <td className="px-2 py-1">{a.reports}</td>
               <td className="px-2 py-1">
                 {a.open_reviews}
-                {a.overdue > 0 && <span className="text-red-700"> ({a.overdue} overdue)</span>}
+                {a.overdue > 0 && <span className="text-danger"> ({a.overdue} overdue)</span>}
               </td>
             </tr>
           ))}
@@ -180,7 +180,7 @@ function EditorDashboard({
                   Vol. {i.volume}, No. {i.number} ({i.year})
                 </td>
                 <td className="px-2 py-1">{i.scheduled_for}</td>
-                <td className={`px-2 py-1 ${i.research_articles < (d.minimum_research_articles ?? 5) ? 'font-semibold text-red-700' : ''}`}>
+                <td className={`px-2 py-1 ${i.research_articles < (d.minimum_research_articles ?? 5) ? 'font-semibold text-danger' : ''}`}>
                   {i.research_articles} of {d.minimum_research_articles}
                 </td>
               </tr>

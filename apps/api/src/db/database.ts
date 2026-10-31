@@ -1,6 +1,6 @@
 import { Global, Inject, Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 import pg, { type QueryResultRow } from 'pg';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 
 // Anything that can run a query: the pool, or a client inside a transaction.

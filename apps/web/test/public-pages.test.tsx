@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicArticle, PublicArticleSummary, PublicIssue, SiteInfo } from '@agriome/shared';
+import type { PublicArticle, PublicArticleSummary, PublicIssue, SiteInfo } from '@jbi/shared';
 
 vi.mock('server-only', () => ({}));
 
@@ -25,11 +25,11 @@ const site: SiteInfo = {
 };
 
 const summary: PublicArticleSummary = {
-  slug: 'agriome.v1i1.1',
+  slug: 'jbi.v1i1.1',
   kind: 'article',
   title: 'Heat tolerance loci in wheat',
   authors: [{ given_name: 'Ayesha', family_name: 'Malik' }],
-  doi: '10.XXXXX/agriome.v1i1.1',
+  doi: '10.XXXXX/jbi.v1i1.1',
   published_at: '2026-09-01T00:00:00Z',
   section: 'Crop genetics and genomics',
   article_type: 'research_article',
@@ -60,7 +60,7 @@ const article: PublicArticle = {
   year: 2026,
   received_at: '2026-05-01T00:00:00Z',
   accepted_at: '2026-08-01T00:00:00Z',
-  galley_url: 'http://files.test/agriome-public/galleys/x.pdf',
+  galley_url: 'http://files.test/jbi-public/galleys/x.pdf',
   declarations: {
     conflict_statement: 'None declared.',
     funding_statement: 'Grant 1.',
@@ -85,7 +85,7 @@ beforeEach(() => {
   routes = {
     '/public/site': site,
     '/public/home': { latest_issue: issue, recent: [summary, { ...summary, slug: 'of', title: 'Online first paper', volume: null, issue: null }] },
-    '/public/pages/aims-and-scope': { ...policy, slug: 'aims-and-scope', kind: 'page', title: 'Aims and scope', body_markdown: 'Agriome publishes **plant science**.' },
+    '/public/pages/aims-and-scope': { ...policy, slug: 'aims-and-scope', kind: 'page', title: 'Aims and scope', body_markdown: 'JBI publishes **plant science**.' },
     '/public/pages/author-guidelines': { ...policy, kind: 'page', title: 'Author guidelines', body_markdown: '## Before you submit\n\nAnonymise.' },
     '/public/pages/fees': policy,
     '/public/board': [
@@ -101,7 +101,7 @@ beforeEach(() => {
     '/public/checklist': [{ key: 'anonymised', text: 'The main manuscript contains no author names.' }],
     '/public/issues': [{ volume: 1, number: 1, year: 2026, title: null, published_at: '2026-09-30T00:00:00Z', article_count: 1 }],
     '/public/issues/1/1': issue,
-    '/public/articles/agriome.v1i1.1': article,
+    '/public/articles/jbi.v1i1.1': article,
     '/public/search': [summary],
   };
   vi.stubGlobal(
@@ -130,7 +130,7 @@ const search = <T extends object>(p: T) => ({ searchParams: Promise.resolve(p) }
 describe('public routes render server-side', () => {
   it('/ — current issue and online-first articles', async () => {
     const html = await render(() => import('../app/page'));
-    expect(html).toContain('AGRIOME — Journal of Agricultural Biosciences');
+    expect(html).toContain('Journal of Bioscience Integration');
     expect(html).toContain('Current issue: Vol. 1, No. 1 (2026)');
     expect(html).toContain('Heat tolerance loci in wheat');
     expect(html).toContain('Online first paper');
@@ -208,31 +208,31 @@ describe('public routes render server-side', () => {
   it('/issues/[volume]/[number] — the issue table of contents', async () => {
     const html = await render(() => import('../app/issues/[volume]/[number]/page'), params({ volume: '1', number: '1' }));
     expect(html).toContain('Vol. 1, No. 1 (2026)');
-    expect(html).toContain('href="/articles/agriome.v1i1.1"');
+    expect(html).toContain('href="/articles/jbi.v1i1.1"');
     expect(html).toContain('pp. 1–12');
   });
 
   it('/articles/[slug] — abstract, authors, DOI, licence, PDF link, declarations', async () => {
-    const html = await render(() => import('../app/articles/[slug]/page'), params({ slug: 'agriome.v1i1.1' }));
+    const html = await render(() => import('../app/articles/[slug]/page'), params({ slug: 'jbi.v1i1.1' }));
     expect(html).toContain('We mapped heat tolerance loci');
     expect(html).toContain('Ayesha Malik');
-    expect(html).toContain('https://doi.org/10.XXXXX/agriome.v1i1.1');
+    expect(html).toContain('https://doi.org/10.XXXXX/jbi.v1i1.1');
     expect(html).toContain('Creative Commons Attribution 4.0 (CC BY 4.0)');
-    expect(html).toContain('href="http://files.test/agriome-public/galleys/x.pdf"');
+    expect(html).toContain('href="http://files.test/jbi-public/galleys/x.pdf"');
     expect(html).toContain('None declared.');
     expect(html).not.toContain('retraction-banner');
   });
 
   it('/articles/[slug] — a retracted article stays online under a banner, linked to its notice', async () => {
-    routes['/public/articles/agriome.v1i1.1'] = {
+    routes['/public/articles/jbi.v1i1.1'] = {
       ...article,
       retracted: true,
       retracted_at: '2026-10-01T00:00:00Z',
-      notices: [{ slug: 'agriome.v1i1.1.r', kind: 'retraction', title: 'Retraction: Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1.r', published_at: '2026-10-01T00:00:00Z' }],
+      notices: [{ slug: 'jbi.v1i1.1.r', kind: 'retraction', title: 'Retraction: Heat tolerance loci', doi: '10.XXXXX/jbi.v1i1.1.r', published_at: '2026-10-01T00:00:00Z' }],
     };
-    const html = await render(() => import('../app/articles/[slug]/page'), params({ slug: 'agriome.v1i1.1' }));
+    const html = await render(() => import('../app/articles/[slug]/page'), params({ slug: 'jbi.v1i1.1' }));
     expect(html).toContain('data-testid="retraction-banner"');
-    expect(html).toContain('href="/articles/agriome.v1i1.1.r"');
+    expect(html).toContain('href="/articles/jbi.v1i1.1.r"');
     expect(html).toContain('We mapped heat tolerance loci'); // the original text is still there
   });
 

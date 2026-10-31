@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { PublicArticleSummary, PublicIssue } from '@agriome/shared';
+import type { PublicArticleSummary, PublicIssue } from '@jbi/shared';
 import { ArticleList } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 
@@ -13,7 +13,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto max-w-5xl space-y-10 px-4 py-8">
       <section className="space-y-3">
-        <h1 className="text-3xl font-semibold leading-tight">AGRIOME — Journal of Agricultural Biosciences</h1>
+        <h1 className="text-3xl font-semibold leading-tight">Journal of Bioscience Integration</h1>
         <p className="max-w-3xl text-lg">
           A peer-reviewed, fully open-access journal of agriculture and plant science — crop genetics, breeding,
           physiology, nutrition, protection and post-harvest biology. Double-anonymous review by at least two

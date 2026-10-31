@@ -8,7 +8,7 @@ import {
   DECLARATION_LABELS,
   manualArticleSchema,
   type ContributorInput,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import { Alert, Button, Card, Field, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import type { Section } from '@/lib/types';

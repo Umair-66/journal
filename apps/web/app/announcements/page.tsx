@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { PublicAnnouncement } from '@agriome/shared';
+import type { PublicAnnouncement } from '@jbi/shared';
 import { PublicPage } from '@/components/articles';
 import { renderMarkdown } from '@/lib/markdown';
 import { publicGet } from '@/lib/public-api';
@@ -18,7 +18,7 @@ export default async function AnnouncementsPage() {
           <p className="font-sans text-xs text-muted">
             <time dateTime={a.published_on}>{new Date(a.published_on).toLocaleDateString('en-GB', { dateStyle: 'long' })}</time>
           </p>
-          <div className="prose-agriome" dangerouslySetInnerHTML={{ __html: renderMarkdown(a.body_markdown) }} />
+          <div className="prose-jbi" dangerouslySetInnerHTML={{ __html: renderMarkdown(a.body_markdown) }} />
         </section>
       ))}
     </PublicPage>

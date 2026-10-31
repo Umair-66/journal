@@ -9,10 +9,10 @@ import {
 import { countryCodeSchema } from './auth';
 import { orcidSchema } from './orcid';
 
-export const REFERENCE_PATTERN = /^AGR-\d{4}-\d{4,}$/;
+export const REFERENCE_PATTERN = /^JBI-\d{4}-\d{4,}$/;
 
 export function formatReference(year: number, sequence: number): string {
-  return `AGR-${year}-${String(sequence).padStart(4, '0')}`;
+  return `JBI-${year}-${String(sequence).padStart(4, '0')}`;
 }
 
 export function wordCount(text: string): number {

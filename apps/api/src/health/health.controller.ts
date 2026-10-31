@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import type { HealthResponse } from '@agriome/shared';
+import type { HealthResponse } from '@jbi/shared';
 import { Public } from '../auth/decorators';
 
 @Controller('health')

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CookieOptions, Response } from 'express';
-import { SESSION_COOKIE, SESSION_TTL_DAYS, type ApiEnv, type RoleName } from '@agriome/shared';
+import { SESSION_COOKIE, SESSION_TTL_DAYS, type ApiEnv, type RoleName } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import type { RequestMeta } from '../common/request';

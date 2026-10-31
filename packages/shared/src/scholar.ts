@@ -11,7 +11,7 @@
 // repeated tags by name, which would separate each institution from its
 // author; Scholar pairs them by order, so a wrong pairing is worse than none.
 
-export const JOURNAL_TITLE = 'Agriome — Journal of Agricultural Biosciences';
+export const JOURNAL_TITLE = 'Journal of Bioscience Integration';
 export const ARTICLE_LANGUAGE = 'en';
 
 export interface ScholarInput {

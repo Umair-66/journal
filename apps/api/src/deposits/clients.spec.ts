@@ -33,12 +33,12 @@ describe('HttpCrossrefClient', () => {
     );
     vi.stubGlobal('fetch', fetch);
     const client = new HttpCrossrefClient(env({ CROSSREF_USERNAME: 'user', CROSSREF_PASSWORD: 'pass' }));
-    await client.submit('<doi_batch/>', 'agriome-1');
+    await client.submit('<doi_batch/>', 'jbi-1');
     expect(String(fetch.mock.calls[0]![0])).toBe(`${CROSSREF_SANDBOX_URL}/servlet/deposit`);
-    expect(await client.status('agriome-1')).toEqual({ state: 'success', message: 'Successfully added' });
+    expect(await client.status('jbi-1')).toEqual({ state: 'success', message: 'Successfully added' });
     const poll = new URL(String(fetch.mock.calls[1]![0]));
     expect(poll.origin + poll.pathname).toBe(`${CROSSREF_SANDBOX_URL}/servlet/submissionDownload`);
-    expect(poll.searchParams.get('doi_batch_id')).toBe('agriome-1');
+    expect(poll.searchParams.get('doi_batch_id')).toBe('jbi-1');
   });
 
   it('treats an upload page without SUCCESS as a failed send', async () => {

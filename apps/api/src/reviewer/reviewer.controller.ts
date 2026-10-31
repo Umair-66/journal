@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { MAX_UPLOAD_BYTES, respondToInvitationSchema, reviewReportSchema } from '@agriome/shared';
+import { MAX_UPLOAD_BYTES, respondToInvitationSchema, reviewReportSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { passwordResetRequestSchema } from '@agriome/shared';
+import { passwordResetRequestSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input, Page } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';

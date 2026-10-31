@@ -1,6 +1,6 @@
 'use client';
 
-import { CSRF_HEADER } from '@agriome/shared';
+import { CSRF_HEADER } from '@jbi/shared';
 
 export class ApiError extends Error {
   constructor(

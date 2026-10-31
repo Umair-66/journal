@@ -21,7 +21,7 @@ import {
   submissionTypeSchema,
   submitSchema,
   withdrawSchema,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, RequireVerifiedEmail, Roles } from '../auth/decorators';

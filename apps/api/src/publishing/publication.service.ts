@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { articleSlug, missingScholarTags, type ApiEnv, type ArticleKind, type ScholarInput } from '@agriome/shared';
+import { articleSlug, missingScholarTags, type ApiEnv, type ArticleKind, type ScholarInput } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { SettingsService } from '../settings/settings.service';

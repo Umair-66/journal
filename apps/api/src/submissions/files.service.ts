@@ -14,7 +14,7 @@ import {
   type ApiEnv,
   type FileKind,
   type SubmissionFileView,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import { API_ENV } from '../config';

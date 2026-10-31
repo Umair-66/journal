@@ -1,5 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
-import type { RoleName } from '@agriome/shared';
+import type { RoleName } from '@jbi/shared';
 import { Database, type Queryable } from '../db/database';
 import type { RequestMeta } from '../common/request';
 

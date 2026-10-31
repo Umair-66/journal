@@ -18,7 +18,7 @@ import {
   type submissionTypeSchema,
   type submitSchema,
   type withdrawSchema,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';

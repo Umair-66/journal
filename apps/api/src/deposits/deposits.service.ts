@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { articleSlug, JOURNAL_TITLE, type ApiEnv } from '@agriome/shared';
+import { articleSlug, JOURNAL_TITLE, type ApiEnv } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext } from '../auth/auth-context';
 import { API_ENV } from '../config';
@@ -108,7 +108,7 @@ export class DepositsService {
     };
   }
 
-  async crossrefXml(articleId: string, batchId = `agriome-${randomUUID()}`, q: Queryable = this.db): Promise<string> {
+  async crossrefXml(articleId: string, batchId = `jbi-${randomUUID()}`, q: Queryable = this.db): Promise<string> {
     const settings = await this.settings.all(q);
     return crossrefDepositXml(
       {
@@ -130,7 +130,7 @@ export class DepositsService {
   // Builds, validates and sends a deposit. A schema failure is refused (422)
   // and nothing is sent; a send failure is retried by the deposit job.
   async depositCrossref(auth: AuthContext | null, articleId: string): Promise<DepositRow> {
-    const batchId = `agriome-${randomUUID()}`;
+    const batchId = `jbi-${randomUUID()}`;
     const xml = await this.crossrefXml(articleId, batchId);
     const errors = await validateCrossrefXml(xml);
     if (errors.length > 0) {

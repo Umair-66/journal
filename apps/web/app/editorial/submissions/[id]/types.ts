@@ -6,7 +6,7 @@ import type {
   ReviewStatus,
   SubmissionFileView,
   SubmissionStage,
-} from '@agriome/shared';
+} from '@jbi/shared';
 
 // Mirrors EditorialService.view in apps/api. Editors only.
 export interface EditorAssignment {

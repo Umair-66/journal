@@ -20,7 +20,7 @@ import {
   registerSchema,
   tokenSchema,
   totpCodeSchema,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { requestMeta, type ApiRequest } from '../common/request';

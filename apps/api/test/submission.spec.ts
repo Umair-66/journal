@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { REFERENCE_PATTERN } from '@agriome/shared';
+import { REFERENCE_PATTERN } from '@jbi/shared';
 import { allDocxText, makeDocx, PDF_BYTES, PNG_BYTES } from './docx';
 import { contributor, DECLARATIONS, draft, FULL_CHECKLIST, submitted } from './fixtures';
 import { auditActions, createTestApp, createUser, loginAs, sectionId, type TestApp } from './helpers';
@@ -208,7 +208,7 @@ describe('files', () => {
       metadata_scrubbed_at: Date | null;
       scrub_report: { removed_parts: string[]; original_sha256: string };
     }>('SELECT * FROM submission_files WHERE public_id = $1', [res.body.id]);
-    const stored = await t.storage.get('agriome-private', row!.storage_key);
+    const stored = await t.storage.get(process.env.S3_BUCKET_PRIVATE!, row!.storage_key);
 
     expect(await allDocxText(stored)).not.toContain('Farah Siddiqui');
     expect(await allDocxText(stored)).not.toContain('Siddiqui Lab');
@@ -308,12 +308,12 @@ describe('files', () => {
 });
 
 describe('references', () => {
-  it('numbers submissions AGR-YYYY-NNNN, consecutively within the year', async () => {
+  it('numbers submissions JBI-YYYY-NNNN, consecutively within the year', async () => {
     const { user, agent } = await loginAs(t);
     const a = await submitted(t, agent, user);
     const b = await submitted(t, agent, user);
-    const [, yearA, nA] = /^AGR-(\d{4})-(\d{4,})$/.exec(a.reference)!;
-    const [, yearB, nB] = /^AGR-(\d{4})-(\d{4,})$/.exec(b.reference)!;
+    const [, yearA, nA] = /^JBI-(\d{4})-(\d{4,})$/.exec(a.reference)!;
+    const [, yearB, nB] = /^JBI-(\d{4})-(\d{4,})$/.exec(b.reference)!;
     expect(yearA).toBe(String(new Date().getUTCFullYear()));
     expect(yearB).toBe(yearA);
     expect(Number(nB)).toBe(Number(nA) + 1);
@@ -333,7 +333,7 @@ describe('references', () => {
   it('keeps sequential ids out of URLs', async () => {
     const { agent } = await loginAs(t);
     await agent.get('/submissions/1').expect(400);
-    await agent.get('/submissions/AGR-2026-0001').expect(400);
+    await agent.get('/submissions/JBI-2026-0001').expect(400);
   });
 });
 
@@ -399,14 +399,14 @@ describe('signed URLs from S3', () => {
     const { S3Storage } = await import('../src/storage/storage.service');
     const { parseApiEnv } = await import('../src/config');
     const url = await new S3Storage(parseApiEnv(process.env)).signedGetUrl(
-      'agriome-private',
+      'jbi-private',
       'submissions/x/y.docx',
       'paper.docx',
     );
     const parsed = new URL(url);
     expect(parsed.searchParams.get('X-Amz-Expires')).toBe('900');
     expect(parsed.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/);
-    expect(parsed.pathname).toBe('/agriome-private/submissions/x/y.docx');
+    expect(parsed.pathname).toBe('/jbi-private/submissions/x/y.docx');
   });
 });
 

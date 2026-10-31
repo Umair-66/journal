@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import nodemailer from 'nodemailer';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { MAIL_TRANSPORT, MailerService, type MailTransport } from './mailer.service';
 import { NotifyService } from './notify.service';

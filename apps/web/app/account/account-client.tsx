@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { profileUpdateSchema, type MeResponse } from '@agriome/shared';
+import { profileUpdateSchema, type MeResponse } from '@jbi/shared';
 import { Alert, Button, Field, Input, Table, Textarea, formatDate } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { useAction } from '@/lib/use-action';

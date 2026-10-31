@@ -17,7 +17,7 @@ require DATABASE_URL S3_BUCKET_PRIVATE S3_BUCKET_PUBLIC
 
 export BACKUP_DIR="${BACKUP_DIR:-$(mktemp -d)}"
 "$here/backup.sh"
-backup="$(ls -1d "$BACKUP_DIR"/agriome-* | sort | tail -n 1)"
+backup="$(ls -1d "$BACKUP_DIR"/jbi-* | sort | tail -n 1)"
 
 source_url="$DATABASE_URL"
 base="${source_url%/*}"

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { NOTICE_KINDS, NOTICE_LABELS, type ArticleKind } from '@agriome/shared';
+import { NOTICE_KINDS, NOTICE_LABELS, type ArticleKind } from '@jbi/shared';
 import { AdminAction } from '@/components/admin-action';
 import { AdminUpload } from '@/components/admin-upload';
 import { Badge, Table, formatDate, label } from '@/components/ui';
@@ -47,7 +47,7 @@ export default async function AdminArticlesPage({ searchParams }: { searchParams
       <ManualEntry sections={sections} />
       <form method="get" className="font-sans text-sm">
         <input name="q" defaultValue={q} placeholder="Title, DOI or reference" className="rounded border border-stone px-2 py-1" />{' '}
-        <button className="rounded bg-field px-3 py-1 text-white">Search</button>
+        <button className="rounded bg-field px-3 py-1 text-sheet">Search</button>
       </form>
       <Table head={['Article', 'DOI', 'Issue', 'Published', 'Status', 'Deposits', 'Actions']}>
         {rows.map((a) => (

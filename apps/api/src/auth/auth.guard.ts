@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
-import { SESSION_COOKIE, type RoleName } from '@agriome/shared';
+import { SESSION_COOKIE, type RoleName } from '@jbi/shared';
 import { requestMeta, type ApiRequest } from '../common/request';
 import { hasRole, mfaRequired } from './auth-context';
 import {

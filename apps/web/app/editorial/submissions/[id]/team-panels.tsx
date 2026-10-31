@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { inviteByEmailSchema, noteSchema } from '@agriome/shared';
+import { inviteByEmailSchema, noteSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input, Table, Textarea, formatDate, label } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';
@@ -173,7 +173,7 @@ export function Notes({ submission: s }: { submission: EditorSubmission }) {
       </form>
       <ol className="space-y-1 text-sm">
         {timeline.map((e, i) => (
-          <li key={i} className={e.note ? 'rounded bg-yellow-50 px-2 py-1' : ''}>
+          <li key={i} className={e.note ? 'rounded bg-wheat/10 px-2 py-1' : ''}>
             <span className="text-muted">{formatDate(e.at)}</span> — {e.who}: {e.note ? e.what : <code className="text-xs">{e.what}</code>}
           </li>
         ))}

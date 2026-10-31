@@ -2,7 +2,7 @@
 # Restores a backup made by backup.sh: the database into an EMPTY database,
 # then both buckets.
 #
-#   scripts/restore.sh backups/agriome-20261028T020000Z
+#   scripts/restore.sh backups/jbi-20261028T020000Z
 #
 # DATABASE_URL names the target database, which must exist and be empty —
 # restore never overwrites a live journal. S3_* name the target storage.

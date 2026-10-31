@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import type { issueCreateSchema, issueOrderSchema, issueUpdateSchema } from '@agriome/shared';
+import type { issueCreateSchema, issueOrderSchema, issueUpdateSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import { AdminAudit } from '../admin/admin-audit';
 import type { AuthContext } from '../auth/auth-context';

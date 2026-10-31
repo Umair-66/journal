@@ -2,7 +2,7 @@
 // enrolled in MFA, so a demo can run without an authenticator app.
 // Refuses to run when NODE_ENV=production.
 //
-//   pnpm --filter @agriome/api totp --email editor@example.org
+//   pnpm --filter @jbi/api totp --email editor@example.org
 import { parseArgs } from 'node:util';
 import { authenticator } from 'otplib';
 import pg from 'pg';

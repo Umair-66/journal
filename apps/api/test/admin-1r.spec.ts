@@ -117,7 +117,7 @@ describe('editorial board', () => {
     const res = await admin.post(`/admin/board/${m.body.id}/photo`).field('justification', WHY).attach('file', PNG_BYTES, 'me.png').expect(201);
     expect(res.body.photo_url).toMatch(new RegExp(`^${process.env.PUBLIC_FILES_URL}/board/.+\\.png$`));
     const key = res.body.photo_url.slice(String(process.env.PUBLIC_FILES_URL).length + 1);
-    expect(await t.storage.get('agriome-public', key)).toEqual(PNG_BYTES);
+    expect(await t.storage.get(process.env.S3_BUCKET_PUBLIC!, key)).toEqual(PNG_BYTES);
     await admin.post(`/admin/board/${m.body.id}/photo`).field('justification', WHY).attach('file', PDF_BYTES, 'me.png').expect(422);
     await admin.post(`/admin/board/${m.body.id}/photo`).field('justification', WHY).attach('file', PDF_BYTES, 'me.pdf').expect(422);
     expect(await auditActions(t.db, m.body.id)).toContain('admin.board_photo_uploaded');
@@ -200,7 +200,7 @@ describe('articles entered by hand', () => {
 
   it('enters an article that is not the admin’s own submission and needs no production', async () => {
     const res = await enter().expect(201);
-    expect(res.body.reference).toMatch(/^AGR-\d{4}-\d{4,}$/);
+    expect(res.body.reference).toMatch(/^JBI-\d{4}-\d{4,}$/);
     const row = await t.db.one<{ stage: string; entered_manually: boolean; submitter_id: string }>(
       `SELECT s.stage, a.entered_manually, s.submitter_id FROM articles a JOIN submissions s ON s.id = a.submission_id WHERE a.id = $1`,
       [res.body.id],

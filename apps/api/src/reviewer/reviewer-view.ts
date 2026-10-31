@@ -1,4 +1,4 @@
-import type { ArticleType, FileKind, Recommendation, ReviewStatus } from '@agriome/shared';
+import type { ArticleType, FileKind, Recommendation, ReviewStatus } from '@jbi/shared';
 
 // What a reviewer sees of a manuscript.
 //

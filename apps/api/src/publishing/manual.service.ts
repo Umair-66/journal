@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { formatReference, IN_HOUSE_ROLES, type ApiEnv, type manualArticleSchema } from '@agriome/shared';
+import { formatReference, IN_HOUSE_ROLES, type ApiEnv, type manualArticleSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import { AdminAudit } from '../admin/admin-audit';
 import type { AuthContext } from '../auth/auth-context';

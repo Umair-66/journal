@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { SiteInfo } from '@agriome/shared';
+import type { SiteInfo } from '@jbi/shared';
 import { PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 

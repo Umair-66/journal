@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REQUIRED_SCHOLAR_TAGS, type PublicArticle } from '@agriome/shared';
+import { REQUIRED_SCHOLAR_TAGS, type PublicArticle } from '@jbi/shared';
 
 vi.mock('server-only', () => ({}));
 
@@ -24,14 +24,14 @@ function fixtureTagSet(): string[] {
 }
 
 const article: PublicArticle = {
-  slug: 'agriome.v1i1.1',
+  slug: 'jbi.v1i1.1',
   kind: 'article',
   title: 'Heat tolerance loci in wheat',
   authors: [
     { given_name: 'Ayesha', family_name: 'Malik', affiliation: 'UAF', orcid: '0000-0002-1825-0097', is_corresponding: true },
     { given_name: 'Bilal', family_name: 'Ahmed', affiliation: 'NIAB', orcid: '0000-0002-1694-233X', is_corresponding: false },
   ],
-  doi: '10.XXXXX/agriome.v1i1.1',
+  doi: '10.XXXXX/jbi.v1i1.1',
   published_at: '2026-09-01T00:00:00Z',
   section: 'Crop genetics and genomics',
   article_type: 'research_article',
@@ -47,7 +47,7 @@ const article: PublicArticle = {
   year: 2026,
   received_at: '2026-05-01T00:00:00Z',
   accepted_at: '2026-08-01T00:00:00Z',
-  galley_url: 'http://localhost:9000/agriome-public/galleys/28aa8181-3c1c-4a39-8c4e-7d2f2b0d9a11.pdf',
+  galley_url: 'http://localhost:9000/jbi-public/galleys/28aa8181-3c1c-4a39-8c4e-7d2f2b0d9a11.pdf',
   declarations: null,
   retracted_at: null,
   concern_at: null,
@@ -66,7 +66,7 @@ beforeEach(() => {
     vi.fn(async (input: URL | string) => {
       const path = new URL(String(input)).pathname;
       if (path === '/public/site') return Response.json({ issn_online: '0000-0000', issn_print: '0000-0000', policies: [], sections: [] });
-      if (path === '/public/articles/agriome.v1i1.1') return Response.json(current);
+      if (path === '/public/articles/jbi.v1i1.1') return Response.json(current);
       return new Response('not found', { status: 404 });
     }),
   );
@@ -80,7 +80,7 @@ afterEach(() => {
 // The page's metadata, flattened back into the <meta> tags Next renders.
 async function emitted(): Promise<[string, string][]> {
   const { generateMetadata } = await import('../app/articles/[slug]/page');
-  const meta = await generateMetadata({ params: Promise.resolve({ slug: 'agriome.v1i1.1' }) });
+  const meta = await generateMetadata({ params: Promise.resolve({ slug: 'jbi.v1i1.1' }) });
   return Object.entries(meta.other ?? {}).flatMap(([name, v]) => (Array.isArray(v) ? v : [v]).map((c) => [name, String(c)] as [string, string]));
 }
 
@@ -117,11 +117,11 @@ describe('Google Scholar citation_* tags on the article page', () => {
     const one = (n: string) => tags.filter(([name]) => name === n).map(([, c]) => c);
     expect(one('citation_author')).toEqual(['Malik, Ayesha', 'Ahmed, Bilal']); // one per contributor, in order
     expect(one('citation_publication_date')).toEqual(['2026/09/01']);
-    expect(one('citation_journal_title')).toEqual(['Agriome — Journal of Agricultural Biosciences']);
+    expect(one('citation_journal_title')).toEqual(['Journal of Bioscience Integration']);
     expect(one('citation_issn')).toEqual(['0000-0000']); // the placeholder, never an invented number
-    expect(one('citation_doi')).toEqual(['10.XXXXX/agriome.v1i1.1']);
+    expect(one('citation_doi')).toEqual(['10.XXXXX/jbi.v1i1.1']);
     expect(one('citation_language')).toEqual(['en']);
-    expect(one('citation_abstract_html_url')).toEqual(['http://web.test/articles/agriome.v1i1.1']);
+    expect(one('citation_abstract_html_url')).toEqual(['http://web.test/articles/jbi.v1i1.1']);
     expect([one('citation_volume'), one('citation_issue'), one('citation_firstpage'), one('citation_lastpage')]).toEqual([['1'], ['1'], ['1'], ['12']]);
   });
 
@@ -129,7 +129,7 @@ describe('Google Scholar citation_* tags on the article page', () => {
     const [pdf] = (await emitted()).filter(([n]) => n === 'citation_pdf_url').map(([, c]) => c);
     const url = new URL(pdf!);
     expect(url.protocol).toMatch(/^https?:$/);
-    expect(url.pathname).toMatch(/^\/agriome-public\/galleys\/[0-9a-f-]{36}\.pdf$/);
+    expect(url.pathname).toMatch(/^\/jbi-public\/galleys\/[0-9a-f-]{36}\.pdf$/);
   });
 
   it('an online-first article carries every required tag but no volume, issue or pages', async () => {

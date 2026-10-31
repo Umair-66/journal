@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { auditQuerySchema, ROLE_ADMIN_ROLES } from '@agriome/shared';
+import { auditQuerySchema, ROLE_ADMIN_ROLES } from '@jbi/shared';
 import type { z } from 'zod';
 import { Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
@@ -65,7 +65,7 @@ export class AdminAuditController {
     const lines = [header.join(','), ...rows.map((r) => header.map((h) => cell(r[h as keyof typeof r])).join(','))];
     res.set({
       'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="agriome-audit-${new Date().toISOString().slice(0, 10)}.csv"`,
+      'content-disposition': `attachment; filename="jbi-audit-${new Date().toISOString().slice(0, 10)}.csv"`,
       'cache-control': 'no-store',
     });
     res.send(lines.join('\r\n'));

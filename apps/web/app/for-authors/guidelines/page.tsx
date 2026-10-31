@@ -16,7 +16,7 @@ export default async function GuidelinesPage() {
         <Link href="/for-authors/submission-checklist">Submission checklist</Link>
         <Link href="/submit">Submit a manuscript</Link>
       </p>
-      <div className="prose-agriome" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body_markdown) }} />
+      <div className="prose-jbi" dangerouslySetInnerHTML={{ __html: renderMarkdown(page.body_markdown) }} />
     </PublicPage>
   );
 }

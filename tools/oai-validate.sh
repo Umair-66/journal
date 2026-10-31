@@ -29,7 +29,7 @@ if [ -n "$IDENTIFIER" ]; then fetch record "verb=GetRecord&metadataPrefix=oai_dc
 # strict wildcards: a wrapper schema imports every namespace that appears
 # inside them so xmllint validates those parts too.
 cat > "$WORK/all.xsd" <<'XSD'
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:agriome:validation">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:jbi:validation">
   <xs:import namespace="http://www.openarchives.org/OAI/2.0/" schemaLocation="OAI-PMH.xsd"/>
   <xs:import namespace="http://www.openarchives.org/OAI/2.0/oai_dc/" schemaLocation="oai_dc.xsd"/>
   <xs:import namespace="http://www.openarchives.org/OAI/2.0/oai-identifier" schemaLocation="oai-identifier.xsd"/>

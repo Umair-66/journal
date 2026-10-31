@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicArticle, SiteInfo } from '@agriome/shared';
+import type { PublicArticle, SiteInfo } from '@jbi/shared';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => '' }) }));
-vi.mock('next/font/google', () => ({ Spectral: () => ({ variable: 'font-a' }), Archivo: () => ({ variable: 'font-b' }) }));
+vi.mock('next/font/google', () => ({ Literata: () => ({ variable: 'font-a' }), IBM_Plex_Sans: () => ({ variable: 'font-b' }) }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh() {}, push() {} }),
@@ -29,11 +29,11 @@ const site: SiteInfo = {
 };
 
 const article: PublicArticle = {
-  slug: 'agriome.v1i2.3',
+  slug: 'jbi.v1i2.3',
   kind: 'article',
   title: 'Heat tolerance loci in wheat',
   authors: [{ given_name: 'Ayesha', family_name: 'Malik', affiliation: 'UAF', orcid: '0000-0002-1825-0097', is_corresponding: true }],
-  doi: '10.XXXXX/agriome.v1i2.3',
+  doi: '10.XXXXX/jbi.v1i2.3',
   published_at: '2026-09-01T00:00:00Z',
   section: 'Crop genetics and genomics',
   article_type: 'research_article',
@@ -62,11 +62,11 @@ let routes: Record<string, unknown>;
 beforeEach(() => {
   routes = {
     '/public/site': site,
-    '/public/articles/agriome.v1i2.3': article,
+    '/public/articles/jbi.v1i2.3': article,
     '/public/announcements': [{ id: 'n1', title: 'Call for papers', body_markdown: 'Submit by **March**.', published_on: '2026-10-01' }],
     '/public/board-members': [
       { role_group: 'Associate Editor', name: 'Dr Second', degrees: null, affiliation: 'NIAB', country: '', orcid: null, expertise: '', bio: '', profile_url: '', photo_url: null },
-      { role_group: 'Editor-in-Chief', name: 'Dr First', degrees: 'PhD', affiliation: 'CUHK', country: 'China', orcid: null, expertise: 'Genomics', bio: '', profile_url: 'https://example.org/first', photo_url: 'http://files.test/agriome-public/board/a.png' },
+      { role_group: 'Editor-in-Chief', name: 'Dr First', degrees: 'PhD', affiliation: 'CUHK', country: 'China', orcid: null, expertise: 'Genomics', bio: '', profile_url: 'https://example.org/first', photo_url: 'http://files.test/jbi-public/board/a.png' },
     ],
     '/auth/me': null,
   };
@@ -85,10 +85,10 @@ afterEach(() => {
 describe('Phase 1R public pages', () => {
   it('article page: cite in APA and BibTeX, with a RIS download; no placeholder ISSN cited', async () => {
     const Page = (await import('../app/articles/[slug]/page')).default;
-    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ slug: 'agriome.v1i2.3' }) }));
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ slug: 'jbi.v1i2.3' }) }));
     expect(html).toContain('Cite this article');
     expect(html).toContain('Malik, A. (2026). Heat tolerance loci in wheat.');
-    expect(html).toContain('1(2), 11–24. https://doi.org/10.XXXXX/agriome.v1i2.3');
+    expect(html).toContain('1(2), 11–24. https://doi.org/10.XXXXX/jbi.v1i2.3');
     expect(html).toContain('@article{malik2026heat');
     expect(html).toContain('data:application/x-research-info-systems');
     expect(html).not.toContain('SN  - 0000-0000');

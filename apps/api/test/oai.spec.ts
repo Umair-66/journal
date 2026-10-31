@@ -94,7 +94,7 @@ describe('Identify', () => {
   it('describes the repository', async () => {
     const { doc } = await oai('verb=Identify');
     expect(doc.Identify).toMatchObject({
-      repositoryName: 'AGRIOME — Journal of Agricultural Biosciences',
+      repositoryName: 'Journal of Bioscience Integration',
       baseURL: `${process.env.WEB_URL}/oai`,
       protocolVersion: 2,
       deletedRecord: 'persistent',

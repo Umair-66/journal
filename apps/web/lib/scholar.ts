@@ -1,5 +1,5 @@
 import 'server-only';
-import { scholarTags, type PublicArticle, type ScholarTag } from '@agriome/shared';
+import { scholarTags, type PublicArticle, type ScholarTag } from '@jbi/shared';
 import { webEnv } from './env';
 import { siteInfo } from './public-api';
 

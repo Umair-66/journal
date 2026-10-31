@@ -26,7 +26,7 @@ require DATABASE_URL S3_ENDPOINT S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_BUCKET
 BACKUP_DIR="${BACKUP_DIR:-./backups}"
 BACKUP_KEEP="${BACKUP_KEEP:-14}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-out="$BACKUP_DIR/agriome-$stamp"
+out="$BACKUP_DIR/jbi-$stamp"
 mkdir -p "$out/buckets"
 out="$(cd "$out" && pwd)"
 
@@ -51,7 +51,7 @@ done
 cat "$out/manifest.txt"
 
 # Keep the newest BACKUP_KEEP backups.
-ls -1d "$BACKUP_DIR"/agriome-* 2>/dev/null | sort | head -n -"$BACKUP_KEEP" | while read -r old; do
+ls -1d "$BACKUP_DIR"/jbi-* 2>/dev/null | sort | head -n -"$BACKUP_KEEP" | while read -r old; do
   log "removing old backup $old"
   rm -rf "$old"
 done

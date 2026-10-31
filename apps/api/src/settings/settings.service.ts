@@ -1,5 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
-import { DEFAULT_REVIEW_MODEL, REVIEW_MODELS, type ReviewModel } from '@agriome/shared';
+import { DEFAULT_REVIEW_MODEL, REVIEW_MODELS, type ReviewModel } from '@jbi/shared';
 import { Database, type Queryable } from '../db/database';
 
 // journal_settings, read on demand. Few rows, rarely changed: no cache, so an

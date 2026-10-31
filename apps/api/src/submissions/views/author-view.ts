@@ -5,7 +5,7 @@ import type {
   DecisionKind,
   SubmissionFileView,
   SubmissionStage,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import { Database } from '../../db/database';
 import type { SubmissionRow } from '../access.service';
 import { FilesService, toFileView } from '../files.service';

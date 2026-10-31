@@ -113,7 +113,7 @@ describe('users', () => {
       .expect(201);
     await expectAudit(res.body.id, 'admin.user_created');
     const mail = t.mail.to(email).at(-1)!;
-    expect(mail.subject).toBe('Your Agriome account');
+    expect(mail.subject).toBe('Your JBI account');
     const token = new URL(t.mail.lastLink(email)).searchParams.get('token');
     await t.http().post('/auth/password-reset').send({ token, password: PASSWORD }).expect(204);
     const agent = t.agent();

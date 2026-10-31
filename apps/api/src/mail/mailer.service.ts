@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { SendMailOptions } from 'nodemailer';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 
@@ -46,7 +46,7 @@ export class MailerService {
 
     try {
       const info = await this.transport.sendMail({
-        from: { name: 'Agriome', address: this.env.MAIL_FROM },
+        from: { name: 'Journal of Bioscience Integration', address: this.env.MAIL_FROM },
         to: mail.to,
         subject: mail.subject,
         text: mail.text,

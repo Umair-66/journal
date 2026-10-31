@@ -33,7 +33,7 @@ export default async function setup(): Promise<void> {
     await client.end();
   }
 
-  execFileSync('pnpm', ['--silent', '--filter', '@agriome/db', 'migrate'], {
+  execFileSync('pnpm', ['--silent', '--filter', '@jbi/db', 'migrate'], {
     cwd: resolve(__dirname, '../../..'),
     env: { ...process.env, DATABASE_URL: url },
     stdio: 'inherit',

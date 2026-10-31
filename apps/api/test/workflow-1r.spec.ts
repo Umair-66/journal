@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { checklistFor } from '@agriome/shared';
+import { checklistFor } from '@jbi/shared';
 import { makeDocx, PDF_BYTES } from './docx';
 import {
   DECLARATIONS,
@@ -441,7 +441,7 @@ describe('review attachments', () => {
     );
     expect(stored!.metadata_scrubbed_at).not.toBeNull();
     const { allDocxText } = await import('./docx');
-    expect(await allDocxText(await t.storage.get('agriome-private', stored!.storage_key))).not.toContain(r.user.family_name);
+    expect(await allDocxText(await t.storage.get(process.env.S3_BUCKET_PRIVATE!, stored!.storage_key))).not.toContain(r.user.family_name);
     expect(await auditActions(t.db, w.id)).toEqual(expect.arrayContaining(['review.attachment_uploaded', 'review.attachment_removed']));
   });
 

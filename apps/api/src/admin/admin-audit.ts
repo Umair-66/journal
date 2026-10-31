@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ROLE_ADMIN_ROLES } from '@agriome/shared';
+import { ROLE_ADMIN_ROLES } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import type { Queryable } from '../db/database';

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
-import { checklistFor, contactSchema } from '@agriome/shared';
+import { checklistFor, contactSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import { Public } from '../auth/decorators';
 import { RateLimit } from '../common/rate-limit';

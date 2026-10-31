@@ -36,12 +36,12 @@ export function Field({
       <span className="block text-sm font-medium">{label}</span>
       {children}
       {hint && <span className="block text-xs text-muted">{hint}</span>}
-      {error && <span className="block text-sm text-red-700">{error}</span>}
+      {error && <span className="block text-sm text-danger">{error}</span>}
     </label>
   );
 }
 
-const control = 'w-full rounded border border-stone bg-white px-2 py-1';
+const control = 'w-full rounded border border-stone bg-sheet px-2 py-1';
 
 export function Input(props: ComponentProps<'input'>) {
   return <input {...props} className={`${control} ${props.className ?? ''}`} />;
@@ -57,9 +57,9 @@ export function Select(props: ComponentProps<'select'>) {
 
 export function Button({ variant = 'primary', ...props }: ComponentProps<'button'> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   const styles = {
-    primary: 'bg-field text-white',
-    secondary: 'border border-field text-field bg-white',
-    danger: 'bg-red-700 text-white',
+    primary: 'bg-field text-sheet',
+    secondary: 'border border-field text-field bg-sheet',
+    danger: 'bg-danger text-sheet',
   }[variant];
   return (
     <button
@@ -71,9 +71,9 @@ export function Button({ variant = 'primary', ...props }: ComponentProps<'button
 
 export function Alert({ kind = 'error', children }: { kind?: 'error' | 'info' | 'success'; children: ReactNode }) {
   const styles = {
-    error: 'border-red-300 bg-red-50 text-red-800',
-    info: 'border-wheat bg-yellow-50 text-ink',
-    success: 'border-green-300 bg-green-50 text-green-900',
+    error: 'border-danger/40 bg-danger/10 text-danger',
+    info: 'border-wheat bg-wheat/10 text-ink',
+    success: 'border-leaf/40 bg-leaf/10 text-leaf',
   }[kind];
   return <div role={kind === 'error' ? 'alert' : 'status'} className={`rounded border px-3 py-2 text-sm ${styles}`}>{children}</div>;
 }

@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { authenticator } from 'otplib';
 import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent';
-import type { RoleName } from '@agriome/shared';
+import type { RoleName } from '@jbi/shared';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { encryptSecret, hashPassword } from '../src/auth/crypto';

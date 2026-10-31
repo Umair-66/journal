@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'agriome_session=x' }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'jbi_session=x' }) }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh() {}, push() {} }),
@@ -18,7 +18,7 @@ const me = {
 };
 
 const author = {
-  id, reference: 'AGR-2026-0011', stage: 'under_review', section: { id: 1, title: 'Plant protection' }, article_type: 'research_article',
+  id, reference: 'JBI-2026-0011', stage: 'under_review', section: { id: 1, title: 'Plant protection' }, article_type: 'research_article',
   subtopic: null, title: 'Stem rust resistance', abstract: 'We mapped Sr genes.', keywords: ['rust'], current_round: 1,
   submitted_at: '2026-10-01T00:00:00Z', withdrawn_at: null, contributors: [], declarations: {}, files: [], missing: [], decisions: [],
   reviews: [
@@ -33,7 +33,7 @@ const author = {
 };
 
 const editor = {
-  id, reference: 'AGR-2026-0011', stage: 'under_review', section: { id: 1, title: 'Plant protection' }, article_type: 'research_article',
+  id, reference: 'JBI-2026-0011', stage: 'under_review', section: { id: 1, title: 'Plant protection' }, article_type: 'research_article',
   subtopic: null, title: 'Stem rust resistance', abstract: 'We mapped Sr genes.', keywords: ['rust'], current_round: 1,
   submitted_at: '2026-10-01T00:00:00Z', is_in_house: false, handling_editor: { id: 'e1', name: 'Hina Editor' },
   withdrawn_at: null, withdrawal_reason: null,

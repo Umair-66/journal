@@ -1,5 +1,5 @@
 import { Controller, ForbiddenException, Get, Injectable, Param } from '@nestjs/common';
-import { roleNameSchema, type RoleName } from '@agriome/shared';
+import { roleNameSchema, type RoleName } from '@jbi/shared';
 import { type AuthContext, editorSections, hasRole } from '../auth/auth-context';
 import { Auth } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';

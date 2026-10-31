@@ -1,4 +1,4 @@
-# Agriome — project documents
+# Journal of Bioscience Integration (JBI) — project documents
 
 Drop this folder's contents into the repository root. Claude Code reads
 `CLAUDE.md` first; it points at the other two.
@@ -12,7 +12,7 @@ Drop this folder's contents into the repository root. Claude Code reads
 Suggested layout:
 
 ```
-agriome/
+jbi/
 ├── CLAUDE.md               ← next step; tells Claude Code how to use the two docs
 ├── REQUIREMENTS.md
 ├── DELIVERY_PLAN.md

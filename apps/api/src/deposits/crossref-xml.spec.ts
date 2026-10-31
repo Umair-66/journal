@@ -9,19 +9,19 @@ import { crossrefDepositXml, type CrossrefArticle, type CrossrefBatch } from './
 // (rightly) refused by the schema's DOI pattern, so it can never be deposited.
 
 const batch: CrossrefBatch = {
-  batchId: 'agriome-6f1c1d1e-2b0a-4a4e-9d55-1f6a2b7c8d90',
+  batchId: 'jbi-6f1c1d1e-2b0a-4a4e-9d55-1f6a2b7c8d90',
   timestamp: new Date('2026-10-28T10:00:00Z'),
-  depositorName: 'Agriome',
+  depositorName: 'JBI',
   depositorEmail: 'noreply@agriome.org',
   registrant: '[Publisher name]',
-  journalTitle: 'Agriome — Journal of Agricultural Biosciences',
+  journalTitle: 'Journal of Bioscience Integration',
   issnOnline: '0000-0000',
   issnPrint: '0000-0000',
 };
 
 const article: CrossrefArticle = {
-  doi: '10.5555/agriome.v1i1.1',
-  resourceUrl: 'https://agriome.org/articles/agriome.v1i1.1',
+  doi: '10.5555/jbi.v1i1.1',
+  resourceUrl: 'https://agriome.org/articles/jbi.v1i1.1',
   title: 'Heat tolerance loci in wheat & barley <landraces>',
   abstract: 'We mapped heat tolerance loci across 300 landraces.',
   contributors: [
@@ -31,7 +31,7 @@ const article: CrossrefArticle = {
   publishedAt: new Date('2026-09-01T00:00:00Z'),
   volume: 1,
   issue: 1,
-  issueDoi: '10.5555/agriome.v1i1',
+  issueDoi: '10.5555/jbi.v1i1',
   issueUrl: 'https://agriome.org/issues/1/1',
   firstPage: 1,
   lastPage: 14,
@@ -46,14 +46,14 @@ describe('Crossref deposit XML (schema 5.3.1)', () => {
   it('validates for an online-first article with no issue or pages, and for a notice with no authors', async () => {
     const onlineFirst = { ...article, volume: null, issue: null, issueDoi: null, issueUrl: null, firstPage: null, lastPage: null };
     expect(await validateCrossrefXml(crossrefDepositXml(batch, onlineFirst))).toEqual([]);
-    const notice = { ...article, doi: '10.5555/agriome.v1i1.1.r', title: 'Retraction: Heat tolerance loci', contributors: [], abstract: null };
+    const notice = { ...article, doi: '10.5555/jbi.v1i1.1.r', title: 'Retraction: Heat tolerance loci', contributors: [], abstract: null };
     expect(await validateCrossrefXml(crossrefDepositXml(batch, notice))).toEqual([]);
   }, 60_000);
 
   it('carries the DOI, landing page, authors with ORCID, pages, licence and the batch id', () => {
     const xml = crossrefDepositXml(batch, article);
-    expect(xml).toContain('<doi_batch_id>agriome-6f1c1d1e-2b0a-4a4e-9d55-1f6a2b7c8d90</doi_batch_id>');
-    expect(xml).toContain('<doi>10.5555/agriome.v1i1.1</doi><resource>https://agriome.org/articles/agriome.v1i1.1</resource>');
+    expect(xml).toContain('<doi_batch_id>jbi-6f1c1d1e-2b0a-4a4e-9d55-1f6a2b7c8d90</doi_batch_id>');
+    expect(xml).toContain('<doi>10.5555/jbi.v1i1.1</doi><resource>https://agriome.org/articles/jbi.v1i1.1</resource>');
     expect(xml).toContain('<person_name sequence="first" contributor_role="author"><given_name>Ayesha</given_name><surname>Malik</surname>');
     expect(xml).toContain('<ORCID authenticated="false">https://orcid.org/0000-0002-1825-0097</ORCID>');
     expect(xml).toContain('<pages><first_page>1</first_page><last_page>14</last_page></pages>');
@@ -64,8 +64,8 @@ describe('Crossref deposit XML (schema 5.3.1)', () => {
   });
 
   it('refuses the placeholder prefix: nothing with 10.XXXXX can be deposited', async () => {
-    const errors = await validateCrossrefXml(crossrefDepositXml(batch, { ...article, doi: '10.XXXXX/agriome.v1i1.1' }));
-    expect(errors.join(' ')).toContain("The value '10.XXXXX/agriome.v1i1.1' is not accepted by the pattern");
+    const errors = await validateCrossrefXml(crossrefDepositXml(batch, { ...article, doi: '10.XXXXX/jbi.v1i1.1' }));
+    expect(errors.join(' ')).toContain("The value '10.XXXXX/jbi.v1i1.1' is not accepted by the pattern");
   }, 60_000);
 
   it('is refused by the schema when a required element is missing', async () => {

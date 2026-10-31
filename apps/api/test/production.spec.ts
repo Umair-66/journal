@@ -111,7 +111,7 @@ describe('copyediting and proofing', () => {
     const prod = await w.editorAgent.get(`/production/submissions/${w.id}`).expect(200);
     expect(prod.body.stage).toBe('scheduled');
     expect(prod.body.article.galley_url).toBe(`${process.env.PUBLIC_FILES_URL}/galleys/${prod.body.article.id}.pdf`);
-    expect(t.storage.objects.get(`agriome-public/galleys/${prod.body.article.id}.pdf`)?.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(t.storage.objects.get(`${process.env.S3_BUCKET_PUBLIC}/galleys/${prod.body.article.id}.pdf`)?.body.subarray(0, 5).toString()).toBe('%PDF-');
     expect(prod.body.publishable).toMatchObject({ ok: false, failed: ['doi'] }); // not in an issue yet
 
     const actions = (await t.db.query<{ action: string }>(`SELECT action FROM audit_events WHERE subject_id = $1 AND action LIKE 'production.%' ORDER BY id`, [w.id])).rows.map((r) => r.action);
@@ -177,7 +177,7 @@ describe('production guard', () => {
 });
 
 describe('DOIs and issue assembly', () => {
-  it('mints 10.PREFIX/agriome.v{volume}i{issue}.{n} on assignment, never reusing a number', async () => {
+  it('mints 10.PREFIX/jbi.v{volume}i{issue}.{n} on assignment, never reusing a number', async () => {
     const issue = await newIssue();
     const a1 = await createArticle(t.db, { published: false });
     const a2 = await createArticle(t.db, { published: false });
@@ -187,16 +187,16 @@ describe('DOIs and issue assembly', () => {
     await admin.post(`/admin/issues/${issue.id}/articles`).send({ article_id: a1.id, justification: WHY }).expect(204);
     await admin.post(`/admin/issues/${issue.id}/articles`).send({ article_id: a2.id, justification: WHY }).expect(204);
     const rows = (await t.db.query<{ id: string; doi: string; slug: string }>('SELECT id, doi, slug FROM articles WHERE id = ANY($1) ORDER BY doi', [[a1.id, a2.id]])).rows;
-    expect(rows.map((r) => r.doi)).toEqual([`10.XXXXX/agriome.v${issue.volume}i2.1`, `10.XXXXX/agriome.v${issue.volume}i2.2`]);
-    expect(rows[0]!.slug).toBe(`agriome.v${issue.volume}i2.1`);
+    expect(rows.map((r) => r.doi)).toEqual([`10.XXXXX/jbi.v${issue.volume}i2.1`, `10.XXXXX/jbi.v${issue.volume}i2.2`]);
+    expect(rows[0]!.slug).toBe(`jbi.v${issue.volume}i2.1`);
     const issueRow = await admin.get(`/admin/issues/${issue.id}`).expect(200);
-    expect(issueRow.body.doi).toBe(`10.XXXXX/agriome.v${issue.volume}i2`);
+    expect(issueRow.body.doi).toBe(`10.XXXXX/jbi.v${issue.volume}i2`);
 
     const audit = await t.db.one<{ payload: { doi: string } }>(
       `SELECT payload FROM audit_events WHERE subject_id = $1 AND action = 'admin.issue_article_added' ORDER BY id DESC LIMIT 1`,
       [issue.id],
     );
-    expect(audit!.payload.doi).toBe(`10.XXXXX/agriome.v${issue.volume}i2.2`);
+    expect(audit!.payload.doi).toBe(`10.XXXXX/jbi.v${issue.volume}i2.2`);
   });
 });
 
@@ -215,7 +215,7 @@ describe('publish gate', () => {
 
     const slug = prod.body.article.slug;
     let pub = await t.http().get(`/public/articles/${slug}`).expect(200);
-    expect(pub.body).toMatchObject({ doi: `10.XXXXX/agriome.v${issue.volume}i2.1`, volume: null, issue: null });
+    expect(pub.body).toMatchObject({ doi: `10.XXXXX/jbi.v${issue.volume}i2.1`, volume: null, issue: null });
     expect(t.mail.to(w.author.email).at(-1)!.subject).toContain('Your article is published');
 
     await admin.put(`/admin/issues/${issue.id}/order`).send({ articles: [{ article_id: articleId, first_page: 1, last_page: 14 }], justification: WHY }).expect(204);

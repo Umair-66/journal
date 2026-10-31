@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { ComplianceModule } from '../compliance/compliance.module';
 import { ComplianceService } from '../compliance/compliance.service';
 import { API_ENV } from '../config';

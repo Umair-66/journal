@@ -13,10 +13,10 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
   expression_of_concern: 'Expression of concern',
 };
 
-// 10.PREFIX/agriome.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3. The prefix
+// 10.PREFIX/jbi.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3. The prefix
 // comes from DOI_PREFIX and stays 10.XXXXX until Crossref assigns one. (preflight-allow: comment)
 export function articleDoi(prefix: string, volume: number, issue: number, n: number): string {
-  return `${prefix}/agriome.v${volume}i${issue}.${n}`;
+  return `${prefix}/jbi.v${volume}i${issue}.${n}`;
 }
 
 // A notice's DOI extends the original's: .c1, .c2 for corrections, .r for the
@@ -31,7 +31,7 @@ export function doiSuffix(doi: string): string {
   return doi.slice(doi.indexOf('/') + 1);
 }
 
-// The public article URL key: the DOI suffix, e.g. "agriome.v1i2.3".
+// The public article URL key: the DOI suffix, e.g. "jbi.v1i2.3".
 export function articleSlug(doi: string): string {
   return doiSuffix(doi).toLowerCase();
 }

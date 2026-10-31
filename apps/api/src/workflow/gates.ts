@@ -6,7 +6,7 @@ import {
   type PublishCheck,
   type SimilarityThresholds,
   type SubmissionStage,
-} from '@agriome/shared';
+} from '@jbi/shared';
 
 // Gate functions. Each is pure: it takes the facts, and either returns or
 // throws a GateError listing every reason. Callers run them inside the

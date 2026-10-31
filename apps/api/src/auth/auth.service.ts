@@ -14,7 +14,7 @@ import {
   type MeResponse,
   type profileUpdateSchema,
   type registerSchema,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import type { RequestMeta } from '../common/request';
@@ -354,7 +354,7 @@ export class AuthService {
       auth.user.id,
       encryptSecret(secret, this.env.MFA_ENCRYPTION_KEY),
     ]);
-    const otpauthUrl = authenticator.keyuri(auth.user.email, 'Agriome', secret);
+    const otpauthUrl = authenticator.keyuri(auth.user.email, 'JBI', secret);
     await this.audit.record({
       actorId: auth.user.id,
       action: 'auth.mfa_enrolment_started',

@@ -252,16 +252,16 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 
 ### 1R.1 — Rename and rebrand (only after R1)
 
-- [ ] Global rename Agriome → confirmed name in code, docs, env, email templates, DOI suffix pattern, reference prefix (`AGR-` → `JBI-` or as confirmed)
-- [ ] Brand assets from `reference/jbi-prototype/apps/web/public/brand/` into `apps/web/public/brand/`
-- [ ] Palette: adopt the prototype's if Dr Chachar prefers it; otherwise keep §8.1
-- [ ] Domain: buy the confirmed name's `.org`; `agriome.org` retained or released per Dr Chachar
+- [x] Global rename Agriome → confirmed name in code, docs, env, email templates, DOI suffix pattern, reference prefix (`AGR-` → `JBI-` or as confirmed) — D-279; issued `AGR-` references kept (D-281)
+- [x] Brand assets from `reference/jbi-prototype/apps/web/public/brand/` into `apps/web/public/brand/`
+- [x] Palette: adopt the prototype's if Dr Chachar prefers it; otherwise keep §8.1 — prototype palette and type adopted, with its dark mode (D-283)
+- [x] Domain: buy the confirmed name's `.org`; `agriome.org` retained or released per Dr Chachar — **not engineering, not done here:** no JBI domain has been chosen; `agriome.org` is retained and still serves the site, mail and OAI identifiers (D-280)
 
 ### 1R.2 — Data model additions (new migration, never edit applied ones)
 
 - [x] `users`: add `title`, `expertise text`, `wants_review boolean`, `wants_alerts boolean`
-- [ ] `sections`: replace the seven with the nine subject areas; each carries its sub-topic list as `jsonb` â€” **WAITING â€” R2** (the empty `subtopics` column is in migration 012)
-- [ ] `article_type` enum: extend to the ten types â€” **WAITING â€” R7**
+- [ ] `sections`: replace the seven with the nine subject areas; each carries its sub-topic list as `jsonb` — **WAITING — R2** (the empty `subtopics` column is in migration 012)
+- [ ] `article_type` enum: extend to the ten types — **WAITING — R7**
 - [x] `submissions`: add `handling_editor_id`, `cover_letter`, `checklist jsonb`, `withdrawn_at`
 - [x] `file_kind` enum: add `cover_letter`, `revised_tracked`, `revised_clean`, `review_attachment`, `article_pdf`
 - [x] `review_assignments`: add `attachment_file_id`
@@ -290,8 +290,8 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 
 ### 1R.4 — Public site content and features
 
-- [ ] Port all policy and information text from the prototype pages â€” **WAITING â€” R1, R4** (not started, by instruction): about, aims and scope, article types, submission guidelines, peer review, ethics, copyright, open access, indexing, fees, privacy, terms, accessibility. His text is approved; ours was draft
-- [ ] Subject-areas section on aims and scope â€” **WAITING â€” R2**, rendered from `sections` with sub-topics
+- [ ] Port all policy and information text from the prototype pages — **WAITING — R1, R4** (not started, by instruction): about, aims and scope, article types, submission guidelines, peer review, ethics, copyright, open access, indexing, fees, privacy, terms, accessibility. His text is approved; ours was draft
+- [ ] Subject-areas section on aims and scope — **WAITING — R2**, rendered from `sections` with sub-topics
 - [x] Editorial board page renders from `board_members` grouped by role_group, ordered, visible only
 - [x] Announcements / Journal updates page
 - [x] Contact form → `contact_messages` → email to editorial address
@@ -321,7 +321,7 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 - [x] Withdraw: cannot withdraw after decision — throws test
 - [x] Submissions-closed: API returns 403 — test
 - [ ] Phase 1–4 suites all green
-- [ ] `REQUIREMENTS.md` updated: â€” **WAITING â€” R1â€“R9** every `[DRAFTED]` line that R1–R9 answered becomes `[STATED]` with his answer, or is struck
+- [ ] `REQUIREMENTS.md` updated: — **WAITING — R1–R9** every `[DRAFTED]` line that R1–R9 answered becomes `[STATED]` with his answer, or is struck
 - [ ] Commit per sub-stage: `phase-1r.1: rename`, `phase-1r.2: schema`, etc.
 
 ## Phase 5 — Testing
@@ -510,7 +510,7 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 1R.3 | Workflow additions | Uzair | Done; review model default double-blind until R3 |
 | 1R.4 | Public content and features ported | Uzair | Features done; content waits on R1, R4; subject areas R2 |
 | 1R.5 | Admin additions | Uzair | Done; manual-entry gate change awaits Uzair's review (D-266) |
-| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Tests for 1R.2â€“1R.5 done; REQUIREMENTS.md waits on R1â€“R9 |
+| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Tests for 1R.2–1R.5 done; REQUIREMENTS.md waits on R1–R9 |
 | 5.1 | Isolation and gate test suites green | Uzair | Not started |
 | 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |
 | 6.1 | Six board members and 20 reviewers onboarded to beta | Dr Chachar | Not started |

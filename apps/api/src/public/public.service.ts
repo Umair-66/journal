@@ -12,7 +12,7 @@ import {
   PublicIssue,
   PublicIssueSummary,
   type SiteInfo,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';

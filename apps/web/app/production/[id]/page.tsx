@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ARTICLE_TYPE_LABELS, type ArticleType } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS, type ArticleType } from '@jbi/shared';
 import { Alert, Badge, Card, Page, Table, formatDate, label } from '@/components/ui';
 import { apiGet, load, requireUser } from '@/lib/server-api';
 import { DepositActions, ProductionActions, ProductionDownload } from './production-client';

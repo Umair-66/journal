@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { JOURNAL_TITLE, NOTICE_LABELS, type CitationInput, type NoticeKind, type PublicArticle } from '@agriome/shared';
+import { JOURNAL_TITLE, NOTICE_LABELS, type CitationInput, type NoticeKind, type PublicArticle } from '@jbi/shared';
 import { doiLink, kindLabel } from '@/components/articles';
 import { webEnv } from '@/lib/env';
 import { publicGet, siteInfo } from '@/lib/public-api';
@@ -63,7 +63,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
   return (
     <article className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       {a.retracted_at && (
-        <div role="alert" data-testid="retraction-banner" className="border-4 border-red-700 bg-red-50 p-4 font-sans text-red-900">
+        <div role="alert" data-testid="retraction-banner" className="border-4 border-danger bg-danger/10 p-4 font-sans text-danger">
           <p className="text-lg font-bold uppercase tracking-wide">Retracted</p>
           <p>
             This article was retracted on {fmt(a.retracted_at)}. It remains online for the record.
@@ -76,7 +76,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
         </div>
       )}
       {a.concern_at && !a.retracted_at && (
-        <div role="alert" data-testid="concern-banner" className="border-4 border-wheat bg-yellow-50 p-4 font-sans">
+        <div role="alert" data-testid="concern-banner" className="border-4 border-wheat bg-wheat/10 p-4 font-sans">
           <p className="font-bold">Expression of concern</p>
           <p>
             The editors have raised concerns about this article.
@@ -94,7 +94,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
           {kindLabel(a)}
           {a.section ? ` · ${a.section}` : ''}
         </p>
-        <h1 className={`text-3xl font-semibold leading-tight ${a.retracted_at ? 'line-through decoration-red-700/60' : ''}`}>
+        <h1 className={`text-3xl font-semibold leading-tight ${a.retracted_at ? 'line-through decoration-danger/60' : ''}`}>
           {a.title}
         </h1>
         {a.authors.length > 0 && (
@@ -147,7 +147,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
 
       {a.galley_url && (
         <p>
-          <a href={a.galley_url} className="inline-block rounded bg-field px-4 py-2 font-sans text-sm text-white no-underline">
+          <a href={a.galley_url} className="inline-block rounded bg-field px-4 py-2 font-sans text-sm text-sheet no-underline">
             Download PDF
           </a>
         </p>

@@ -1,5 +1,5 @@
 {
-  "name": "agriome",
+  "name": "jbi",
   "private": true,
   "packageManager": "pnpm@10.34.6",
   "engines": {
@@ -7,14 +7,14 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "build:shared": "pnpm --filter @agriome/shared build",
-    "dev": "pnpm build:shared && pnpm --parallel --filter @agriome/api --filter @agriome/web dev",
+    "build:shared": "pnpm --filter @jbi/shared build",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @jbi/api --filter @jbi/web dev",
     "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "lint": "eslint .",
     "test": "pnpm build:shared && pnpm -r test",
-    "db:migrate": "pnpm --filter @agriome/db migrate",
-    "db:migrate:dry-run": "pnpm --filter @agriome/db migrate:dry-run",
-    "db:verify": "pnpm --filter @agriome/db verify"
+    "db:migrate": "pnpm --filter @jbi/db migrate",
+    "db:migrate:dry-run": "pnpm --filter @jbi/db migrate:dry-run",
+    "db:verify": "pnpm --filter @jbi/db verify"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

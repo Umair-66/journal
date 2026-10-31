@@ -1,5 +1,5 @@
 import { Global, Module, type OnModuleInit } from '@nestjs/common';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { IssuesService } from '../publishing/issues.service';
 import { CROSSREF_CLIENT, HttpCrossrefClient, NotConfiguredPreservationClient, PRESERVATION_CLIENT } from './clients';

@@ -1,5 +1,5 @@
 import type TestAgent from 'supertest/lib/agent';
-import { SUBMISSION_CHECKLIST, type ContributorInput } from '@agriome/shared';
+import { SUBMISSION_CHECKLIST, type ContributorInput } from '@jbi/shared';
 import { makeDocx, PDF_BYTES } from './docx';
 import { randomOrcid, sectionId, type TestApp, type TestUser, uniqueEmail } from './helpers';
 

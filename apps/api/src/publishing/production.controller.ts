@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { EDITORIAL_ROLES, MAX_UPLOAD_BYTES, productionResponseSchema, productionUploadNoteSchema } from '@agriome/shared';
+import { EDITORIAL_ROLES, MAX_UPLOAD_BYTES, productionResponseSchema, productionUploadNoteSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
 import { Auth, Roles } from '../auth/decorators';

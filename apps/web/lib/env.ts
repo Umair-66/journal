@@ -1,4 +1,4 @@
-import { webEnvSchema, type WebEnv } from '@agriome/shared';
+import { webEnvSchema, type WebEnv } from '@jbi/shared';
 
 export function webEnv(): WebEnv {
   return webEnvSchema.parse({

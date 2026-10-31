@@ -1,5 +1,5 @@
 import { Controller, Get, Module } from '@nestjs/common';
-import { ROLE_ADMIN_ROLES } from '@agriome/shared';
+import { ROLE_ADMIN_ROLES } from '@jbi/shared';
 import { Roles } from '../auth/decorators';
 import { ComplianceService } from './compliance.service';
 

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReviewStatus } from '@agriome/shared';
+import type { ReviewStatus } from '@jbi/shared';
 import { Badge, Page, Table, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
 

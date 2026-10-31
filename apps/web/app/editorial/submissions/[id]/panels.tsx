@@ -9,7 +9,7 @@ import {
   REVIEW_SCORES,
   SIMILARITY_THRESHOLDS,
   similaritySchema,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import { Alert, Badge, Button, Card, Field, Input, Select, Table, Textarea, formatDate, label } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';
@@ -192,7 +192,7 @@ export function Assignments({ submission: s }: { submission: EditorSubmission })
             </td>
             <td className="px-2 py-1">
               <Badge>{label(a.status)}</Badge>
-              {a.escalated_at && <div className="text-xs text-red-700">escalated</div>}
+              {a.escalated_at && <div className="text-xs text-danger">escalated</div>}
               {a.decline_reason && <div className="text-xs">“{a.decline_reason}”</div>}
               {a.closed_reason && <div className="text-xs">{a.closed_reason}</div>}
             </td>
@@ -270,7 +270,7 @@ export function ReviewerSearch({ submission: s }: { submission: EditorSubmission
                   {c.affiliation} {c.country && `(${c.country})`}
                 </div>
                 {c.conflicts.map((r) => (
-                  <div key={r} className="text-xs text-red-700">
+                  <div key={r} className="text-xs text-danger">
                     Conflict: {r}
                   </div>
                 ))}

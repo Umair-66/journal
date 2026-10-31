@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { DECISION_KINDS } from '@agriome/shared';
+import { DECISION_KINDS } from '@jbi/shared';
 import { AdminAction } from '@/components/admin-action';
 import { Alert, Badge, Card, Table, formatDate, label } from '@/components/ui';
 import { load } from '@/lib/server-api';

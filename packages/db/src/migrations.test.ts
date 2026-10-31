@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checksum, declaredTables, loadMigrations } from './migrations.js';
 import { pendingMigrations } from './runner.js';
-import * as shared from '@agriome/shared';
+import * as shared from '@jbi/shared';
 
 const dirs: string[] = [];
 
 function fixture(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'agriome-migrations-'));
+  const dir = mkdtempSync(join(tmpdir(), 'jbi-migrations-'));
   dirs.push(dir);
   for (const [name, sql] of Object.entries(files)) writeFileSync(join(dir, name), sql);
   return dir;

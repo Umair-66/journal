@@ -32,7 +32,7 @@ importers:
 
   apps/api:
     dependencies:
-      '@agriome/shared':
+      '@jbi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@aws-sdk/client-s3':
@@ -165,7 +165,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@agriome/shared':
+      '@jbi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@tailwindcss/postcss':
@@ -224,7 +224,7 @@ importers:
         specifier: ^8.13.1
         version: 8.23.1
     devDependencies:
-      '@agriome/shared':
+      '@jbi/shared':
         specifier: workspace:*
         version: link:../shared
       '@types/node':

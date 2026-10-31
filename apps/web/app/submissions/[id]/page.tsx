@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { ARTICLE_TYPE_LABELS } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS } from '@jbi/shared';
 import { FileList } from '@/components/file-upload';
 import { Alert, Badge, Card, Page, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';

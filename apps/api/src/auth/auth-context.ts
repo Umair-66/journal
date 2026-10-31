@@ -2,7 +2,7 @@ import {
   EDITORIAL_ROLES,
   MFA_REQUIRED_ROLES,
   type RoleName,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { RequestMeta } from '../common/request';
 
 export interface RoleGrant {

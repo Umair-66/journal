@@ -26,7 +26,7 @@ import {
   ROLE_ADMIN_ROLES,
   type ApiEnv,
   type RoleName,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { type AuthContext, hasRole } from '../auth/auth-context';
 import { AuthService } from '../auth/auth.service';

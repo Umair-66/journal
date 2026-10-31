@@ -7,7 +7,7 @@ import {
   type noteSchema,
   type similaritySchema,
   type SubmissionStage,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import {

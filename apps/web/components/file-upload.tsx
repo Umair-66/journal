@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { AUTHOR_FILE_RULES, type FileKind, type SubmissionFileView } from '@agriome/shared';
+import { AUTHOR_FILE_RULES, type FileKind, type SubmissionFileView } from '@jbi/shared';
 import { api, ApiError } from '@/lib/client-api';
 import { Alert, Badge, Button, Field, Select, Table, formatDate, label } from './ui';
 

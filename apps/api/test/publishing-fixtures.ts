@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { articleDoi, articleSlug } from '@agriome/shared';
+import { articleDoi, articleSlug } from '@jbi/shared';
 import type { Database } from '../src/db/database';
 import { createUser, randomOrcid, sectionId } from './helpers';
 
@@ -47,7 +47,7 @@ export interface ArticleOptions {
 export async function createArticle(db: Database, options: ArticleOptions = {}) {
   const submitter = await createUser(db);
   const section = await sectionId(db, options.section ?? 'crop-genetics-genomics');
-  const reference = `AGR-2099-${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
+  const reference = `JBI-2099-${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
   const { rows: subs } = await db.query<{ id: string }>(
     `INSERT INTO submissions (reference, section_id, article_type, title, abstract, keywords, submitter_id, stage,
                               submitted_at, accepted_at, first_decision_at, is_in_house,

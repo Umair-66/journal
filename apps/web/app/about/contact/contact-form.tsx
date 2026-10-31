@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CONTACT_TOPICS, contactSchema } from '@agriome/shared';
+import { CONTACT_TOPICS, contactSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';

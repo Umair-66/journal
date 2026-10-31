@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CSRF_HEADER, SESSION_COOKIE } from '@agriome/shared';
+import { CSRF_HEADER, SESSION_COOKIE } from '@jbi/shared';
 import { RATE_LIMITS } from '../src/common/rate-limit';
 import { createTestApp, loginAs, PASSWORD, sectionId, type TestApp, uniqueEmail } from './helpers';
 
@@ -70,7 +70,7 @@ describe('CSRF on state-changing routes', () => {
     const agent = await signedIn();
     await agent.get('/auth/me').set('Origin', 'https://evil.example').expect(200);
     await t.http().post('/oai').type('form').send({ verb: 'Identify' }).expect(200);
-    expect(SESSION_COOKIE).toBe('agriome_session');
+    expect(SESSION_COOKIE).toBe('jbi_session');
   });
 });
 

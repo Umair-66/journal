@@ -2,13 +2,13 @@
 // first Journal Manager comes to exist; after that, roles are granted in the
 // app (POST /admin/users/:id/roles).
 //
-//   pnpm --filter @agriome/api user:create --email jm@example.org \
+//   pnpm --filter @jbi/api user:create --email jm@example.org \
 //     --password 'a long passphrase' --given Uzair --family Example \
-//     --orcid 0000-0002-1825-0097 --affiliation 'Agriome' --country PK \
+//     --orcid 0000-0002-1825-0097 --affiliation 'JBI' --country PK \
 //     --role journal_manager [--role section_editor --section plant-protection]
 import { parseArgs } from 'node:util';
 import pg from 'pg';
-import { orcidSchema, PASSWORD_MIN_LENGTH, roleNameSchema } from '@agriome/shared';
+import { orcidSchema, PASSWORD_MIN_LENGTH, roleNameSchema } from '@jbi/shared';
 import { hashPassword } from '../auth/crypto';
 import { loadRootEnvFile } from '../config';
 

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Global, Module } from '@nestjs/common';
-import { apiEnvSchema, type ApiEnv } from '@agriome/shared';
+import { apiEnvSchema, type ApiEnv } from '@jbi/shared';
 
 export const API_ENV = Symbol('API_ENV');
 

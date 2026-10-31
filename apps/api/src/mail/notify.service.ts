@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { MailerService } from './mailer.service';

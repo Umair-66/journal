@@ -10,7 +10,7 @@ import {
   type inviteByEmailSchema,
   type peopleSearchSchema,
   type ReviewStatus,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { AuthService } from '../auth/auth.service';
 import { SettingsService } from '../settings/settings.service';
@@ -143,7 +143,7 @@ export class ReviewersService {
   // Conflict-of-interest reasons between a reviewer and a submission. Empty
   // means none found. Checks: the reviewer is an author; the reviewer shares
   // an institution with any author; the reviewer co-authored with any author
-  // on a submission to Agriome in the last three years.
+  // on a submission to JBI in the last three years.
   async conflicts(reviewerId: string, s: SubmissionRow, q: Queryable = this.db): Promise<string[]> {
     const reviewer = await this.db.one<{ affiliation: string | null; orcid: string | null; email: string }>(
       'SELECT affiliation, orcid, email FROM users WHERE id = $1',

@@ -1,6 +1,6 @@
-# Agriome — instructions for Claude Code
+# Journal of Bioscience Integration (JBI) — instructions for Claude Code
 
-Agriome is a peer-reviewed academic journal (Journal of Agricultural Biosciences)
+The Journal of Bioscience Integration (JBI; formerly planned as Agriome) is a peer-reviewed academic journal
 published from Pakistan. This repository is the journal's publishing platform,
 built from scratch. No OJS.
 
@@ -27,7 +27,7 @@ built from scratch. No OJS.
 ## Four rules that are enforced structurally, not by convention
 
 1. **Submission IDs are UUIDs.** Never expose a sequential ID in a URL.
-   `submissions.reference` (AGR-YYYY-NNNN) is for humans and emails only.
+   `submissions.reference` (JBI-YYYY-NNNN) is for humans and emails only.
 2. **Identity is a property of the view, not the record.** A reviewer payload
    never contains contributor fields. An author payload never contains reviewer
    identity. Write the serializer, then write the test that walks the JSON and

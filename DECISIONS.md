@@ -1275,3 +1275,104 @@ part of this instruction.
   the header's "Submit a manuscript", the submit page and the wizard's submit
   button say it is closed. Drafts are kept, and revisions, reviews and
   production carry on.
+
+## 1R — Completion (R1–R9 answered by the prototype)
+
+Built on Uzair's instruction of 2026-10-31: the prototype at
+`reference/jbi-prototype/` is the requirements, and everything in it is
+decided. Work ran without questions; the choices made along the way are below.
+
+- **D-277 R1–R9, as answered by the instruction.**
+  - **R1 name:** Journal of Bioscience Integration, abbreviation JBI,
+    reference prefix `JBI-`.
+  - **R2 scope:** the nine subject areas, with their sub-topics, from the
+    prototype's `lib/constants.ts`.
+  - **R3 review model:** `single_anonymised` by default; `double_blind` stays
+    available through the `review_model` setting.
+  - **R4 access model:** undecided. Site setting `publishing_model`:
+    `open_access` | `subscription` | `hybrid` | `tbc`, default `tbc`. The
+    open-access page reads it.
+  - **R5 licence:** a per-article field, empty by default. The article page
+    shows it when set.
+  - **R6 fees:** site setting `fees_status`, default `tbc`. The fees page
+    shows "to be confirmed" rows, as the prototype does.
+  - **R7 article types:** the prototype's ten.
+  - **R8 board:** the prototype's eight role groups. For HEC, EiC, Deputy,
+    Associate, Section and Board Member are the editorial board; the two
+    Advisor groups are the advisory board.
+  - **R9 review form:** our five scored fields are kept, with the
+    recommendation enum (`accept`, `minor_revision`, `major_revision`,
+    `reject`) alongside them.
+- **D-278 Test database.** The same arrangement as D-240: Docker was not
+  running, so a private PostgreSQL 17 cluster (UTC) ran in this session's
+  scratch directory on port 55432, with `TEST_DATABASE_URL` pointing at
+  `jbi_test`. The baseline before any change matched the partial report:
+  api 398 passed and 5 opt-in skipped, web 64, shared 43, db 17.
+
+### 1R.1 — Rename and rebrand
+
+- **D-279 What was renamed.**
+  - **The journal's name:** "Journal of Bioscience Integration" everywhere
+    the name appears: masthead, page titles (`%s · JBI`), Scholar
+    `citation_journal_title`, Crossref, OAI-PMH `repositoryName`, the audit
+    PDF, email signatures and letters. Letters use the full title in running
+    text, and subjects use "JBI".
+  - **Reference prefix:** `JBI-YYYY-NNNN`.
+  - **DOI suffix:** `10.XXXXX/jbi.v{volume}i{issue}.{n}`. The prefix is still
+    the placeholder.
+  - **Code identifiers:**
+    - the package scope `@jbi/*` and the root package name `jbi`;
+    - the session cookie `jbi_session` and the CSRF header `x-jbi-csrf`;
+    - Nest metadata keys and the TOTP issuer `JBI`;
+    - the Crossref batch ids `jbi-<uuid>`;
+    - the download names `jbi-audit-*.csv` and `jbi-doaj-articles.json`.
+  - **Environment:**
+    - the database user and name `jbi` and `jbi_test`;
+    - the buckets `jbi-private` and `jbi-public`;
+    - the compose project `jbi`, the image `jbi:${JBI_VERSION}` and
+      `/srv/jbi`;
+    - backup directories `jbi-<stamp>`;
+    - the Crossref depositor name default.
+
+  Historical documents are not rewritten: the phase reports, earlier entries
+  here, the audit and the security review. CLAUDE.md and README have their
+  headings changed.
+- **D-280 The domain stays `agriome.org`.** It is the only domain the journal
+  owns (tracking 0.4), and the prototype names none (`example.org`). So the
+  site URL, `noreply@agriome.org`, the Caddy defaults, the beta seed's
+  production-host guard and the OAI-PMH repository identifier
+  (`oai:agriome.org:…`) are unchanged. They change together when a JBI domain
+  is bought: a non-engineering decision for Uzair and Dr Chachar (the 1R.1
+  domain item). The OAI identifier should change before a harvester first
+  sees the site, because identifiers are meant to be permanent.
+- **D-281 AGR references already issued are kept** (migration 013). The
+  `reference_format` constraint accepts `JBI-` and `AGR-`. Every new
+  reference is `JBI-`, from the same yearly counter, so numbers never repeat.
+  Old references appear in sent emails and in the append-only audit trail, so
+  rewriting them would make the record disagree with itself.
+- **D-282 What changes for a running deploy.**
+  - The cookie and CSRF header renames sign everyone out once, which is
+    acceptable before launch.
+  - An existing deploy keeps its own `.env.production`, so its buckets and
+    database keep their old names. Only new deploys use `jbi-*`.
+  - The local `.env` (git-ignored) was not touched and still names
+    `agriome-*`. Tests that read objects back from storage now take the bucket
+    from the environment instead of hard-coding it. That is four assertions in
+    admin-1r, production, submission and workflow-1r; the assertions
+    themselves are unchanged.
+- **D-283 Palette and type: the prototype's.**
+  - **Colours:** taken from the prototype's `globals.css`, under the existing
+    Tailwind names, so components did not change. `field` is the teal (links
+    and primary buttons), `wheat` the amber, `stone` the line colour and
+    `sheet` the surface. New tokens: `wash`, `teal-2`, `leaf`, `indigo`,
+    `danger`, and `band` / `band-fg` for the header and footer.
+  - **Dark mode:** the prototype's dark values apply from
+    `prefers-color-scheme`. For that to work, the 23 hard-coded Tailwind
+    colours (`bg-white`, `text-red-700` and so on) became tokens.
+  - **Type:** Literata and IBM Plex Sans, self-hosted through `next/font`, in
+    place of Spectral and Archivo. The one web test that mocks
+    `next/font/google` now mocks the new font names.
+  - **Brand assets:** copied from the prototype's `public/brand/` to
+    `apps/web/public/brand/`. The masthead uses the white emblem; the
+    prototype's `app/icon.svg` is the favicon.
+  - REQUIREMENTS §8.1 is updated to match.

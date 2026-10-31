@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { healthResponseSchema } from '@agriome/shared';
+import { healthResponseSchema } from '@jbi/shared';
 import { createTestApp, type TestApp } from '../../test/helpers';
 
 describe('GET /health', () => {

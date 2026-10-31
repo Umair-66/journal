@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { withdrawSchema } from '@agriome/shared';
+import { withdrawSchema } from '@jbi/shared';
 import { Alert, Button, Card, Field, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { useAction } from '@/lib/use-action';

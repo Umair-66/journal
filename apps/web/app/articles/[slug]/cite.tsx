@@ -1,4 +1,4 @@
-import { citeApa, citeBibtex, citeRis, type CitationInput } from '@agriome/shared';
+import { citeApa, citeBibtex, citeRis, type CitationInput } from '@jbi/shared';
 
 // "Cite this article" (Phase 1R): APA, BibTeX and a RIS file, server-rendered
 // so they are in the page's HTML.

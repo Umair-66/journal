@@ -14,23 +14,23 @@ jobs:
     name: Typecheck, lint, unit and integration tests
     runs-on: ubuntu-latest
     # apps/api integration tests run against a real PostgreSQL. The suite
-    # creates and drops agriome_test itself.
+    # creates and drops jbi_test itself.
     services:
       postgres:
         image: postgres:15-alpine
         env:
-          POSTGRES_USER: agriome
-          POSTGRES_PASSWORD: agriome
-          POSTGRES_DB: agriome
+          POSTGRES_USER: jbi
+          POSTGRES_PASSWORD: jbi
+          POSTGRES_DB: jbi
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U agriome -d agriome"
+          --health-cmd "pg_isready -U jbi -d jbi"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
     env:
-      TEST_DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome_test
+      TEST_DATABASE_URL: postgres://jbi:jbi@localhost:5432/jbi_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -53,18 +53,18 @@ jobs:
       postgres:
         image: postgres:15-alpine
         env:
-          POSTGRES_USER: agriome
-          POSTGRES_PASSWORD: agriome
-          POSTGRES_DB: agriome
+          POSTGRES_USER: jbi
+          POSTGRES_PASSWORD: jbi
+          POSTGRES_DB: jbi
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U agriome -d agriome"
+          --health-cmd "pg_isready -U jbi -d jbi"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
     env:
-      DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome
+      DATABASE_URL: postgres://jbi:jbi@localhost:5432/jbi
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -88,12 +88,12 @@ jobs:
     env:
       TOOLS_IN_DOCKER: "1"
       DOCKER_NETWORK: drill
-      DATABASE_URL: postgres://agriome:agriome@postgres:5432/agriome
+      DATABASE_URL: postgres://jbi:jbi@postgres:5432/jbi
       S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY_ID: agriome
-      S3_SECRET_ACCESS_KEY: agriome-ci-secret
-      S3_BUCKET_PRIVATE: agriome-private
-      S3_BUCKET_PUBLIC: agriome-public
+      S3_ACCESS_KEY_ID: jbi
+      S3_SECRET_ACCESS_KEY: jbi-ci-secret
+      S3_BUCKET_PRIVATE: jbi-private
+      S3_BUCKET_PUBLIC: jbi-public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -106,21 +106,21 @@ jobs:
         run: |
           docker network create drill
           docker run -d --name postgres --network drill -p 5432:5432 \
-            -e POSTGRES_USER=agriome -e POSTGRES_PASSWORD=agriome -e POSTGRES_DB=agriome postgres:15-alpine
+            -e POSTGRES_USER=jbi -e POSTGRES_PASSWORD=jbi -e POSTGRES_DB=jbi postgres:15-alpine
           docker run -d --name minio --network drill \
-            -e MINIO_ROOT_USER=agriome -e MINIO_ROOT_PASSWORD=agriome-ci-secret \
+            -e MINIO_ROOT_USER=jbi -e MINIO_ROOT_PASSWORD=jbi-ci-secret \
             pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
-          until docker exec postgres pg_isready -U agriome -d agriome; do sleep 1; done
+          until docker exec postgres pg_isready -U jbi -d jbi; do sleep 1; done
       - name: Schema and some data
         env:
-          DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome
+          DATABASE_URL: postgres://jbi:jbi@localhost:5432/jbi
         run: |
           pnpm db:migrate
-          docker exec postgres psql -U agriome -d agriome -v ON_ERROR_STOP=1 -c "
+          docker exec postgres psql -U jbi -d jbi -v ON_ERROR_STOP=1 -c "
             INSERT INTO users (email, given_name, family_name, password_hash) VALUES ('drill@example.org', 'Drill', 'User', 'x');
             INSERT INTO audit_events (action, subject_type, subject_id, payload) VALUES ('drill.seeded', 'system', 'ci', '{}');"
-          for b in agriome-private agriome-public; do
-            docker run --rm --network drill -e MC_HOST_src=http://agriome:agriome-ci-secret@minio:9000 \
+          for b in jbi-private jbi-public; do
+            docker run --rm --network drill -e MC_HOST_src=http://jbi:jbi-ci-secret@minio:9000 \
               --entrypoint sh pgsty/mc:RELEASE.2026-09-16T00-00-00Z -c \
               "until mc ls src >/dev/null 2>&1; do sleep 1; done; mc mb --ignore-existing src/$b && echo drill | mc pipe src/$b/drill/object.txt"
           done
@@ -138,18 +138,18 @@ jobs:
       postgres:
         image: postgres:15-alpine
         env:
-          POSTGRES_USER: agriome
-          POSTGRES_PASSWORD: agriome
-          POSTGRES_DB: agriome
+          POSTGRES_USER: jbi
+          POSTGRES_PASSWORD: jbi
+          POSTGRES_DB: jbi
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U agriome -d agriome"
+          --health-cmd "pg_isready -U jbi -d jbi"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
     env:
-      DATABASE_URL: postgres://agriome:agriome@localhost:5432/agriome
+      DATABASE_URL: postgres://jbi:jbi@localhost:5432/jbi
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

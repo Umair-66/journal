@@ -4,10 +4,10 @@ import { orcidSchema } from './orcid';
 
 export const PASSWORD_MIN_LENGTH = 12;
 export const SESSION_TTL_DAYS = 30;
-export const SESSION_COOKIE = 'agriome_session';
+export const SESSION_COOKIE = 'jbi_session';
 // Set by the web app's own script on every state-changing api call; the api
 // refuses a browser request with a session cookie but without it (CSRF).
-export const CSRF_HEADER = 'x-agriome-csrf';
+export const CSRF_HEADER = 'x-jbi-csrf';
 
 const password = z
   .string()

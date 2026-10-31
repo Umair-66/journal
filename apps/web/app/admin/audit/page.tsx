@@ -42,7 +42,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
             <input name={name} defaultValue={sp[name]} className="rounded border border-stone px-2 py-1" />
           </label>
         ))}
-        <button className="rounded bg-field px-3 py-1 text-white">Filter</button>
+        <button className="rounded bg-field px-3 py-1 text-sheet">Filter</button>
         <a href={`/api/admin/audit/export.csv?${qs}`}>Export CSV</a>
       </form>
       <Table head={['When', 'Action', 'By', 'Subject', 'Detail', 'IP']}>

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import type { SiteInfo } from '@agriome/shared';
+import type { SiteInfo } from '@jbi/shared';
 import { webEnv } from './env';
 
 // Server-side fetch of public data. No cookies: public pages render the same

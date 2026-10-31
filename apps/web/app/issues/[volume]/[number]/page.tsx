@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import type { PublicIssue } from '@agriome/shared';
+import type { PublicIssue } from '@jbi/shared';
 import { ArticleList, doiLink, PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 

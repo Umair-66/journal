@@ -4,7 +4,7 @@
 // acceptance → copyedit → proof → galley → DOI → online first → issue →
 // retraction. Development only; refuses to run when NODE_ENV=production.
 //
-//   pnpm --filter @agriome/api demo:e2e
+//   pnpm --filter @jbi/api demo:e2e
 //
 // Environment: API (default http://localhost:4000), MAILPIT_API (default
 // http://localhost:8025/api/v1). Users are created with the user:create CLI.
@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import JSZip from 'jszip';
 import { authenticator } from 'otplib';
-import { SUBMISSION_CHECKLIST } from '@agriome/shared';
+import { SUBMISSION_CHECKLIST } from '@jbi/shared';
 import { loadRootEnvFile } from '../config';
 
 loadRootEnvFile();
@@ -20,7 +20,7 @@ if (process.env.NODE_ENV === 'production') throw new Error('Not in production');
 
 const API = process.env.API ?? 'http://localhost:4000';
 const MAILPIT = process.env.MAILPIT_API ?? 'http://localhost:8025/api/v1';
-const PASSWORD = 'demo passphrase for agriome';
+const PASSWORD = 'demo passphrase for jbi';
 const WHY = 'Demonstration run of the publishing workflow.';
 const RUN = Date.now().toString(36);
 
@@ -116,13 +116,13 @@ function upload(file: Blob, name: string, fields: Record<string, string> = {}): 
 async function main() {
   const at = (who: string) => `${who}-${RUN}@demo.example`;
   // 1. Staff and reviewers, as an operator would create them.
-  createUser(at('eic'), 'Demo', 'Editor-in-Chief', orcid(1001), 'Agriome', ['editor_in_chief', 'journal_manager']);
-  createUser(at('se'), 'Demo', 'Section-Editor', orcid(1002), 'Agriome', ['section_editor'], ['--section', 'crop-genetics-genomics']);
+  createUser(at('eic'), 'Demo', 'Editor-in-Chief', orcid(1001), 'JBI', ['editor_in_chief', 'journal_manager']);
+  createUser(at('se'), 'Demo', 'Section-Editor', orcid(1002), 'JBI', ['section_editor'], ['--section', 'crop-genetics-genomics']);
   createUser(at('r1'), 'First', 'Reviewer', orcid(1003), 'Rothamsted Research', ['reviewer'], ['--country', 'GB', '--interests', 'wheat genetics,drought']);
   createUser(at('r2'), 'Second', 'Reviewer', orcid(1004), 'CIMMYT', ['reviewer'], ['--country', 'MX', '--interests', 'wheat genetics,GWAS']);
-  createUser(at('ce'), 'Copy', 'Editor', orcid(1005), 'Agriome', ['copyeditor']);
-  createUser(at('le'), 'Layout', 'Editor', orcid(1006), 'Agriome', ['layout_editor']);
-  createUser(at('pr'), 'Proof', 'Reader', orcid(1007), 'Agriome', ['proofreader']);
+  createUser(at('ce'), 'Copy', 'Editor', orcid(1005), 'JBI', ['copyeditor']);
+  createUser(at('le'), 'Layout', 'Editor', orcid(1006), 'JBI', ['layout_editor']);
+  createUser(at('pr'), 'Proof', 'Reader', orcid(1007), 'JBI', ['proofreader']);
   log('created the Editor-in-Chief/Journal Manager, a section editor, two reviewers and production staff');
 
   // 2. The author registers and confirms their email from Mailpit.
@@ -179,7 +179,7 @@ async function main() {
   }
   log('both reviewers accepted from the emailed link and submitted reports');
 
-  await se.post(`/editorial/submissions/${id}/decisions`, { decision: 'accept', letter_to_author: 'We are pleased to accept your manuscript for publication in Agriome.' });
+  await se.post(`/editorial/submissions/${id}/decisions`, { decision: 'accept', letter_to_author: 'We are pleased to accept your manuscript for publication in JBI.' });
   log('section editor accepted the manuscript');
 
   // 5. Production.

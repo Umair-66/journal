@@ -1,5 +1,5 @@
 {
-  "name": "@agriome/api",
+  "name": "@jbi/api",
   "version": "0.0.0",
   "private": true,
   "scripts": {
@@ -14,7 +14,7 @@
     "demo:e2e": "tsx src/scripts/demo-e2e.ts"
   },
   "dependencies": {
-    "@agriome/shared": "workspace:*",
+    "@jbi/shared": "workspace:*",
     "@aws-sdk/client-s3": "^3.1147.0",
     "@aws-sdk/s3-request-presigner": "^3.1147.0",
     "@nestjs/common": "^11.2.7",

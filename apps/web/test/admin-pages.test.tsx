@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // job (tested there); these catch rendering errors and check key content.
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'agriome_session=x' }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'jbi_session=x' }) }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh() {}, push() {} }),
@@ -36,7 +36,7 @@ const user = {
 
 const editorSubmission = {
   id: '22222222-2222-4222-8222-222222222222',
-  reference: 'AGR-2026-0001',
+  reference: 'JBI-2026-0001',
   stage: 'under_review',
   section: { id: 1, title: 'Crop genetics and genomics' },
   article_type: 'research_article',
@@ -67,9 +67,9 @@ const routes: Record<string, unknown> = {
   [`/admin/users/${user.id}`]: user,
   [`/admin/users/${user.id}/activity`]: [{ id: '1', occurred_at: '2026-10-01T00:00:00Z', action: 'auth.login', actor: 'Nadia Hussain', subject_type: 'user', subject_id: user.id, payload: {} }],
   '/sections': [{ id: 1, slug: 'crop-genetics-genomics', title: 'Crop genetics and genomics', abbreviation: 'GEN', scope: 'GWAS', accepts_submissions: true }],
-  '/admin/submissions': [{ id: editorSubmission.id, reference: 'AGR-2026-0001', title: 'Heat tolerance loci', stage: 'under_review', section_title: 'Crop genetics and genomics', submitter: 'Ayesha Malik', handling_editor: null, created_at: '2026-09-01T00:00:00Z', frozen_at: '2026-10-01T00:00:00Z', publication_blocked_at: null, misconduct_flagged_at: null }],
+  '/admin/submissions': [{ id: editorSubmission.id, reference: 'JBI-2026-0001', title: 'Heat tolerance loci', stage: 'under_review', section_title: 'Crop genetics and genomics', submitter: 'Ayesha Malik', handling_editor: null, created_at: '2026-09-01T00:00:00Z', frozen_at: '2026-10-01T00:00:00Z', publication_blocked_at: null, misconduct_flagged_at: null }],
   [`/admin/submissions/${editorSubmission.id}`]: editorSubmission,
-  '/admin/articles': [{ id: 'a1', kind: 'article', title: 'Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1', slug: 'agriome.v1i1.1', published_at: '2026-10-01T00:00:00Z', retracted_at: '2026-10-10T00:00:00Z', concern_at: null, reference: 'AGR-2026-0001', stage: 'published', volume: 1, issue: 1, deposits: { crossref: 'failed' } }],
+  '/admin/articles': [{ id: 'a1', kind: 'article', title: 'Heat tolerance loci', doi: '10.XXXXX/jbi.v1i1.1', slug: 'jbi.v1i1.1', published_at: '2026-10-01T00:00:00Z', retracted_at: '2026-10-10T00:00:00Z', concern_at: null, reference: 'JBI-2026-0001', stage: 'published', volume: 1, issue: 1, deposits: { crossref: 'failed' } }],
   '/admin/compliance': {
     summary: { pass: 1, fail: 1, manual: 1 },
     checks: [
@@ -77,13 +77,13 @@ const routes: Record<string, unknown> = {
       { key: 'https', source: 'DOAJ', requirement: 'HTTPS, with HTTP redirecting to it', state: 'pass', reason: 'The site is served at https://agriome.org.' },
       { key: 'legal_owner', source: 'HEC', requirement: 'Owned by a registered non-profit society', state: 'manual', reason: 'Outside the system.' },
     ],
-    articles: [{ id: 'a1', doi: '10.XXXXX/agriome.v1i1.1', title: 'Heat tolerance loci', published_at: '2026-10-01T00:00:00Z', crossref: 'succeeded', doi_resolves: false, preservation: null, doaj: null, open_alerts: ['preservation_missing: No preservation receipt 15 days after publication.'] }],
+    articles: [{ id: 'a1', doi: '10.XXXXX/jbi.v1i1.1', title: 'Heat tolerance loci', published_at: '2026-10-01T00:00:00Z', crossref: 'succeeded', doi_resolves: false, preservation: null, doaj: null, open_alerts: ['preservation_missing: No preservation receipt 15 days after publication.'] }],
   },
   '/admin/issues': [{ id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', published_at: null, articles: 4, research_articles: 4 }],
   '/admin/issues/33333333-3333-4333-8333-333333333333': {
     id: '33333333-3333-4333-8333-333333333333', volume: 1, number: 1, year: 2026, title: null, status: 'in_preparation', scheduled_for: '2026-12-31', doi: null, minimum_research_articles: 5,
-    articles: [{ id: 'a1', title: 'Heat tolerance loci', doi: '10.XXXXX/agriome.v1i1.1', first_page: 1, last_page: 10, article_type: 'research_article', reference: 'AGR-2026-0001', stage: 'scheduled', published_at: null, has_galley: true }],
-    candidates: [{ id: 'a2', title: 'Salinity', reference: 'AGR-2026-0002', article_type: 'review', stage: 'accepted', doi: null }],
+    articles: [{ id: 'a1', title: 'Heat tolerance loci', doi: '10.XXXXX/jbi.v1i1.1', first_page: 1, last_page: 10, article_type: 'research_article', reference: 'JBI-2026-0001', stage: 'scheduled', published_at: null, has_galley: true }],
+    candidates: [{ id: 'a2', title: 'Salinity', reference: 'JBI-2026-0002', article_type: 'review', stage: 'accepted', doi: null }],
   },
   '/admin/config': {
     sections: [{ id: 1, slug: 'crop-genetics-genomics', title: 'Crop genetics and genomics', abbreviation: 'GEN', scope: 'GWAS', accepts_submissions: true, sort_order: 1 }],

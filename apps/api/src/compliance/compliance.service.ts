@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { type ApiEnv, issnValid } from '@agriome/shared';
+import { type ApiEnv, issnValid } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';

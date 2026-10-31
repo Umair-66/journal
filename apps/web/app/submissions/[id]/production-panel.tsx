@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { productionResponseSchema } from '@agriome/shared';
+import { productionResponseSchema } from '@jbi/shared';
 import { Alert, Button, Card, Field, Textarea, formatDate, label } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import type { AuthorSubmission } from '@/lib/types';

@@ -1,7 +1,7 @@
 import { Global, Injectable, Module, SetMetadata } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule, type ThrottlerRequest } from '@nestjs/throttler';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 
 // Rate limits per client address (DELIVERY_PLAN 5, hardening). Only routes
@@ -22,7 +22,7 @@ export const RATE_LIMITS = {
 } as const;
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
-const RATE_LIMIT = 'agriome:rate-limit';
+const RATE_LIMIT = 'jbi:rate-limit';
 export const RateLimit = (name: RateLimitName) => SetMetadata(RATE_LIMIT, name);
 
 @Injectable()

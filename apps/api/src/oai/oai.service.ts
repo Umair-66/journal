@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
@@ -198,7 +198,7 @@ export class OaiService {
     const contact = String(await this.settings.get('contact_email', ''));
     const email = /^\S+@(\S+\.)+\S+$/.test(contact) ? contact : this.env.MAIL_FROM;
     return el('Identify', {}, [
-      text('repositoryName', 'AGRIOME — Journal of Agricultural Biosciences'),
+      text('repositoryName', 'Journal of Bioscience Integration'),
       text('baseURL', this.baseUrl),
       text('protocolVersion', '2.0'),
       text('adminEmail', email),
@@ -216,7 +216,7 @@ export class OaiService {
             text('scheme', 'oai'),
             text('repositoryIdentifier', REPOSITORY_ID),
             text('delimiter', ':'),
-            text('sampleIdentifier', this.identifier('agriome.v1i1.1')),
+            text('sampleIdentifier', this.identifier('jbi.v1i1.1')),
           ],
         ),
       ]),
@@ -380,7 +380,7 @@ export class OaiService {
     const issn = (k: string) => String(site[k] ?? '0000-0000'); // preflight-allow: fallback if the setting is missing
     const articleUrl = `${this.env.WEB_URL}/articles/${r.slug}`;
     const citation = [
-      'AGRIOME — Journal of Agricultural Biosciences',
+      'Journal of Bioscience Integration',
       r.volume !== null ? `Vol. ${r.volume}, No. ${r.issue}` : null,
       r.first_page !== null ? `pp. ${r.first_page}–${r.last_page}` : null,
     ]

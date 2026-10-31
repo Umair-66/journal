@@ -1,4 +1,4 @@
-# Deploying Agriome to a VPS
+# Deploying JBI to a VPS
 
 The same steps serve production (`agriome.org`) and the beta
 (`beta.agriome.org`); only `.env.production` differs. Production and beta
@@ -51,7 +51,7 @@ For beta, use `beta.agriome.org` and `files.beta.agriome.org`.
 ## 3. Configuration
 
 ```sh
-git clone <repository URL> /srv/agriome && cd /srv/agriome
+git clone <repository URL> /srv/jbi && cd /srv/jbi
 cp deploy/env.production.example .env.production
 chmod 600 .env.production
 ```
@@ -139,17 +139,17 @@ Run nightly from the host's crontab (`crontab -e`). This makes a local copy
 (a database dump and both buckets) and keeps the last 14:
 
 ```cron
-30 2 * * * cd /srv/agriome && set -a && . ./.env.production && set +a && \
-  TOOLS_IN_DOCKER=1 DOCKER_NETWORK=agriome_default \
+30 2 * * * cd /srv/jbi && set -a && . ./.env.production && set +a && \
+  TOOLS_IN_DOCKER=1 DOCKER_NETWORK=jbi_default \
   DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB" \
   S3_ENDPOINT=http://minio:9000 BACKUP_DIR=/srv/backups \
-  bash scripts/backup.sh >> /var/log/agriome-backup.log 2>&1
+  bash scripts/backup.sh >> /var/log/jbi-backup.log 2>&1
 ```
 
 **Then copy the backup off the server.** A backup on the same disk is not a
 backup. Add a second line with whichever off-site target is chosen, for
-example `rclone sync /srv/backups remote:agriome-backups` or `rsync -a
-/srv/backups/ backup-host:/agriome/`. Check weekly that the copy landed
+example `rclone sync /srv/backups remote:jbi-backups` or `rsync -a
+/srv/backups/ backup-host:/jbi/`. Check weekly that the copy landed
 (Phase 8).
 
 **Restore drill.** CI runs it on every build. Run it quarterly onto a fresh
@@ -161,9 +161,9 @@ VPS (Phase 8):
 
    ```sh
    docker compose -f docker-compose.prod.yml --env-file .env.production stop api web
-   TOOLS_IN_DOCKER=1 DOCKER_NETWORK=agriome_default \
+   TOOLS_IN_DOCKER=1 DOCKER_NETWORK=jbi_default \
      DATABASE_URL=postgres://…@postgres:5432/<an empty database> S3_ENDPOINT=http://minio:9000 \
-     bash scripts/restore.sh /path/to/agriome-<stamp>
+     bash scripts/restore.sh /path/to/jbi-<stamp>
    ```
 
 4. Start everything again, and confirm the journal loads and an article page
@@ -175,7 +175,7 @@ scratch database.
 ## 8. Updating
 
 ```sh
-cd /srv/agriome && git pull
+cd /srv/jbi && git pull
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 ```
 

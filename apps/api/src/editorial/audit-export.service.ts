@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
-import { ARTICLE_TYPE_LABELS, REVIEW_SCORES } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS, REVIEW_SCORES } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import { type AuthContext, editorialRole } from '../auth/auth-context';
 import { AccessService } from '../submissions/access.service';
@@ -50,8 +50,8 @@ function render(v: View, exportedBy: string): Promise<Buffer> {
       info: {
         Title: `${v.reference} — review and decision record`,
         Subject: v.title,
-        Author: 'Agriome — Journal of Agricultural Biosciences',
-        Creator: 'Agriome platform',
+        Author: 'Journal of Bioscience Integration',
+        Creator: 'JBI platform',
       },
     });
     const chunks: Buffer[] = [];
@@ -67,7 +67,7 @@ function render(v: View, exportedBy: string): Promise<Buffer> {
       doc.font('Helvetica-Bold').fontSize(10).text(`${k}: `, { continued: true }).font('Helvetica').text(value);
 
     doc.font('Helvetica').fontSize(9).fillColor('#5c6a5f')
-      .text('AGRIOME — Journal of Agricultural Biosciences · Review and decision record')
+      .text('Journal of Bioscience Integration · Review and decision record')
       .fillColor('#17251d');
     h1(`${v.reference}: ${v.title}`);
     kv('Section', (v.section as { title: string } | undefined)?.title ?? '—');

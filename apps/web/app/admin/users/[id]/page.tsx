@@ -1,4 +1,4 @@
-import { ROLE_NAMES, type RoleName } from '@agriome/shared';
+import { ROLE_NAMES, type RoleName } from '@jbi/shared';
 import { AdminAction } from '@/components/admin-action';
 import { ResetLinkAction } from '@/components/reset-link-action';
 import { Badge, Card, Table, formatDate, label } from '@/components/ui';

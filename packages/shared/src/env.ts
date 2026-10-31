@@ -51,7 +51,7 @@ export const apiEnvSchema = z.object({
   CROSSREF_SANDBOX: booleanString.default(true),
   CROSSREF_USERNAME: z.string().optional(),
   CROSSREF_PASSWORD: z.string().optional(),
-  CROSSREF_DEPOSITOR_NAME: z.string().min(1).default('Agriome'),
+  CROSSREF_DEPOSITOR_NAME: z.string().min(1).default('Journal of Bioscience Integration'),
   // Crossref mails deposit results here; MAIL_FROM until a monitored address exists.
   CROSSREF_DEPOSITOR_EMAIL: z.union([z.email(), z.literal('')]).optional(),
   // Development only: the publish gate skips the Crossref-confirmed and

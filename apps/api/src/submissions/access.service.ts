@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ArticleType, SubmissionStage } from '@agriome/shared';
+import type { ArticleType, SubmissionStage } from '@jbi/shared';
 import { Database, type Queryable } from '../db/database';
 import { type AuthContext, editorSections, hasJournalWideEditorialRole } from '../auth/auth-context';
 

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'agriome_session=x' }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'jbi_session=x' }) }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh() {}, push() {} }),
@@ -13,12 +13,12 @@ const id = '44444444-4444-4444-8444-444444444444';
 
 const view = {
   id,
-  reference: 'AGR-2026-0007',
+  reference: 'JBI-2026-0007',
   title: 'Root architecture under drought',
   stage: 'proofreading',
   article_type: 'research_article',
   authors: [{ given_name: 'Sana', family_name: 'Mirza', affiliation: 'UAF', orcid: '0000-0002-1825-0097', is_corresponding: true }],
-  article: { id: 'art1', doi: '10.XXXXX/agriome.v1i2.3', slug: 'agriome.v1i2.3', galley_url: null, published_at: null, issue: { id: 'i1', volume: 1, number: 2, year: 2026, status: 'in_preparation' } },
+  article: { id: 'art1', doi: '10.XXXXX/jbi.v1i2.3', slug: 'jbi.v1i2.3', galley_url: null, published_at: null, issue: { id: 'i1', volume: 1, number: 2, year: 2026, status: 'in_preparation' } },
   rounds: [
     { id: 'r1', stage: 'copyediting', version: 1, file: { id: 'f1', name: 'ce1.docx' }, uploaded_at: '2026-10-01T00:00:00Z', uploader: 'Cope Editor', note: null, author_response: 'approved', author_comment: null, editor_signed_off_at: null },
     { id: 'r2', stage: 'proofreading', version: 1, file: { id: 'f2', name: 'proof1.pdf' }, uploaded_at: '2026-10-05T00:00:00Z', uploader: 'Lay Out', note: null, author_response: 'approved', author_comment: null, editor_signed_off_at: null },
@@ -28,10 +28,10 @@ const view = {
 
 const routes: Record<string, unknown> = {
   '/auth/me': me,
-  '/production': [{ id, reference: 'AGR-2026-0007', title: 'Root architecture under drought', stage: 'proofreading', accepted_at: '2026-09-01T00:00:00Z', section_title: 'Crop physiology', doi: null, has_galley: false, published_at: null, volume: null, issue: null, latest: { stage: 'proofreading', version: 1, author_response: 'approved', editor_signed_off_at: null } }],
+  '/production': [{ id, reference: 'JBI-2026-0007', title: 'Root architecture under drought', stage: 'proofreading', accepted_at: '2026-09-01T00:00:00Z', section_title: 'Crop physiology', doi: null, has_galley: false, published_at: null, volume: null, issue: null, latest: { stage: 'proofreading', version: 1, author_response: 'approved', editor_signed_off_at: null } }],
   [`/production/submissions/${id}`]: view,
   '/production/articles/art1/deposits': [
-    { target: 'crossref', status: 'succeeded', batch_id: 'agriome-b1', receipt_id: null, attempts: 1, message: 'Successfully added', submitted_at: '2026-10-06T00:00:00Z', confirmed_at: '2026-10-06T01:00:00Z', doi_resolved_at: null },
+    { target: 'crossref', status: 'succeeded', batch_id: 'jbi-b1', receipt_id: null, attempts: 1, message: 'Successfully added', submitted_at: '2026-10-06T00:00:00Z', confirmed_at: '2026-10-06T01:00:00Z', doi_resolved_at: null },
   ],
 };
 
@@ -61,13 +61,13 @@ describe('production pages', () => {
     expect(html).toContain('Sign off proof version 1');
     expect(html).toContain('There is no galley PDF.');
     expect(html).toContain('proof1.pdf');
-    expect(html).toContain('DOI 10.XXXXX/agriome.v1i2.3');
+    expect(html).toContain('DOI 10.XXXXX/jbi.v1i2.3');
   });
 
   it('detail shows each deposit’s status and the actions left', async () => {
     const Page = (await import('../app/production/[id]/page')).default;
     const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ id }) }));
-    expect(html).toContain('Batch agriome-b1');
+    expect(html).toContain('Batch jbi-b1');
     expect(html).toContain('DOI does not resolve yet');
     expect(html).toContain('Deposit for preservation');
     expect(html).toContain('Deposit with Crossref again');

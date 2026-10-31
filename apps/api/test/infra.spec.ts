@@ -7,7 +7,7 @@ import { parseApiEnv } from '../src/config';
 import { S3Storage } from '../src/storage/storage.service';
 
 // Opt-in: runs against the real docker-compose services (MinIO, Mailpit,
-// Redis). `INFRA_TESTS=1 pnpm --filter @agriome/api test test/infra.spec.ts`.
+// Redis). `INFRA_TESTS=1 pnpm --filter @jbi/api test test/infra.spec.ts`.
 // Skipped in the normal suite and in CI, which have no MinIO or Mailpit.
 const enabled = process.env.INFRA_TESTS === '1';
 const MAILPIT_API = process.env.MAILPIT_API ?? 'http://localhost:8025/api/v1';
@@ -16,8 +16,8 @@ describe.skipIf(!enabled)('real infrastructure', () => {
   // setup-env.ts overrides these for the doubles; restore the .env values.
   const env = parseApiEnv({
     ...process.env,
-    S3_ACCESS_KEY_ID: process.env.INFRA_S3_ACCESS_KEY_ID ?? 'agriome',
-    S3_SECRET_ACCESS_KEY: process.env.INFRA_S3_SECRET_ACCESS_KEY ?? 'agriome-dev-secret',
+    S3_ACCESS_KEY_ID: process.env.INFRA_S3_ACCESS_KEY_ID ?? 'jbi',
+    S3_SECRET_ACCESS_KEY: process.env.INFRA_S3_SECRET_ACCESS_KEY ?? 'jbi-dev-secret',
   });
 
   describe('MinIO', () => {
@@ -63,7 +63,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       const subject = `infra-test ${randomUUID()}`;
       const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: false });
       await transport.sendMail({
-        from: { name: 'Agriome', address: env.MAIL_FROM },
+        from: { name: 'Journal of Bioscience Integration', address: env.MAIL_FROM },
         to: 'someone@example.org',
         subject,
         text: 'hello',
@@ -76,7 +76,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
         string,
         string[]
       >;
-      expect(headers.From).toEqual(['Agriome <noreply@agriome.org>']);
+      expect(headers.From).toEqual(['Journal of Bioscience Integration <noreply@agriome.org>']);
       expect(headers['Reply-To']).toBeUndefined();
     });
   });

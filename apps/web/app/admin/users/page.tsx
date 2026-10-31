@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ROLE_NAMES, type RoleName } from '@agriome/shared';
+import { ROLE_NAMES, type RoleName } from '@jbi/shared';
 import { AdminAction } from '@/components/admin-action';
 import { Badge, Table, label } from '@/components/ui';
 import { load } from '@/lib/server-api';
@@ -51,7 +51,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             <option value="merged">Merged</option>
           </select>
         </label>
-        <button className="rounded bg-field px-3 py-1 text-white">Search</button>
+        <button className="rounded bg-field px-3 py-1 text-sheet">Search</button>
       </form>
 
       <AdminAction

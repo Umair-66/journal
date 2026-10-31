@@ -7,10 +7,10 @@
 # galleys, and signed links to private files). Every value comes from
 # .env.production on the server, which is never committed.
 
-name: agriome
+name: jbi
 
 x-app: &app
-  image: agriome:${AGRIOME_VERSION:-latest}
+  image: jbi:${JBI_VERSION:-latest}
   build:
     context: .
     args:

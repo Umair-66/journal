@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { SUBMISSION_STAGES, type SubmissionStage } from '@agriome/shared';
+import { SUBMISSION_STAGES, type SubmissionStage } from '@jbi/shared';
 import { Badge, Table, formatDate, label } from '@/components/ui';
 import { load } from '@/lib/server-api';
 
@@ -51,7 +51,7 @@ export default async function AdminSubmissionsPage({ searchParams }: { searchPar
             <option value="misconduct">Misconduct</option>
           </select>
         </label>
-        <button className="rounded bg-field px-3 py-1 text-white">Filter</button>
+        <button className="rounded bg-field px-3 py-1 text-sheet">Filter</button>
       </form>
       <Table head={['Reference', 'Title', 'Section', 'Submitter', 'Stage', 'Created']}>
         {rows.map((s) => (

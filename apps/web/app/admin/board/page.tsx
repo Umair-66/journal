@@ -1,4 +1,4 @@
-import { BOARD_ROLE_GROUPS } from '@agriome/shared';
+import { BOARD_ROLE_GROUPS } from '@jbi/shared';
 import { AdminAction, type ActionField } from '@/components/admin-action';
 import { AdminUpload } from '@/components/admin-upload';
 import { Badge, Card } from '@/components/ui';

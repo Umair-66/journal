@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ARTICLE_TYPE_LABELS } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS } from '@jbi/shared';
 import { Badge, Page, Table, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
 import type { SubmissionSummary } from '@/lib/types';

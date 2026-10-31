@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from 'next';
-import { Archivo, Spectral } from 'next/font/google';
+import { IBM_Plex_Sans, Literata } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
 import { siteInfo } from '@/lib/public-api';
 import { getMe } from '@/lib/server-api';
 import './globals.css';
 
-// REQUIREMENTS.md §8.1: Spectral for headings and body, Archivo for interface,
-// labels and tables. Self-hosted by next/font; no request to Google at runtime.
-const spectral = Spectral({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-spectral', display: 'swap' });
-const archivo = Archivo({ subsets: ['latin'], variable: '--font-archivo', display: 'swap' });
+// The prototype's type (Phase 1R.1): Literata for headings and body, IBM Plex
+// Sans for interface, labels and tables. Self-hosted by next/font; no request
+// to Google at runtime.
+const literata = Literata({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-literata', display: 'swap' });
+const plex = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex', display: 'swap' });
 
 export const metadata: Metadata = {
-  title: { default: 'AGRIOME — Journal of Agricultural Biosciences', template: '%s · AGRIOME' },
+  title: { default: 'Journal of Bioscience Integration', template: '%s · JBI' },
   description:
-    'Agriome — Journal of Agricultural Biosciences: a peer-reviewed, open-access journal of agriculture and plant science.',
+    'Journal of Bioscience Integration (JBI): an international, multidisciplinary peer-reviewed journal integrating the biological sciences.',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
@@ -22,7 +23,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [me, site] = await Promise.all([getMe(), siteInfo()]);
   return (
-    <html lang="en" className={`${spectral.variable} ${archivo.variable}`}>
+    <html lang="en" className={`${literata.variable} ${plex.variable}`}>
       <body className="min-h-screen font-serif">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:bg-sheet focus:p-2">
           Skip to content

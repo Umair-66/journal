@@ -1,6 +1,6 @@
 import { authenticator } from 'otplib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SESSION_COOKIE } from '@agriome/shared';
+import { SESSION_COOKIE } from '@jbi/shared';
 import {
   auditActions,
   createTestApp,
@@ -245,7 +245,7 @@ describe('MFA for editorial roles', () => {
     expect(blocked.body.code).toBe('mfa_enrolment_required');
 
     const setup = await agent.post('/auth/mfa/setup').expect(200);
-    expect(setup.body.otpauth_url).toMatch(/^otpauth:\/\/totp\/Agriome:/);
+    expect(setup.body.otpauth_url).toMatch(/^otpauth:\/\/totp\/JBI:/);
     expect(setup.body.qr_data_url).toMatch(/^data:image\/png;base64,/);
 
     const stored = await t.db.one<{ mfa_secret: string }>('SELECT mfa_secret FROM users WHERE id = $1', [

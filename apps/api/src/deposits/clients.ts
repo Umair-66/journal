@@ -1,4 +1,4 @@
-import type { ApiEnv } from '@agriome/shared';
+import type { ApiEnv } from '@jbi/shared';
 
 // The outside services a published article is deposited with, each behind an
 // interface. Tests always use the mocks (mock-clients.ts); this build has no

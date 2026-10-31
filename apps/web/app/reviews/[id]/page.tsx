@@ -1,4 +1,4 @@
-import { ARTICLE_TYPE_LABELS, type ArticleType, type FileKind, type ReviewStatus } from '@agriome/shared';
+import { ARTICLE_TYPE_LABELS, type ArticleType, type FileKind, type ReviewStatus } from '@jbi/shared';
 import { Badge, Card, Page, formatDate, label } from '@/components/ui';
 import { load, requireUser } from '@/lib/server-api';
 import { ReviewAttachment } from './attachment';

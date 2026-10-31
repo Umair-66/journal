@@ -32,7 +32,7 @@ describe('seed-beta and wipe-beta', () => {
     expect(seeded.board).toHaveLength(8);
     expect(seeded.reviewers).toHaveLength(20);
     expect(seeded.manuscripts).toHaveLength(5);
-    for (const ref of seeded.manuscripts) expect(ref).toMatch(/^AGR-\d{4}-\d{4,}$/);
+    for (const ref of seeded.manuscripts) expect(ref).toMatch(/^JBI-\d{4}-\d{4,}$/);
     for (const email of [...seeded.board, ...seeded.reviewers, ...seeded.authors]) expect(email.endsWith(`@${TEST_DOMAIN}`)).toBe(true);
 
     const { rows: subs } = await t.db.query<{ title: string; stage: string; is_test: boolean; scrubbed: boolean }>(

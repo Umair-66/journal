@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- a data: URL QR code, not a remote image */
 import { useState } from 'react';
-import { totpCodeSchema } from '@agriome/shared';
+import { totpCodeSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';

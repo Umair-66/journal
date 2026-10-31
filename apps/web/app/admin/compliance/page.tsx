@@ -23,8 +23,8 @@ interface Report {
 
 // Text as well as colour, so the state reads without colour vision.
 const STATE: Record<State, { text: string; className: string }> = {
-  pass: { text: 'Pass', className: 'border-green-700 bg-green-50 text-green-900' },
-  fail: { text: 'Fail', className: 'border-red-700 bg-red-50 text-red-900' },
+  pass: { text: 'Pass', className: 'border-leaf bg-leaf/10 text-leaf' },
+  fail: { text: 'Fail', className: 'border-danger bg-danger/10 text-danger' },
   manual: { text: 'Manual', className: 'border-stone bg-sheet text-ink' },
 };
 

@@ -4,7 +4,7 @@ import type {
   DecisionKind,
   SubmissionFileView,
   SubmissionStage,
-} from '@agriome/shared';
+} from '@jbi/shared';
 
 export interface Section {
   id: number;

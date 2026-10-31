@@ -8,7 +8,7 @@ import {
   Post,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { CLEAN_REVISION_KINDS } from '@agriome/shared';
+import { CLEAN_REVISION_KINDS } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext } from '../auth/auth-context';
 import { Auth } from '../auth/decorators';

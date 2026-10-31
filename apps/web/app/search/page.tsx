@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { PublicArticleSummary } from '@agriome/shared';
+import type { PublicArticleSummary } from '@jbi/shared';
 import { ArticleList, PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 
@@ -22,9 +22,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           type="search"
           defaultValue={q}
           placeholder="Title, abstract, keyword or author"
-          className="w-full rounded border border-stone bg-white px-3 py-2"
+          className="w-full rounded border border-stone bg-sheet px-3 py-2"
         />
-        <button type="submit" className="rounded bg-field px-4 py-2 text-white">
+        <button type="submit" className="rounded bg-field px-4 py-2 text-sheet">
           Search
         </button>
       </form>

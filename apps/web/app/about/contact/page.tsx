@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { SiteInfo } from '@agriome/shared';
+import type { SiteInfo } from '@jbi/shared';
 import { PublicPage } from '@/components/articles';
 import { publicGet } from '@/lib/public-api';
 import { ContactForm } from './contact-form';
@@ -27,7 +27,7 @@ export default async function ContactPage() {
         <h2 className="text-xl font-semibold">Editorial office</h2>
         <p>Email: {site.contact_email}</p>
         <p className="max-w-3xl text-sm">
-          Please quote your manuscript reference (AGR-YYYY-NNNN) in any correspondence about a submission. Messages
+          Please quote your manuscript reference (JBI-YYYY-NNNN) in any correspondence about a submission. Messages
           sent from the journal come from an unmonitored address and should not be replied to.
         </p>
       </section>

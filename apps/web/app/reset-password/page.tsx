@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { passwordResetSchema } from '@agriome/shared';
+import { passwordResetSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input, Page } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';

@@ -1,6 +1,6 @@
 'use client';
 
-import { registerSchema } from '@agriome/shared';
+import { registerSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input, Page, Textarea } from '@/components/ui';
 import { api } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';

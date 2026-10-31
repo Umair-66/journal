@@ -151,7 +151,7 @@ describe('Crossref', () => {
     t.mail.sent.length = 0;
     const res = await jm.post(`${deposits(a.id)}/crossref/check`).expect(200);
     expect(res.body).toMatchObject({ status: 'failed', message: 'Record not processed because of an invalid ISSN' });
-    expect(t.mail.sent.some((m) => m.subject === 'Agriome compliance alert: Crossref rejected a deposit')).toBe(true);
+    expect(t.mail.sent.some((m) => m.subject === 'JBI compliance alert: Crossref rejected a deposit')).toBe(true);
   });
 
   it('retries a send that failed with backoff, then fails and alerts after the last attempt', { timeout: 120_000 }, async () => {
@@ -168,7 +168,7 @@ describe('Crossref', () => {
     const { rows } = await t.db.query(`SELECT status, attempts, alerted_at FROM deposits WHERE article_id = $1 AND target = 'crossref'`, [a.id]);
     expect(rows[0]).toMatchObject({ status: 'failed', attempts: MAX_ATTEMPTS });
     expect(rows[0]!.alerted_at).not.toBeNull();
-    expect(t.mail.sent.some((m) => m.subject === 'Agriome compliance alert: Crossref deposit failed')).toBe(true);
+    expect(t.mail.sent.some((m) => m.subject === 'JBI compliance alert: Crossref deposit failed')).toBe(true);
   });
 
   it('the job reads the submission log of a submitted deposit', async () => {
@@ -256,7 +256,7 @@ describe('admin: re-trigger a deposit', () => {
 
 describe('DOAJ export', () => {
   const schema = JSON.parse(
-    readFileSync(join(dirname(require.resolve('@agriome/shared/package.json')), 'schemas', 'doaj', 'incoming-article.schema.json'), 'utf8'),
+    readFileSync(join(dirname(require.resolve('@jbi/shared/package.json')), 'schemas', 'doaj', 'incoming-article.schema.json'), 'utf8'),
   ) as object;
   const ajv = new Ajv({ allErrors: true });
   addFormats(ajv);
@@ -265,7 +265,7 @@ describe('DOAJ export', () => {
   it('exports schema-valid metadata for published articles as a file, and records the export', async () => {
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
     const res = await jm.get(`/admin/deposits/doaj-export.json?article=${a.id}`).expect(200);
-    expect(res.headers['content-disposition']).toBe('attachment; filename="agriome-doaj-articles.json"');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="jbi-doaj-articles.json"');
     expect(res.body).toHaveLength(1);
     for (const record of res.body) expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
     const { rows } = await t.db.query(`SELECT status, message FROM deposits WHERE article_id = $1 AND target = 'doaj'`, [a.id]);

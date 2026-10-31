@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { articleSlug, NOTICE_LABELS, noticeDoi, type noticeSchema } from '@agriome/shared';
+import { articleSlug, NOTICE_LABELS, noticeDoi, type noticeSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import { AdminAudit } from '../admin/admin-audit';
 import type { AuthContext } from '../auth/auth-context';

@@ -7,7 +7,7 @@ import { validateXML, type XMLFileInfo } from 'xmllint-wasm';
 // nothing is fetched). libxml2 compiled to WebAssembly: no native build, no
 // network. Returns the schema errors; empty means valid.
 
-const SCHEMA_DIR = join(dirname(require.resolve('@agriome/shared/package.json')), 'schemas', 'crossref');
+const SCHEMA_DIR = join(dirname(require.resolve('@jbi/shared/package.json')), 'schemas', 'crossref');
 const MAIN = 'crossref5.3.1.xsd';
 
 let files: XMLFileInfo[] | undefined;

@@ -10,15 +10,15 @@ import { doajArticleJson } from './doaj';
 // schema (packages/shared/schemas/doaj). Export only: nothing is uploaded.
 
 const schema = JSON.parse(
-  readFileSync(join(dirname(require.resolve('@agriome/shared/package.json')), 'schemas', 'doaj', 'incoming-article.schema.json'), 'utf8'),
+  readFileSync(join(dirname(require.resolve('@jbi/shared/package.json')), 'schemas', 'doaj', 'incoming-article.schema.json'), 'utf8'),
 ) as object;
 const ajv = new Ajv({ allErrors: true });
 addFormats(ajv);
 const validate = ajv.compile(schema);
 
 const article: CrossrefArticle & { keywords: string[] } = {
-  doi: '10.XXXXX/agriome.v1i1.1',
-  resourceUrl: 'https://agriome.org/articles/agriome.v1i1.1',
+  doi: '10.XXXXX/jbi.v1i1.1',
+  resourceUrl: 'https://agriome.org/articles/jbi.v1i1.1',
   title: 'Heat tolerance loci in wheat',
   abstract: 'We mapped heat tolerance loci across 300 landraces.',
   contributors: [
@@ -46,7 +46,7 @@ describe('DOAJ article export', () => {
   it('maps DOI, ISSN, authors with ORCID URLs, pages, date and a full-text link; at most six keywords', () => {
     const { bibjson } = doajArticleJson(article, journal);
     expect(bibjson.identifier).toEqual([
-      { id: '10.XXXXX/agriome.v1i1.1', type: 'doi' },
+      { id: '10.XXXXX/jbi.v1i1.1', type: 'doi' },
       { id: '0000-0000', type: 'eissn' },
     ]);
     expect(bibjson.author).toEqual([
@@ -56,7 +56,7 @@ describe('DOAJ article export', () => {
     expect(bibjson.journal).toEqual({ language: ['EN'], volume: '1', number: '2', start_page: '3', end_page: '14' });
     expect(bibjson.keywords).toHaveLength(6);
     expect([bibjson.month, bibjson.year]).toEqual(['9', '2026']);
-    expect(bibjson.link).toEqual([{ type: 'fulltext', url: 'https://agriome.org/articles/agriome.v1i1.1', content_type: 'text/html' }]);
+    expect(bibjson.link).toEqual([{ type: 'fulltext', url: 'https://agriome.org/articles/jbi.v1i1.1', content_type: 'text/html' }]);
   });
 
   it('the schema refuses a record DOAJ would refuse: no ISSN, no title, a bare ORCID', () => {

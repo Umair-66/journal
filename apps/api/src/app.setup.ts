@@ -3,7 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { CSRF_HEADER, SESSION_COOKIE, type ApiEnv } from '@agriome/shared';
+import { CSRF_HEADER, SESSION_COOKIE, type ApiEnv } from '@jbi/shared';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -28,7 +28,7 @@ export function configureApp(app: INestApplication, env: ApiEnv): void {
   //   2. a browser that marks the request cross-site (Sec-Fetch-Site) is
   //      refused whatever the Origin says;
   //   3. a browser request that carries the session cookie must also carry
-  //      the X-Agriome-CSRF header, which only the web app's own script sets
+  //      the X-JBI-CSRF header, which only the web app's own script sets
   //      (another site cannot add a custom header without a CORS preflight,
   //      which CORS refuses).
   // Requests with neither Origin nor Sec-Fetch-Site (curl, scripts, OAI

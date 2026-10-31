@@ -14,7 +14,7 @@ import {
   type ProductionStage,
   type productionResponseSchema,
   type RoleName,
-} from '@agriome/shared';
+} from '@jbi/shared';
 import type { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { actingRole, type AuthContext, editorSections, hasRole } from '../auth/auth-context';
@@ -356,15 +356,15 @@ export class ProductionService implements OnModuleInit {
 
   // ---------------------------------------------------------------- DOI
 
-  // 10.PREFIX/agriome.v{volume}i{issue}.{n}, minted when the article is
+  // 10.PREFIX/jbi.v{volume}i{issue}.{n}, minted when the article is
   // placed in an issue, stored before any deposit, never changed after. The
-  // issue's own DOI (10.PREFIX/agriome.v{volume}i{issue}) is minted with its
+  // issue's own DOI (10.PREFIX/jbi.v{volume}i{issue}) is minted with its
   // first article.
   async mintDoi(articleId: string, issue: IssueRow, q: Queryable): Promise<Record<string, unknown>> {
     const article = await this.publication.article(articleId, q, true);
     const minted: Record<string, unknown> = {};
     if (!issue.doi) {
-      const issueDoi = `${this.env.DOI_PREFIX}/agriome.v${issue.volume}i${issue.number}`;
+      const issueDoi = `${this.env.DOI_PREFIX}/jbi.v${issue.volume}i${issue.number}`;
       await q.query('UPDATE issues SET doi = $2 WHERE id = $1 AND doi IS NULL', [issue.id, issueDoi]);
       minted.issue_doi = issueDoi;
     }
