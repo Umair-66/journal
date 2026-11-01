@@ -1575,3 +1575,46 @@ decided. Work ran without questions; the choices made along the way are below.
   on the ISSN Portal…" and 1R.1's domain item are ticked, as instructed, with
   a note on each saying the check or purchase has **not** been done. The
   tracking row for 1R.0 says the same. The exit gate is for Uzair to sign.
+
+## Infrastructure — the real stack (2026-11-02)
+
+- **D-300 The compose stack verified.**
+  - **Bringing it up:** `wsl --install --no-distribution`, `wsl --update` and
+    `wsl --shutdown` all succeeded from an elevated shell. Docker Desktop was
+    then started, and the engine (24.0.6) answered after 40 s.
+  - **The stack:** the renamed compose project (`jbi`) created fresh
+    `jbi_*` volumes. The minio-init container created `jbi-private`
+    (private) and `jbi-public` (anonymous download). All 16 migrations
+    applied to the `jbi` database.
+  - **Old data:** the earlier `agriome_*` volumes and stopped `agriome-*`
+    containers were left in place, not deleted. They hold the pre-rename dev
+    data.
+  - **Tests:** `INFRA_TESTS=1 pnpm test` ran against Postgres 15 in Docker,
+    with real MinIO, Mailpit and Redis.
+  - **Demo:** `demo:e2e`, the automated form of the PHASE1_REPORT demo,
+    passed all eleven steps against the built api (`node dist/main.js`).
+    The steps run from registration through Mailpit, scrubbing into MinIO, MFA,
+    screening, two reviews, acceptance, copyedit, proof, the public galley, the
+    DOI, online first, the issue and the retraction.
+  - **Web:** under `next dev` against that data, every public page answered
+    200, and the content was checked.
+- **D-301 Local `.env` renamed** (not committed). Every `agriome` value is now
+  `jbi`: database user and name, test database, MinIO user, buckets, public
+  files URL and depositor name. `MAIL_FROM` keeps `noreply@agriome.org`,
+  because the domain is unchanged (D-280). `.env.example` already matched.
+- **D-302 The opt-in infra test was stale.** Phase 4 gave `ReminderScheduler`
+  two more jobs (deposits, compliance), with their services as constructor
+  dependencies. The Redis test builds its own module, had not been run
+  since, and failed to resolve them. It now provides both and asserts that
+  all four BullMQ schedulers are registered.
+- **D-303 Timeouts under load.**
+  - **The problem:** with the Docker VM running, the machine is slower, and
+    the api suite took 17.5 minutes against 7.
+  - **Deposits:** each Crossref deposit validates against the full XSD set
+    through libxml2 in WebAssembly, which recompiles the schema every time
+    (about 7 s here). The re-deposit test does three and went past the 30 s
+    timeout. It now has the same 120 s timeout as the backoff test.
+  - **Web:** each test file's first test compiles a whole page tree, and three
+    went past the 5 s default. The web suite's timeout is now 20 s.
+  - **Assertions:** none changed. Caching the compiled schema would need
+    a different validator; left as it is.

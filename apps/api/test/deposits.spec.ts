@@ -229,7 +229,9 @@ describe('publish gate with deposits required', () => {
 });
 
 describe('admin: re-trigger a deposit', () => {
-  it('re-sends a failed Crossref deposit with a justification, audited, and lists deposit status per article', async () => {
+  // Three schema validations (libxml2 in WebAssembly recompiles the Crossref
+  // XSD each time): over 30 s on a loaded machine.
+  it('re-sends a failed Crossref deposit with a justification, audited, and lists deposit status per article', { timeout: 120_000 }, async () => {
     const a = await scheduled();
     await jm.post(`${deposits(a.id)}/crossref`).expect(201);
     t.crossref.next = 'failure';

@@ -68,7 +68,7 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 ### Engineering setup
 
 - [ ] Monorepo: `apps/web` (Next.js), `apps/api` (NestJS), `packages/shared` (types, validators), `packages/db` (migrations)
-- [ ] Docker Compose for local: Postgres 15, Redis, MinIO, Mailpit
+- [x] Docker Compose for local: Postgres 15, Redis, MinIO, Mailpit — verified 2026-11-02: full suite with the infra tests, and the demo end to end (D-300)
 - [ ] CI: typecheck, lint, unit, migration dry-run on every PR
 - [ ] `REQUIREMENTS.md` and `CLAUDE.md` committed at the root
 - [ ] Initial migration applied (the schema already written)
