@@ -111,7 +111,7 @@ export class PlatformController {
   @Post('journals/:slug/reactivate')
   @HttpCode(204)
   reactivate(@PlatformAuth() auth: PlatformAuthContext, @Param('slug') slug: string, @Body(new ZodPipe(journalActionSchema)) body: z.output<typeof journalActionSchema>) {
-    return this.platform.changeStatus(slug, 'active', body.reason, this.actor(auth));
+    return this.platform.changeStatus(slug, 'active', body.reason, this.actor(auth), { reactivate: true });
   }
 
   @Post('journals/:slug/cancel')

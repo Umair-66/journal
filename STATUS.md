@@ -1,49 +1,46 @@
 # Status — 2026-11-02
 
-Phase 1R is signed off. Phase 5 (hardening) has run on the merged codebase
-against the real Docker stack; see PHASE5_REPORT.md.
+Phase 1R is signed off and Phase 5 (hardening) has run on the merged
+codebase; see PHASE5_REPORT.md. **Phase 9 (multi-journal platform) is
+built:** one codebase hosts many journals, each on its own domain, under a
+platform admin who creates and bills them. JBI is the first journal, and its
+URLs, DOIs and identifiers are unchanged. See PHASE9_REPORT.md; the exit gate
+awaits Uzair.
 
 ## Verified against real services
 
 These ran on the local compose stack: PostgreSQL 15, Redis 7, MinIO and
 Mailpit.
 
-- **Full suite** (`INFRA_TESTS=1 pnpm test`):
-
-  | Package | Result |
-  | --- | --- |
-  | api | 450/450, nothing skipped |
-  | web | 78 |
-  | shared | 45 |
-  | db | 17 |
-
-  api coverage is 97.9% of lines.
-- **Browser suite** (Playwright in Chrome, 10/10):
-  - register through publication, with the article's Scholar tags;
-  - retraction;
-  - reviewer decline and replacement;
-  - suspension mid-review.
-- **Load:** 50 concurrent users submitting and reviewing, 0 failures.
-- **Restore drill:** into a fresh database. The restored journal serves its
-  articles and galleys, and the audit trigger holds.
-- **Migrations:** a dry-run and a real run on a seeded copy at 012, all data
-  moved as designed.
-- **OAI-PMH:** responses validate against the official schemas.
-- **Security headers, CSRF, CORS, rate limits, body caps:** probed live.
-  Every route was swept for 401 and 403.
+- **Full suite** (`INFRA_TESTS=1 pnpm test`): api 519/519 · web 78 ·
+  shared 51 · db 17. That includes the two-journal isolation suite and the
+  query lint (every SQL statement on a journal table names `journal_id`).
+- **Browser suite** (Playwright in Chrome): 10/10, on fresh production
+  builds of the multi-journal code.
+- **Migrations 017–018:** applied to a copy of the dev database, then to
+  the dev database itself. Every row was backfilled to JBI, and the audit
+  trigger holds.
+- **Live, on the dev stack:**
+  - a platform admin created a journal, and its owner's welcome mail
+    arrived in Mailpit;
+  - the journal's site was served by `?journal=` and by Host;
+  - it was suspended (readers saw the suspended page), then reactivated;
+  - Caddy's `ask` endpoint answered 200 and 404.
+- Earlier phases: load (50 users), restore drill, OAI schema validation, and
+  header, CSRF, CORS and rate-limit probes (Phase 5).
 
 ## Not verified against real services
 
-- **Staging and production:** no VPS yet (tracking 0.5). That blocks Caddy and
-  TLS, the off-server backup, the restore drill onto a fresh VPS, and log
-  aggregation and alerting.
-- **Crossref:** no sandbox credentials. Deposits are checked against the XSD
-  and a mock.
-- **DOAJ and preservation:** mocks, by design until production.
-- **Real email:** only Mailpit. No SMTP provider yet; SPF, DKIM and DMARC are
-  untested.
-- **The name and domain:** the JBI name has no ISSN, DOAJ, Scopus or WoS
-  check yet. The site still uses `agriome.org`.
+- **Staging and production:** no VPS yet (tracking 0.5). That blocks Caddy,
+  TLS (now on-demand for every journal's domain), the off-server backup, the
+  VPS restore drill, and log aggregation.
+- **Stripe:** the client is mocked in the tests; no account. Manual billing
+  works without one.
+- **Crossref:** no sandbox credentials. DOAJ and preservation are mocks.
+- **Real email:** only Mailpit.
+- **Names and values still to be decided:** the platform's own domain;
+  plan prices (placeholders, D-320); the JBI name checks; and the JBI
+  domain, which is still `agriome.org`.
 
 ## Open findings
 
@@ -53,5 +50,6 @@ Mailpit.
 
 ## Next action for Uzair
 
-**Provision the staging VPS** (tracking 0.5). It unblocks the last two
-Phase 5 items (the VPS restore drill and log aggregation) and Phase 6.
+1. **Review and sign Phase 9** (PHASE9_REPORT.md).
+2. **Provision the staging VPS** (tracking 0.5). It unblocks on-demand TLS,
+   the last Phase 5 items, and Phase 6.

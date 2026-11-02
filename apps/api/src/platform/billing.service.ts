@@ -351,7 +351,7 @@ export class BillingService {
         WHERE id = $1`,
       [j.id, status, reason],
     );
-    await this.record(j.id, actor, `platform.journal_${status === 'active' && j.status === 'suspended' ? 'reactivated' : status}`, {
+    await this.record(j.id, actor, `platform.journal_${(status === 'active' || status === 'trial') && (j.status === 'suspended' || j.status === 'cancelled') ? 'reactivated' : status}`, {
       from: j.status,
       to: status,
       reason,

@@ -111,6 +111,8 @@ describe('journals', () => {
     await admin.post(`/platform/journals/${j.slug}/suspend`).send({ reason: 'Testing suspension.' }).expect(409);
     await admin.post(`/platform/journals/${j.slug}/reactivate`).send({ reason: 'Testing reactivation.' }).expect(204);
     await t.http().get('/public/site').set('x-journal', j.slug).expect(200);
+    // Its trial had not run out: back to the trial, not to paying.
+    expect((await t.db.one<{ status: string }>('SELECT status FROM journals WHERE id = $1', [j.id]))!.status).toBe('trial');
     await admin.post(`/platform/journals/${j.slug}/cancel`).send({ reason: 'Testing cancellation.' }).expect(204);
     row = await t.db.one('SELECT status, suspended_reason, name, plan FROM journals WHERE id = $1', [j.id]);
     expect(row!.status).toBe('cancelled');

@@ -117,7 +117,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
     });
     afterAll(() => redis.disconnect());
 
-    it('registers all four jobs (reminders, issue countdown, deposits, compliance) as BullMQ job schedulers', async () => {
+    it('registers all five jobs (reminders, issue countdown, deposits, compliance, billing) as BullMQ job schedulers', async () => {
       const { ReminderScheduler, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
         ReminderScheduler: m.ReminderScheduler,
         RemindersService: (await import('../src/jobs/reminders.service')).RemindersService,
@@ -126,21 +126,24 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       const { IssueCountdownService } = await import('../src/jobs/issue-countdown.service');
       const { DepositsService } = await import('../src/deposits/deposits.service');
       const { ComplianceService } = await import('../src/compliance/compliance.service');
+      const { BillingService } = await import('../src/platform/billing.service');
       const moduleRef = await Test.createTestingModule({
         providers: [
           ReminderScheduler,
           { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true } },
-          { provide: RemindersService, useValue: { run: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
-          { provide: IssueCountdownService, useValue: { run: async () => [] } },
+          { provide: RemindersService, useValue: { runAll: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
+          { provide: IssueCountdownService, useValue: { runAll: async () => [] } },
           // Phase 4 added these two jobs; this opt-in test had not been run since.
-          { provide: DepositsService, useValue: { runDue: async () => ({}) } },
-          { provide: ComplianceService, useValue: { nightly: async () => ({}) } },
+          { provide: DepositsService, useValue: { runAllDue: async () => 0 } },
+          { provide: ComplianceService, useValue: { nightlyAll: async () => ({}) } },
+          // Phase 9: the billing sweep.
+          { provide: BillingService, useValue: { sweep: async () => ({ suspended: [] }) } },
         ],
       }).compile();
       const scheduler = moduleRef.get(ReminderScheduler);
       await scheduler.onApplicationBootstrap();
       try {
-        for (const queue of ['reminders', 'issue-countdown', 'deposits', 'compliance']) {
+        for (const queue of ['reminders', 'issue-countdown', 'deposits', 'compliance', 'billing']) {
           const keys = await redis.keys(`bull:${queue}:*`);
           expect(keys.some((k) => k.includes('repeat')), queue).toBe(true);
         }

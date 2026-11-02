@@ -114,7 +114,7 @@ export class PlatformService {
   }
 
   // Suspend, reactivate or cancel; or, in manual billing mode, any status.
-  async changeStatus(slug: string, to: JournalStatus, reason: string, actor: Actor, opts: { manualOnly?: boolean } = {}): Promise<void> {
+  async changeStatus(slug: string, to: JournalStatus, reason: string, actor: Actor, opts: { manualOnly?: boolean; reactivate?: boolean } = {}): Promise<void> {
     if (opts.manualOnly && this.billing.mode() !== 'manual') {
       throw new ConflictException({ code: 'billing_stripe', message: 'Billing runs through Stripe: status follows the subscription. Suspend, reactivate or cancel instead.' });
     }
@@ -122,9 +122,12 @@ export class PlatformService {
       const j = await this.bySlug(slug, q, true);
       if (j.status === to) throw new ConflictException(`The journal is already ${to}`);
       if (j.status === 'cancelled' && to !== 'active' && to !== 'trial') throw new ConflictException('A cancelled journal can only be reactivated');
+      // Reactivating a journal whose trial has not run out, with no
+      // subscription, returns it to its trial rather than making it paying.
+      if (opts.reactivate && j.trial_ends_at && j.trial_ends_at > new Date() && !j.stripe_subscription_id) to = 'trial';
       const why: SuspendedReason | null = to === 'suspended' ? 'manual' : null;
       await this.billing.setStatus(j, to, why, actor, reason, q);
-      if (to === 'trial') await q.query(`UPDATE journals SET trial_ends_at = greatest(coalesce(trial_ends_at, now()), now() + interval '30 days') WHERE id = $1`, [j.id]);
+      if (to === 'trial' && !opts.reactivate) await q.query(`UPDATE journals SET trial_ends_at = greatest(coalesce(trial_ends_at, now()), now() + interval '30 days') WHERE id = $1`, [j.id]);
     });
   }
 
