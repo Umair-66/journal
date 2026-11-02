@@ -11,6 +11,32 @@ nextEnv.loadEnvConfig(
   true,
 );
 
+// Content security policy (SECURITY_REVIEW finding 3), production builds
+// only: `next dev` needs eval for fast refresh. Next's App Router bootstraps
+// with inline scripts, so script-src keeps 'unsafe-inline' until a
+// nonce-based policy replaces it; everything else is pinned to this site,
+// plus the public files bucket for board photos.
+export function contentSecurityPolicy(publicFilesUrl) {
+  let files;
+  try {
+    files = publicFilesUrl ? ` ${new URL(publicFilesUrl).origin}` : '';
+  } catch {
+    files = '';
+  }
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data:${files}`,
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -31,6 +57,9 @@ const nextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
+          ...(process.env.NODE_ENV === 'production'
+            ? [{ key: 'Content-Security-Policy', value: contentSecurityPolicy(process.env.PUBLIC_FILES_URL) }]
+            : []),
         ],
       },
     ];

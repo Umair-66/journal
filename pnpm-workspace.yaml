@@ -9,6 +9,7 @@ minimumReleaseAge: 20160
 # Transitive versions forced past known advisories (SECURITY_REVIEW.md).
 overrides:
   postcss: '>=8.5.23'
+  qs: '>=6.16.1'
 
 # pnpm 10 blocks install scripts unless the package is listed here.
 onlyBuiltDependencies:

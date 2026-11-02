@@ -4,7 +4,9 @@ import IORedis from 'ioredis';
 import nodemailer from 'nodemailer';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseApiEnv } from '../src/config';
-import { S3Storage } from '../src/storage/storage.service';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { S3Storage, SIGNED_URL_TTL_SECONDS } from '../src/storage/storage.service';
 
 // Opt-in: runs against the real docker-compose services (MinIO, Mailpit,
 // Redis). `INFRA_TESTS=1 pnpm --filter @jbi/api test test/infra.spec.ts`.
@@ -36,6 +38,33 @@ describe.skipIf(!enabled)('real infrastructure', () => {
 
       const anonymous = await fetch(`${env.S3_ENDPOINT}/${env.S3_BUCKET_PRIVATE}/${key}`);
       expect(anonymous.status).toBe(403);
+    });
+
+    // DELIVERY_PLAN 5: a signed URL for a private file expires and cannot be
+    // reused. A URL signed one TTL and a second ago is past its lifetime now.
+    it('refuses a signed URL once it has expired, and a signature reused for another object', async () => {
+      const key = `infra-test/${randomUUID()}.txt`;
+      const other = `infra-test/${randomUUID()}.txt`;
+      await storage.put(env.S3_BUCKET_PRIVATE, key, Buffer.from('private manuscript'), 'text/plain');
+      await storage.put(env.S3_BUCKET_PRIVATE, other, Buffer.from('another manuscript'), 'text/plain');
+      const client = new S3Client({
+        endpoint: env.S3_ENDPOINT,
+        region: env.S3_REGION,
+        forcePathStyle: env.S3_FORCE_PATH_STYLE,
+        credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
+      });
+      const expired = await getSignedUrl(client, new GetObjectCommand({ Bucket: env.S3_BUCKET_PRIVATE, Key: key }), {
+        expiresIn: SIGNED_URL_TTL_SECONDS,
+        signingDate: new Date(Date.now() - (SIGNED_URL_TTL_SECONDS + 1) * 1000),
+      });
+      const refused = await fetch(expired);
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toMatch(/expired/i);
+
+      const valid = await storage.signedGetUrl(env.S3_BUCKET_PRIVATE, key, 'paper.txt');
+      expect((await fetch(valid)).status).toBe(200);
+      const reused = await fetch(valid.replace(key, other));
+      expect(reused.status).toBe(403);
     });
 
     it('serves the public bucket anonymously (galleys)', async () => {

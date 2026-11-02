@@ -73,7 +73,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Dry-run (apply every migration in one transaction, roll back)
+      - name: Dry-run (apply every migration to a copy of the database, drop the copy)
         run: pnpm db:migrate:dry-run
       - name: Apply for real
         run: pnpm db:migrate

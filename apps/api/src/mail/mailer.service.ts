@@ -12,6 +12,21 @@ export interface MailTransport {
   sendMail(message: SendMailOptions): Promise<{ messageId?: string }>;
 }
 
+// Delivery attempts and the first wait between them (then x4).
+export const MAIL_ATTEMPTS = 3;
+export const MAIL_BACKOFF_MS = Number(process.env.MAIL_BACKOFF_MS ?? 1000);
+
+const TRANSIENT_CODES = new Set(['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED', 'ECONNRESET', 'EPIPE']);
+
+// Worth trying again: the connection failed, or the server answered 4xx
+// (try later). A 5xx refusal of the message is final.
+export function transient(error: unknown): boolean {
+  const e = error as { code?: string; responseCode?: number; message?: string };
+  if (e.code && TRANSIENT_CODES.has(e.code)) return true;
+  if (typeof e.responseCode === 'number') return e.responseCode >= 400 && e.responseCode < 500;
+  return /greeting never received|timed? ?out|connection (closed|refused|reset)/i.test(e.message ?? '');
+}
+
 export interface OutboundMail {
   template: string;
   to: string;
@@ -34,6 +49,21 @@ export class MailerService {
     private readonly db: Database,
   ) {}
 
+  // A connection-level failure (no greeting, refused, reset, timed out) is
+  // retried with backoff; a refusal by the server for this message (a bad
+  // address, say) is not. Phase 5, finding H-2.
+  private async deliver(message: SendMailOptions): Promise<{ messageId?: string }> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.transport.sendMail(message);
+      } catch (error) {
+        if (attempt >= MAIL_ATTEMPTS || !transient(error)) throw error;
+        this.logger.warn(`mail to ${String(message.to)}: ${(error as Error).message}; attempt ${attempt + 1} of ${MAIL_ATTEMPTS}`);
+        await new Promise((r) => setTimeout(r, MAIL_BACKOFF_MS * 4 ** (attempt - 1)));
+      }
+    }
+  }
+
   // Never throws: a mail failure is recorded in email_log, not surfaced to
   // the user whose action triggered it.
   async send(mail: OutboundMail): Promise<void> {
@@ -45,7 +75,7 @@ export class MailerService {
     const logId = rows[0]!.id;
 
     try {
-      const info = await this.transport.sendMail({
+      const info = await this.deliver({
         from: { name: 'Journal of Bioscience Integration', address: this.env.MAIL_FROM },
         to: mail.to,
         subject: mail.subject,

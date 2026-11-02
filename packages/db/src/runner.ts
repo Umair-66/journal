@@ -13,7 +13,6 @@ const CREATE_TRACKING_TABLE = `
   )`;
 
 export interface RunOptions {
-  dryRun?: boolean;
   log?: (line: string) => void;
 }
 
@@ -29,16 +28,16 @@ interface AppliedRow {
 }
 
 // Applies pending migrations in version order, each in its own transaction,
-// recording each in schema_migrations. With dryRun, everything — including
-// creation of schema_migrations — runs in one transaction that is rolled back.
+// recording each in schema_migrations. A dry-run runs this on a copy of the
+// database (cli.ts): one rolled-back transaction cannot use enum values its
+// earlier migrations added.
 export async function runMigrations(
   client: ClientBase,
   migrations: Migration[],
-  { dryRun = false, log = () => {} }: RunOptions = {},
+  { log = () => {} }: RunOptions = {},
 ): Promise<RunResult> {
   await client.query('SELECT pg_advisory_lock($1)', [ADVISORY_LOCK_KEY]);
   try {
-    if (dryRun) await client.query('BEGIN');
     await client.query(CREATE_TRACKING_TABLE);
 
     const { rows } = await client.query<AppliedRow>(
@@ -49,15 +48,15 @@ export async function runMigrations(
     if (pending.length === 0) log('No pending migrations.');
 
     for (const migration of pending) {
-      log(`${dryRun ? '[dry-run] ' : ''}applying ${migration.filename}`);
-      if (!dryRun) await client.query('BEGIN');
+      log(`applying ${migration.filename}`);
+      await client.query('BEGIN');
       try {
         await client.query(migration.sql);
         await client.query(
           'INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)',
           [migration.version, migration.name, migration.checksum],
         );
-        if (!dryRun) await client.query('COMMIT');
+        await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
         throw new Error(
@@ -67,15 +66,7 @@ export async function runMigrations(
       }
     }
 
-    if (dryRun) {
-      await client.query('ROLLBACK');
-      log(`[dry-run] ${pending.length} migration(s) applied cleanly and rolled back.`);
-    }
-
     return { applied: pending, alreadyApplied: rows.length };
-  } catch (error) {
-    if (dryRun) await client.query('ROLLBACK').catch(() => {});
-    throw error;
   } finally {
     await client.query('SELECT pg_advisory_unlock($1)', [ADVISORY_LOCK_KEY]);
   }

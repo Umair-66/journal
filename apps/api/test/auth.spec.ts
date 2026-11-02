@@ -237,6 +237,19 @@ describe('MFA for editorial roles', () => {
   // A route only a Journal Manager can reach.
   const guarded = '/admin/users?email=x';
 
+  // Phase 5: with a password alone (a session not yet past MFA), nobody can
+  // replace an enrolled authenticator with their own.
+  it('refuses to re-enrol an account that already has MFA (409), leaving its secret as it was', async () => {
+    const user = await createUser(t.db, { roles: ['editor_in_chief'], mfa: true });
+    const agent = await login(t, user, { mfa: false });
+    const before = await t.db.one<{ mfa_secret: string }>('SELECT mfa_secret FROM users WHERE id = $1', [user.id]);
+    await agent.post('/auth/mfa/setup').expect(409);
+    await agent.post('/auth/mfa/enable').send({ code: authenticator.generate(user.mfaSecret!) }).expect(409);
+    const after = await t.db.one<{ mfa_secret: string }>('SELECT mfa_secret FROM users WHERE id = $1', [user.id]);
+    expect(after!.mfa_secret).toBe(before!.mfa_secret);
+    await agent.get(guarded).expect(403);
+  });
+
   it('blocks an editor who has not enrolled with 403 until they enrol', async () => {
     const user = await createUser(t.db, { roles: ['journal_manager'], mfa: false });
     const agent = await login(t, user);

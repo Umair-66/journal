@@ -1618,3 +1618,176 @@ decided. Work ran without questions; the choices made along the way are below.
     went past the 5 s default. The web suite's timeout is now 20 s.
   - **Assertions:** none changed. Caching the compiled schema would need
     a different validator; left as it is.
+
+## 5 — Hardening on the merged codebase (2026-11-02)
+
+Phase 1R exit gate signed by Uzair on 2026-11-02 (tracking 1R.6). Every
+Phase 5 item was re-run against the real compose stack (PostgreSQL 15, Redis,
+MinIO, Mailpit). The findings are numbered H-1 to H-8 in code comments and in
+SECURITY_REVIEW.md.
+
+- **D-304 Dependency audit.** `pnpm audit` found 18 advisories (1 critical,
+  3 high). It now finds 10 (0 critical, 2 high). The 14-day
+  `minimumReleaseAge` rule was kept; no exception was taken.
+  - **Upgraded:**
+    - next 15.5.28 and its eslint plugin and env package (the critical
+      image-optimiser RCE and the high Server Actions DoS);
+    - nodemailer 10.1.4;
+    - vitest and coverage-v8 4.1.12;
+    - qs, forced to ≥ 6.16.1 by an override (it reaches us through
+      supertest).
+  - **Still open:** body-parser 2.4.0 and multer 2.5.0 (high, DoS) become
+    eligible on 2026-11-05. fast-uri 3.1.9 becomes eligible on 2026-11-03,
+    and glob and minimatch on 2026-11-10. All of these except body-parser
+    and multer are dev tooling only.
+- **D-305 H-1, the api's CSP was looser than D-222 said.** Helmet merged its
+  page-oriented defaults (`script-src 'self'`, `style-src 'unsafe-inline'`…)
+  into ours, and X-Frame-Options was SAMEORIGIN. Now `useDefaults: false` and
+  `frameguard: deny`: exactly `default-src 'none'; frame-ancestors 'none'`,
+  and DENY. The security test pins the exact header.
+- **D-306 H-6, web CSP** (SECURITY_REVIEW finding 3, partly closed).
+  - **Where:** production builds only, from `next.config.mjs`. `next dev`
+    needs eval.
+  - **The policy:** `default-src 'self'`; scripts and styles `'self'
+    'unsafe-inline'`; images `'self' data:` and the public files origin;
+    `font-src`, `connect-src`, `base-uri` and `form-action` `'self'`;
+    `object-src 'none'`; `frame-ancestors 'none'`.
+  - **Checked in a browser:** headless Chrome loaded eleven pages (home,
+    about, aims, board, an article, fees, login, register, contact, submit,
+    search) with no violation. A control page that violates a CSP was caught,
+    so a zero means zero. Unit-tested in `apps/web/test/csp.test.ts`.
+  - **Still open:** the nonce-based `script-src`.
+- **D-307 H-2, mail was lost under load.**
+  - **What happened:** the 50-user load test lost 215 of the emails it
+    caused. They were 175 editor notices, 25 submission confirmations and 15
+    review invitations. Nodemailer opened one SMTP connection per message,
+    about 150 at once, and the server stopped greeting.
+  - **Fixed:**
+    - a pooled transport: 3 connections, 100 messages each;
+    - a retry of connection-level failures (no greeting, refused, reset,
+      timed out, or 4xx), 3 attempts with backoff from 1 s;
+    - a 5xx refusal of the message is not retried.
+  - **Result:** the same burst then lost nothing, with zero retries needed.
+    Unit tests cover the retry rules (`mailer.service.spec.ts`).
+  - **Still open** (Medium): mail is sent in the request path, so under the
+    50-user burst `submit` takes about 30 s, waiting for its notifications in
+    the pool. A durable outbox would fix that: store the body, send from a
+    BullMQ worker, retry from the queue.
+- **D-308 H-3, the migration dry-run could not pass — CI included.**
+  `--dry-run` ran every pending migration in one rolled-back transaction.
+  Postgres refuses to use an enum value in the transaction that added it, and
+  014 adds article types that 015 uses. So since phase-1r.2b, the CI "Migration
+  dry-run" job failed on a fresh database.
+  - **Now:** the dry-run copies the target (`CREATE DATABASE … TEMPLATE`),
+    applies the pending migrations there one transaction per file, exactly as
+    production will, and drops the copy. The runner's single-transaction mode
+    is removed.
+  - **Drill:** a database was migrated to 012 and seeded on the old seven
+    sections (7 submissions, 3 with AGR references, an editor of two old
+    sections). The dry-run of 013–016 passed and left it at 012. The real run
+    then moved every row as D-284 says: one grant for the two-section editor,
+    and the AGR references kept. A fresh database (the CI case) also passes.
+- **D-309 H-4, an editor could not accept a revised manuscript from the
+  browser.** Accepting needs a similarity check made in the current round,
+  but the similarity form was shown only during screening. The api allowed it
+  under review; the page did not. A "Similarity check" card now shows while
+  the paper is under review. Found by the Playwright lifecycle test, which now
+  records the round-two check through it.
+- **D-310 H-5, keep-alive.** Node closes idle keep-alive connections after
+  5 s; Caddy keeps upstream connections for about two minutes. In deployment,
+  Caddy could reuse a socket Node had just closed: an intermittent 502. The
+  browser suite hit the same race as ECONNRESET.
+  - **Fixed:** the api sets `keepAliveTimeout` 125 s (headers 126 s) in
+    `main.ts`. `next start` gets `--keepAliveTimeout 125000` in the package
+    script and `docker-compose.prod.yml`. Both now answer `Keep-Alive:
+    timeout=125`, and the race no longer occurs.
+- **D-311 H-7 and H-8, two guards with no test.**
+  - **H-7:** a session not yet past MFA cannot re-enrol an account that has
+    MFA (409), so a stolen password cannot replace the authenticator. It now
+    has a test (auth.spec).
+  - **H-8:** "a signed URL expires and cannot be reused" was only asserted as
+    a 900 s window. The real-MinIO infra test now shows an expired URL is
+    refused ("Request has expired"). It also shows a valid signature reused
+    for another object is refused.
+- **D-312 Structured internal penetration test.**
+  - **Access-control sweep:** all 144 api routes, taken from the
+    controllers, were called anonymously and as a signed-in author with
+    hostile parameters. Anonymous callers got 401 on all 121 non-public
+    routes and reached only public reads. The author got 403 on 100 routes,
+    and every 2xx was the author's own scope.
+  - **Live probes of the real api:**
+    - CSRF: a foreign Origin, `Sec-Fetch-Site: cross-site`, and a cookie
+      without the header all get 403;
+    - CORS: only the web origin;
+    - rate limits: sign-in gets 429 from the 11th attempt in a minute, and
+      the contact form from the 6th in an hour; reads are not limited;
+    - a 3 MB body gets 413.
+  - **Markdown renderer:** 14 hostile inputs (`javascript:`, `data:`,
+    reference links, raw HTML, attribute breakout). Every one came out
+    neutralised.
+  - **Contact form:** the email subject takes only the topic, which is an
+    enum.
+  - **Accepted (Low):** first-time MFA enrolment is trust-on-first-use. A
+    staff account that has never enrolled can be enrolled by whoever holds
+    its password; enrol staff at account handover.
+- **D-313 Load test** (`pnpm --filter @jbi/api load:test`).
+  - **What it does:** 50 authors submit at once (sign-in, draft, metadata,
+    a 60 KB .docx through the scrubber, a title page, declarations, submit).
+    Then 50 reviewers review at once (accept, open, signed URL, download from
+    MinIO, report). 20 anonymous readers hit the public api throughout.
+  - **Why the limits were off:** the api ran with `RATE_LIMIT_ENABLED=false`,
+    because every simulated user comes from this machine's one address.
+  - **After the fixes:** 3,735 requests and 0 failures; 50/50 submitted and
+    50/50 reviewed. Phase A took 48 s and phase B 16 s, against 116 s and
+    72 s before H-2.
+  - **Latency:** reads had p95 1.3 s on this laptop with the Docker VM
+    alongside. Sign-in is about 3.5 s because Argon2id is deliberately slow,
+    and 101 ran at once.
+- **D-314 Backups and the restore drill** on the real stack, with the tools
+  in Docker (`TOOLS_IN_DOCKER=1`).
+  - **The drill:** `restore-drill.sh` backed up the dev database (31 tables,
+    7 + 7 objects) and restored it into a fresh `jbi_restore_drill` and the
+    `-drill` buckets. Row counts matched, and every object came back.
+  - **The copy serves the journal:** an api on port 4001 served the article,
+    its retraction, the issue, the OAI records and the galley PDF from the
+    restored bucket. The append-only trigger rejected an UPDATE on the copy.
+  - **Refusals:** `restore.sh` refused a non-empty target and a tampered dump
+    ("does not match its manifest checksum"), and left the target empty.
+  - **Not done:** the off-server copy and the drill onto a fresh VPS need the
+    server (tracking 0.5).
+- **D-315 Coverage, measured against the real stack.**
+  - **api:** 97.9% lines, 82.5% branches, 97.8% functions, over 450 tests
+    with the infra tests on. The target is 80%.
+  - **shared:** 92.6% lines.
+  - **db:** 63.5% lines. Its runner is exercised by every api run, but in a
+    separate process, so it is not counted.
+  - **web:** 56.9% lines. Server pages are render-tested; the client forms
+    are covered by Playwright instead.
+- **D-316 Playwright** (`apps/web/e2e`, `pnpm --filter @jbi/web test:e2e`).
+  - **Setup:** `@playwright/test` 1.64.1 drives the installed Chrome
+    (`channel: 'chrome'`), so no browser is downloaded. It runs against a
+    production build and the built api, with Mailpit for emailed links and
+    TOTP computed in the test. The api for the suite runs with rate limits
+    off, because every browser comes from one address.
+  - **The ten tests:**
+    - register, confirm, then the five-step wizard;
+    - MFA enrolment, screening and two invitations;
+    - both reviews from the emailed links;
+    - a major revision, with comments shown and no reviewer names;
+    - the resubmission, round two, and acceptance with the re-check;
+    - production and issue through staff api sessions;
+    - the article page's Scholar tags and its public PDF;
+    - the retraction: banner, notice DOI `.r`, OAI deleted;
+    - a decline with a reason, then a replacement invited;
+    - a reviewer suspended mid-review: the session dies, sign-in is refused,
+      and the editor cancels and reinvites.
+  - **Not in the browser:** reminders on an advanced clock stay in the api
+    suite (editorial.spec, injected clock), because a browser cannot move
+    the server's clock.
+- **D-317 Compliance validators on the real stack.**
+  - Every OAI-PMH response validates against the official schemas
+    (`tools/oai-validate.sh`, 9 responses).
+  - The Scholar snapshot, Crossref XSD and DOAJ schema tests pass in the
+    suite.
+  - The Crossref sandbox deposit is not run: there are no sandbox
+    credentials yet.

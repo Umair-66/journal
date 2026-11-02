@@ -33,4 +33,6 @@ process.env.PUBLISH_GATE_SKIP_DEPOSITS = 'true';
 // The suite signs in hundreds of times from one address; test/rate-limit.spec.ts
 // turns the limits on.
 process.env.RATE_LIMIT_ENABLED = 'false';
+// Mail retries back off from 1 s in service; a few ms here.
+process.env.MAIL_BACKOFF_MS ??= '5';
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;

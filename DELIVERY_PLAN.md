@@ -334,47 +334,47 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 
 ### Continuous (every PR, from Phase 1 onward)
 
-- [ ] Unit: services, guards, serializers, gate functions. Target 80% on `apps/api`
-- [ ] Integration: every endpoint against a real Postgres in CI
-- [ ] Migration dry-run on a seeded copy
-- [ ] Compliance validators: Scholar snapshot, Crossref XSD + sandbox, OAI validator, DOAJ schema
+- [x] Unit: services, guards, serializers, gate functions. Target 80% on `apps/api` — api 97.9% lines, 82.5% branches against the real stack (D-315)
+- [x] Integration: every endpoint against a real Postgres in CI — the api suite runs on Postgres 15 (CI and compose); all 144 routes swept for 401/403 (D-312)
+- [x] Migration dry-run on a seeded copy — dry-run fixed to run on a copy (H-3); 013–016 dry-run and applied on a seeded 012 database (D-308)
+- [x] Compliance validators: Scholar snapshot, Crossref XSD + sandbox, OAI validator, DOAJ schema — Scholar, Crossref XSD, DOAJ schema and the OAI validator pass on the real stack; **the Crossref sandbox deposit is not run, for want of sandbox credentials** (D-317)
 
 ### Isolation tests (the ones that protect the journal)
 
-- [ ] Reviewer payload for any submission contains zero contributor fields — asserted by walking the JSON
-- [ ] Author payload contains zero reviewer identity fields
-- [ ] Section editor requesting another section's submission → 403
-- [ ] Author requesting another author's submission → 403
-- [ ] Reviewer requesting an unassigned submission → 403
-- [ ] File with `metadata_scrubbed_at` null is not served to a reviewer role
-- [ ] Scrubber test: upload a .docx with author name in properties, assert the served file has none
-- [ ] Outbound email headers contain no personal reply-to
-- [ ] Signed URL for a private file expires and cannot be reused
+- [x] Reviewer payload for any submission contains zero contributor fields — asserted by walking the JSON — isolation.spec "reviewer payload"
+- [x] Author payload contains zero reviewer identity fields — isolation.spec "author payload"
+- [x] Section editor requesting another section's submission → 403 — editorial.spec "reaches into another section, on every route"
+- [x] Author requesting another author's submission → 403 — submission.spec "another author’s submission, on every route"
+- [x] Reviewer requesting an unassigned submission → 403 — editorial.spec "an assignment that is not theirs"; workflow-1r.spec
+- [x] File with `metadata_scrubbed_at` null is not served to a reviewer role — isolation.spec "refuses the title page and unscrubbed files to a reviewer (403)"
+- [x] Scrubber test: upload a .docx with author name in properties, assert the served file has none — isolation.spec "serves the reviewer a manuscript with no author in its document properties"
+- [x] Outbound email headers contain no personal reply-to — isolation.spec and the Mailpit infra test, against real SMTP
+- [x] Signed URL for a private file expires and cannot be reused — infra.spec against real MinIO: expired URL and reused signature refused (H-8)
 
 ### Gate tests
 
-- [ ] Publish with one review → throws
-- [ ] Publish with no DOI → throws
-- [ ] Publish with Crossref unconfirmed → throws
-- [ ] Publish with unreachable PDF → throws
-- [ ] Issue with four research articles → blocked; override logs justification
-- [ ] Acceptance pushing in-house over 10% → blocked
-- [ ] Audit event UPDATE or DELETE → database raises
+- [x] Publish with one review → throws — gates.spec publishGate "throws with one review in the final round"
+- [x] Publish with no DOI → throws — gates.spec and production.spec
+- [x] Publish with Crossref unconfirmed → throws — gates.spec and deposits.spec
+- [x] Publish with unreachable PDF → throws — gates.spec and production.spec
+- [x] Issue with four research articles → blocked; override logs justification — gates.spec assertIssueGate; the override is audited (demo and Playwright)
+- [x] Acceptance pushing in-house over 10% → blocked — gates.spec inHouseCapGate; caps-and-countdown.spec
+- [x] Audit event UPDATE or DELETE → database raises — lifecycle.spec and admin.spec; also on the restored copy (D-314)
 
 ### End-to-end (Playwright)
 
-- [ ] Full lifecycle: register → submit → screen → assign two reviewers → both review → major revision → resubmit → accept → copyedit → proof → issue → publish → article page renders with tags
-- [ ] Reviewer declines, replacement invited, reminders fire on a clock-advanced test
-- [ ] Admin suspends a user mid-review; their session dies; assignment can be reassigned
-- [ ] Retraction: original stays, watermark shows, notice has its own DOI, OAI marks deleted
+- [x] Full lifecycle: register → submit → screen → assign two reviewers → both review → major revision → resubmit → accept → copyedit → proof → issue → publish → article page renders with tags — apps/web/e2e/lifecycle.e2e.ts in Chrome; production and issue through staff api sessions (D-316); found H-4
+- [x] Reviewer declines, replacement invited, reminders fire on a clock-advanced test — decline and replacement in reviewers.e2e.ts; reminders on an advanced clock in editorial.spec (a browser cannot move the server clock)
+- [x] Admin suspends a user mid-review; their session dies; assignment can be reassigned — reviewers.e2e.ts
+- [x] Retraction: original stays, watermark shows, notice has its own DOI, OAI marks deleted — lifecycle.e2e.ts
 
 ### Hardening pass
 
-- [ ] Dependency audit, OWASP top-10 review, rate limiting on auth and upload
-- [ ] External penetration test or structured internal one with the findings tracked to closure
-- [ ] Load: 50 concurrent users submitting and reviewing — the ceiling is 30, this is margin
-- [ ] Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads**
-- [ ] Log aggregation and alerting wired: deposit failures, gate failures, issue countdown, job queue depth
+- [x] Dependency audit, OWASP top-10 review, rate limiting on auth and upload — audit 18 → 10 advisories, 0 critical; body-parser and multer (high) eligible 2026-11-05 (D-304); SECURITY_REVIEW updated; limits probed on the real api
+- [x] External penetration test or structured internal one with the findings tracked to closure — structured internal one (D-312), findings H-1 to H-8 in SECURITY_REVIEW.md; an external test is still advised before go-live
+- [x] Load: 50 concurrent users submitting and reviewing — the ceiling is 30, this is margin — 0 failures in 3,735 requests after fixing lost mail (H-2); submit latency under the burst stays open (D-313)
+- [ ] Backup: nightly `pg_dump` + bucket sync off-server; **restore drill onto a fresh VPS, journal loads** — **BLOCKED:** no VPS (tracking 0.5). Locally: backup, restore into a fresh database, the restored journal serves, and refusals checked (D-314)
+- [ ] Log aggregation and alerting wired: deposit failures, gate failures, issue countdown, job queue depth — **BLOCKED:** needs the server and a chosen service. Email alerts for deposit failures, gate drift and the issue countdown exist; queue depth is not monitored
 
 ## Phase 6 — Beta
 
@@ -510,9 +510,9 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 1R.3 | Workflow additions | Uzair | Done |
 | 1R.4 | Public content and features ported | Uzair | Done — archiving policy still a draft (D-292) |
 | 1R.5 | Admin additions | Uzair | Done — manual-entry gate change awaits Uzair’s review (D-266) |
-| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Done — exit gate for Uzair to sign |
-| 5.1 | Isolation and gate test suites green | Uzair | Not started |
-| 5.2 | Penetration findings closed, restore drill passed | Uzair | Not started |
+| 1R.6 | Tests, REQUIREMENTS.md updated, Phase 1R exit gate | Uzair | Done — exit gate signed by Uzair, 2026-11-02 |
+| 5.1 | Isolation and gate test suites green | Uzair | Done — green against the real stack, 2026-11-02 |
+| 5.2 | Penetration findings closed, restore drill passed | Uzair | Partly — internal findings H-1 to H-8 closed; body-parser/multer upgrade after 2026-11-05; local restore drill passed, VPS drill blocked on 0.5 |
 | 6.1 | Six board members and 20 reviewers onboarded to beta | Dr Chachar | Not started |
 | 6.2 | Dry-run issue published on beta | Both | Not started |
 | 7.1 | All go-live entry gate items confirmed | Dr Chachar | Not started |

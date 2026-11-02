@@ -7,6 +7,10 @@ import { CSRF_HEADER, SESSION_COOKIE, type ApiEnv } from '@jbi/shared';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+// Idle keep-alive for the api and web servers (main.ts, the web start
+// command): above Caddy's upstream idle timeout.
+export const KEEP_ALIVE_TIMEOUT_MS = 125_000;
+
 // Applied identically by main.ts and the integration tests.
 export function configureApp(app: INestApplication, env: ApiEnv): void {
   const express = app as NestExpressApplication;
@@ -16,7 +20,11 @@ export function configureApp(app: INestApplication, env: ApiEnv): void {
   // strictest content security policy applies.
   express.use(
     helmet({
-      contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      // useDefaults: false, or helmet merges in its page-oriented defaults
+      // (script-src 'self', style-src 'unsafe-inline' …), which a JSON api
+      // has no use for (Phase 5 finding H-1).
+      contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      frameguard: { action: 'deny' },
       crossOriginResourcePolicy: { policy: 'same-site' },
     }),
   );

@@ -66,6 +66,17 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
         </Card>
       )}
 
+      {/* Accepting needs a similarity check made in the current round, so a
+          revised manuscript must be checked again (gate assertCanDecide). The
+          form was only shown during screening, which left no way to accept a
+          revision from the browser (Phase 5, finding H-4). */}
+      {reviewing && (
+        <Card title="Similarity check">
+          <p className="text-sm">Record the check for this round before accepting; a revised manuscript is checked again.</p>
+          <Similarity submission={s} />
+        </Card>
+      )}
+
       {reviewing && <DecisionPanel submission={s} />}
 
       {s.decisions.length > 0 && (

@@ -5,7 +5,7 @@ category the review states where it is handled in this codebase, with the
 tests that hold it, or why it does not apply. Decisions are cited by number
 from [`DECISIONS.md`](DECISIONS.md).
 
-- **Date:** 2026-10-28.
+- **Date:** 2026-10-28; re-run on the merged codebase (after Phase 1R) on 2026-11-02, against the real compose stack. See "Phase 5 re-run" below.
 - **Scope:** `apps/api`, `apps/web`, `packages/*`, and the deployment files
   (`Dockerfile`, `docker-compose.prod.yml`, `deploy/Caddyfile`).
 - **Not a substitute** for the external penetration test (Phase 5).
@@ -93,11 +93,17 @@ conventions:
 
 **Handled.**
 
-- **api headers:** `helmet` sets CSP `default-src 'none'` (the api serves no
-  pages), `frame-ancestors 'none'`, nosniff, HSTS, and drops X-Powered-By.
-  Tested in `test/security.spec.ts`.
+- **api headers:** `helmet` sets CSP exactly `default-src 'none';
+  frame-ancestors 'none'` (the api serves no pages), `X-Frame-Options: DENY`,
+  nosniff, HSTS, and drops X-Powered-By. Until 2026-11-02 helmet merged its
+  page defaults into the CSP and sent SAMEORIGIN (H-1). The test now pins
+  the exact header (`test/security.spec.ts`).
 - **web headers:** `next.config.mjs` sends nosniff, `X-Frame-Options: DENY`,
-  a Referrer-Policy and a Permissions-Policy. `poweredByHeader` is off.
+  a Referrer-Policy, a Permissions-Policy and, in production builds, a
+  content security policy (H-6). `poweredByHeader` is off.
+- **Keep-alive:** the api and web servers keep idle connections 125 s, longer
+  than Caddy's upstream pool. Node's 5 s default let the proxy reuse a closed
+  socket, which would show as an intermittent 502 (H-5).
 - **CORS:** only the web origin, with credentials, and only the
   content-type and CSRF headers (tested).
 - **Configuration:**
@@ -106,10 +112,12 @@ conventions:
     infrastructure test).
   - Caddy is the only container with published ports.
   - The server runs key-only SSH and ufw (deploy/README).
-- **Open item:** the web app has no content security policy. Next.js's inline
-  bootstrap scripts need per-request nonces, which force every page dynamic
-  (they already are) and need middleware. Worth doing before go-live; tracked
-  for the pen test.
+- **Web CSP (H-6, partly closed):** `default-src 'self'`, images from this
+  site and the public files bucket, no objects, no framing, `base-uri` and
+  `form-action` `'self'`. Eleven pages were loaded in headless Chrome with
+  no violation. **Still open:** `script-src` and `style-src` keep
+  `'unsafe-inline'` for Next.js's bootstrap scripts until a nonce-based policy
+  (middleware) replaces them.
 
 ## A06 Vulnerable and outdated components
 
@@ -123,25 +131,27 @@ conventions:
   - postcss forced to ≥ 8.5.23 through an override (file read, path
     traversal and XSS in stringify; high and moderate).
 
-`pnpm audit` on 2026-10-28, after the fixes: 15 advisories (1 critical,
-3 high, 8 moderate, 3 low). The critical and high ones:
+`pnpm audit` on **2026-11-02**: 10 advisories (0 critical, 2 high, 5 moderate,
+3 low), down from 18. Fixed in this pass, within the 14-day rule:
+
+- next 15.5.28 (the critical image-optimiser RCE and the high Server Actions
+  DoS);
+- nodemailer 10.1.4;
+- vitest and coverage-v8 4.1.12;
+- qs, forced to ≥ 6.16.1 by an override.
 
 | Package | Severity | Advisory | Why not fixed yet | Mitigation |
 | --- | --- | --- | --- | --- |
-| next ≤ 15.5.27 | critical | Unauthenticated RCE in the image optimisation API | 15.5.28 was published 2026-10-14 17:36 UTC and passes the 14-day rule at **2026-10-28 17:36 UTC**, hours after this review. An exception to the rule was not taken: the rule exists for exactly this kind of pressure. | The site does not use `next/image`. Caddy answers 404 to `/_next/image*` in deployment. **Upgrade with `pnpm up next@15.5.28` after 17:36 UTC** (Needs Uzair). |
-| next ≤ 15.5.27 | high | DoS via Server Actions | Same release | The app defines no Server Actions. Same upgrade. |
-| body-parser < 2.4.0 (via express) | high | DoS via trailing bytes | 2.4.0 published 2026-10-22; eligible 2026-11-05 | Bodies are size-capped; auth routes are rate-limited. Upgrade on or after 2026-11-05. |
-| multer < 2.5.0 (via platform-express) | high | DoS via a pending async file stream | 2.5.0 published 2026-10-22; eligible 2026-11-05 | Uploads are authenticated and limited to 20 an hour per address. Upgrade on or after 2026-11-05. |
+| body-parser < 2.4.0 (via express) | high | DoS via trailing bytes | 2.4.0 published 2026-10-22; eligible 2026-11-05 | Bodies are size-capped (a 3 MB body gets 413, probed live). Auth and contact are rate-limited. Upgrade on 2026-11-05. |
+| multer < 2.5.0 (via platform-express) | high | DoS via a pending async file stream | 2.5.0 published 2026-10-22; eligible 2026-11-05 | Every upload route is authenticated, and guards run before multer parses (probed). Uploads are limited to 20 an hour. Upgrade on 2026-11-05. |
 
-The moderate and low advisories are:
+The rest are dev or build tooling only, and never in the running service:
 
-- **nodemailer** (address-parser edge cases): the api sends only to addresses
-  it has validated, from a fixed From. Upgrade to 10.1.4 from 2026-11-01.
-- **Dev or test tooling only:** vitest/@vitest/mocker, fast-uri (via the
-  Nest CLI), qs (via supertest) and deepmerge. These are never in the
-  running service.
+- fast-uri (eligible 2026-11-03);
+- glob and minimatch (2026-11-10);
+- deepmerge (no fix published).
 
-Re-run `pnpm audit` weekly (Phase 8) and after 2026-11-05.
+Re-run `pnpm audit` on 2026-11-05 and weekly (Phase 8).
 
 ## A07 Identification and authentication failures
 
@@ -154,7 +164,11 @@ Re-run `pnpm audit` weekly (Phase 8) and after 2026-11-05.
 - **Passwords:** at least 12 characters, with no composition rules (D-026).
 - **Accounts:** unknown accounts take the same time to refuse as known ones
   (D-020).
-- **MFA:** required for every staff role (D-023).
+- **MFA:** required for every staff role (D-023). An account that already
+  has MFA cannot be re-enrolled from a session that has not passed MFA (409),
+  so a stolen password cannot replace the authenticator. It is now tested
+  (H-7). First-time enrolment is trust-on-first-use: enrol staff at handover
+  (accepted, Low).
 - **Sessions:** server-side and revocable. A suspension or a "sign out
   everywhere" kills them (D-121).
 - **Links:** email verification links last 24 hours and reset links 1 hour,
@@ -189,6 +203,12 @@ Re-run `pnpm audit` weekly (Phase 8) and after 2026-11-05.
   Journal Managers on deposit failure and on publish-gate drift (D-196,
   D-213).
 - **Logs:** Caddy writes JSON access logs, and the api logs job failures.
+- **Mail delivery (H-2):** under a 50-user burst, one SMTP connection per
+  message lost 215 notifications, including review invitations. Delivery now
+  uses a pooled transport with a bounded retry of connection-level failures,
+  and every failure stays in `email_log`. **Still open** (Medium): mail is in
+  the request path. A durable outbox would make delivery survive a restart
+  and keep it out of the request.
 - **Open item:** central log aggregation and alerting on queue depth (Phase 5,
   "log aggregation and alerting wired") needs the server and a chosen
   service. It is still unticked in the plan.
@@ -217,18 +237,64 @@ three sit on top of the SameSite=Lax cookie:
 2. **Sec-Fetch-Site.** A request the browser marks cross-site is refused
    whatever its Origin says.
 3. **Custom header.** A browser request carrying the session cookie must also
-   carry `X-Agriome-CSRF: 1`. Only the web app's own script sets it, and
+   carry `X-JBI-CSRF: 1`. Only the web app's own script sets it, and
    another site cannot set it without a CORS preflight, which CORS refuses.
 
 Non-browser clients without a session (harvesters, server-to-server) are
 unaffected. Each layer has a 403 test, and the accepted path is tested too.
 
+## Phase 5 re-run (2026-11-02)
+
+A structured internal penetration test of the merged codebase, run against
+the real stack (D-312):
+
+- **Access-control sweep:** all 144 api routes were called anonymously and as
+  a signed-in author, with hostile parameters.
+  - Anonymous: 401 on all 121 non-public routes; only public reads answered.
+  - Author: 403 on 100 routes; every 2xx was the author's own scope.
+- **CSRF, CORS, limits, body size:** probed live on the built api. Each held:
+  - 403 for a foreign Origin, for `Sec-Fetch-Site: cross-site`, and for a
+    cookie without the header;
+  - only the web origin allowed by CORS;
+  - 429 from the 11th sign-in in a minute and the 6th contact message in an
+    hour;
+  - 413 for a 3 MB body.
+- **Stored XSS:** 14 hostile markdown inputs. All were neutralised (script
+  escaped, `javascript:` / `data:` / protocol-relative links replaced,
+  images dropped, attribute breakout escaped).
+- **Uploads:** every upload route is rate-limited, and the guards run before
+  multer parses the body.
+- **Contact form:** no header injection; the subject is a fixed topic.
+
+Also run, each finding at least one problem fixed above:
+
+- the 50-user load test (H-2);
+- the Playwright suite (H-4: an editor could not accept a revision from the
+  browser; H-5: the keep-alive race);
+- the migration dry-run on a seeded copy (H-3: the CI dry-run had failed since
+  phase-1r.2b);
+- the restore drill into a fresh database, with the restored journal served
+  and the audit trigger checked.
+
 ## Findings summary
 
 | # | Finding | Severity | Status |
 | --- | --- | --- | --- |
-| 1 | next ≤ 15.5.27 image-optimiser RCE | Critical | Mitigated at Caddy; upgrade after 2026-10-28 17:36 UTC |
-| 2 | body-parser, multer DoS | High | Mitigated by limits; upgrade on or after 2026-11-05 |
-| 3 | No CSP on web pages | Medium | Open; nonce-based CSP before go-live |
-| 4 | No central log aggregation | Medium | Open; needs the server (Phase 5 item) |
-| 5 | Rate-limit counters in memory | Low | Accepted: one api instance per server; move to Redis storage if a second instance is added |
+| 1 | next ≤ 15.5.27 image-optimiser RCE | Critical | **Closed**: next 15.5.28 (2026-11-02) |
+| 2 | body-parser, multer DoS | High | Mitigated (size caps, rate limits, guards before parsing); upgrade on 2026-11-05 |
+| 3 / H-6 | No CSP on web pages | Medium | **Partly closed**: production CSP; nonce-based `script-src` still open |
+| 4 | No central log aggregation | Medium | Open; needs the server |
+| 5 | Rate-limit counters in memory | Low | Accepted: one api instance per server |
+| H-1 | api CSP merged helmet's page defaults; frame SAMEORIGIN | Low | **Closed** |
+| H-2 | Mail lost under concurrent load (one SMTP connection per message) | High | **Closed**: pooled transport and retry; 0 lost in the re-run |
+| H-2b | Mail sent in the request path (submit ≈ 30 s under a 50-user burst) | Medium | Open: durable outbox before go-live |
+| H-3 | Migration dry-run failed on migrations that apply (CI broken) | High | **Closed**: dry-run on a copy |
+| H-4 | Revised manuscripts could not be accepted from the browser | High | **Closed**: similarity check during review |
+| H-5 | Keep-alive 5 s < Caddy's pool: intermittent 502 | Medium | **Closed**: 125 s on api and web |
+| H-7 | MFA re-enrolment refusal untested | Low | **Closed**: test added |
+| H-8 | Signed-URL expiry and reuse not proven against MinIO | Low | **Closed**: real-MinIO test added |
+| — | First-time MFA enrolment is trust-on-first-use | Low | Accepted: enrol staff at handover |
+
+No finding of critical severity is open. One high one is: the dependency
+advisories, which are mitigated and blocked only by the release-age rule
+until 2026-11-05.

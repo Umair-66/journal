@@ -11,12 +11,13 @@
     "user:create": "tsx src/scripts/create-user.ts",
     "totp": "tsx src/scripts/totp.ts",
     "test:coverage": "vitest run --coverage",
-    "demo:e2e": "tsx src/scripts/demo-e2e.ts"
+    "demo:e2e": "tsx src/scripts/demo-e2e.ts",
+    "load:test": "tsx src/scripts/load-test.ts"
   },
   "dependencies": {
-    "@jbi/shared": "workspace:*",
     "@aws-sdk/client-s3": "^3.1147.0",
     "@aws-sdk/s3-request-presigner": "^3.1147.0",
+    "@jbi/shared": "workspace:*",
     "@nestjs/common": "^11.2.7",
     "@nestjs/core": "^11.2.7",
     "@nestjs/platform-express": "^11.2.7",
@@ -27,7 +28,7 @@
     "helmet": "^8.3.0",
     "ioredis": "^5.11.1",
     "jszip": "^3.10.2",
-    "nodemailer": "^10.0.16",
+    "nodemailer": "^10.1.7",
     "otplib": "^12.0.1",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.1",
@@ -50,7 +51,7 @@
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "ajv": "8.20.0",
     "ajv-formats": "^3.0.1",
     "fast-xml-parser": "^5.11.2",
@@ -58,6 +59,6 @@
     "tsx": "^4.23.15",
     "typescript": "~5.9.3",
     "unplugin-swc": "^1.5.1",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
