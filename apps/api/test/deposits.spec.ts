@@ -80,7 +80,7 @@ describe('deposit guards', () => {
 
   it('answers 403 to a layout editor who is an author of the paper', async () => {
     const a = await scheduled();
-    await t.db.query(`INSERT INTO user_roles (user_id, role) VALUES ($1, 'layout_editor')`, [a.submitter.id]);
+    await t.db.query(`INSERT INTO user_roles (journal_id, user_id, role) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'layout_editor')`, [a.submitter.id]);
     await t.db.query('UPDATE users SET mfa_enabled_at = NULL WHERE id = $1', [a.submitter.id]);
     const agent = await login(t, a.submitter, { mfa: false });
     const res = await agent.post(`${deposits(a.id)}/crossref`);
@@ -164,7 +164,7 @@ describe('Crossref', () => {
     const svc = t.app.get(DepositsService);
     t.mail.sent.length = 0;
     const later = new Date(Date.now() + 365 * 86400_000);
-    for (let i = 1; i < MAX_ATTEMPTS; i++) await svc.runDue(later, [a.id]);
+    for (let i = 1; i < MAX_ATTEMPTS; i++) await svc.runDue(t.jbi, later, [a.id]);
     const { rows } = await t.db.query(`SELECT status, attempts, alerted_at FROM deposits WHERE article_id = $1 AND target = 'crossref'`, [a.id]);
     expect(rows[0]).toMatchObject({ status: 'failed', attempts: MAX_ATTEMPTS });
     expect(rows[0]!.alerted_at).not.toBeNull();
@@ -174,7 +174,7 @@ describe('Crossref', () => {
   it('the job reads the submission log of a submitted deposit', async () => {
     const a = await scheduled();
     await jm.post(`${deposits(a.id)}/crossref`).expect(201);
-    await t.app.get(DepositsService).runDue(new Date(Date.now() + 86400_000), [a.id]);
+    await t.app.get(DepositsService).runDue(t.jbi, new Date(Date.now() + 86400_000), [a.id]);
     const { rows } = await t.db.query(`SELECT status FROM deposits WHERE article_id = $1 AND target = 'crossref'`, [a.id]);
     expect(rows[0]!.status).toBe('succeeded');
   });
@@ -267,7 +267,7 @@ describe('DOAJ export', () => {
   it('exports schema-valid metadata for published articles as a file, and records the export', async () => {
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
     const res = await jm.get(`/admin/deposits/doaj-export.json?article=${a.id}`).expect(200);
-    expect(res.headers['content-disposition']).toBe('attachment; filename="jbi-doaj-articles.json"');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="jbi-doaj-articles.json"'); // the journal's slug
     expect(res.body).toHaveLength(1);
     for (const record of res.body) expect(validate(record), JSON.stringify(validate.errors)).toBe(true);
     const { rows } = await t.db.query(`SELECT status, message FROM deposits WHERE article_id = $1 AND target = 'doaj'`, [a.id]);

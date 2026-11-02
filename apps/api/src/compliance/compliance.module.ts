@@ -1,6 +1,7 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import { ROLE_ADMIN_ROLES } from '@jbi/shared';
-import { Roles } from '../auth/decorators';
+import type { AuthContext } from '../auth/auth-context';
+import { Auth, Roles } from '../auth/decorators';
 import { ComplianceService } from './compliance.service';
 
 // The self-audit page's data: site admin and Journal Manager (the admin portal).
@@ -10,8 +11,8 @@ export class ComplianceController {
   constructor(private readonly compliance: ComplianceService) {}
 
   @Get()
-  report() {
-    return this.compliance.report();
+  report(@Auth() auth: AuthContext) {
+    return this.compliance.report(auth.journalId);
   }
 }
 

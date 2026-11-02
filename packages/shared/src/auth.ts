@@ -102,4 +102,8 @@ export interface MeResponse {
   reviewing_interests: string[];
   wants_review: boolean;
   wants_alerts: boolean;
+  // The journal the request was made on (Phase 9), and whether this account
+  // is a platform admin. roles are the account's roles on that journal.
+  journal: { slug: string; name: string } | null;
+  platform_admin: boolean;
 }

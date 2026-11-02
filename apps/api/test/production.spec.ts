@@ -110,8 +110,8 @@ describe('copyediting and proofing', () => {
     galleyServer(200);
     const prod = await w.editorAgent.get(`/production/submissions/${w.id}`).expect(200);
     expect(prod.body.stage).toBe('scheduled');
-    expect(prod.body.article.galley_url).toBe(`${process.env.PUBLIC_FILES_URL}/galleys/${prod.body.article.id}.pdf`);
-    expect(t.storage.objects.get(`${process.env.S3_BUCKET_PUBLIC}/galleys/${prod.body.article.id}.pdf`)?.body.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(prod.body.article.galley_url).toBe(`${process.env.PUBLIC_FILES_URL}/journals/${t.jbi}/galleys/${prod.body.article.id}.pdf`);
+    expect(t.storage.objects.get(`${process.env.S3_BUCKET_PUBLIC}/journals/${t.jbi}/galleys/${prod.body.article.id}.pdf`)?.body.subarray(0, 5).toString()).toBe('%PDF-');
     expect(prod.body.publishable).toMatchObject({ ok: false, failed: ['doi'] }); // not in an issue yet
 
     const actions = (await t.db.query<{ action: string }>(`SELECT action FROM audit_events WHERE subject_id = $1 AND action LIKE 'production.%' ORDER BY id`, [w.id])).rows.map((r) => r.action);
@@ -161,7 +161,7 @@ describe('production guard', () => {
 
   it('answers 403 to a copyeditor who is an author of the paper', async () => {
     const w = await accepted();
-    await t.db.query(`INSERT INTO user_roles (user_id, role) VALUES ($1, 'copyeditor')`, [w.author.id]);
+    await t.db.query(`INSERT INTO user_roles (journal_id, user_id, role) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'copyeditor')`, [w.author.id]);
     const agent = await login(t, w.author as TestUser);
     await agent.get(`/production/submissions/${w.id}`).expect(403);
   });

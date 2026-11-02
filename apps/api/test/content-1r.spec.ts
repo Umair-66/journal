@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 const setting = (key: string, value: unknown) =>
-  t.db.query('UPDATE journal_settings SET value = $2 WHERE key = $1', [key, JSON.stringify(value)]);
+  t.db.query(`UPDATE journal_settings SET value = $2 WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key = $1`, [key, JSON.stringify(value)]);
 const page = async (slug: string) => (await t.http().get(`/public/pages/${slug}`).expect(200)).body as { kind: string; title: string; body_markdown: string };
 
 // A sentence from each prototype page, read from its source: the ported text
@@ -149,8 +149,8 @@ describe('self-audit: peer review type and publishing model', () => {
 describe('self-audit: editorial and advisory boards (R8)', () => {
   async function member(role_group: string, name: string, orcid: string = randomOrcid()) {
     const row = await t.db.one<{ id: string }>(
-      `INSERT INTO board_members (role_group, name, degrees, affiliation, country, orcid, visible)
-       VALUES ($1, $2, 'PhD', 'University of Testing', 'Pakistan', $3, true) RETURNING id`,
+      `INSERT INTO board_members (journal_id, role_group, name, degrees, affiliation, country, orcid, visible)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, 'PhD', 'University of Testing', 'Pakistan', $3, true) RETURNING id`,
       [role_group, name, orcid],
     );
     return row!.id;

@@ -24,13 +24,20 @@ import {
 import type { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { requestMeta, type ApiRequest } from '../common/request';
-import type { AuthContext } from './auth-context';
+import type { PlatformAuthContext } from './auth-context';
 import { AuthService } from './auth.service';
-import { AllowWithoutMfa, Auth, Public } from './decorators';
+import { AllowWithoutMfa, PlatformAuth, Public } from './decorators';
+import { AllowSuspended, CurrentJournal, JournalRoute, PlatformRoute, type Journal } from '../tenancy/tenancy';
 import { SessionsService } from './sessions.service';
 import { RateLimit } from '../common/rate-limit';
 
+// Accounts are global (Phase 9): sign-in, MFA and password reset answer on a
+// journal's domain and on the platform's own, and on a suspended journal,
+// so its people can still sign in to see why. Registration is on a journal,
+// whose author role it grants, and only while the journal is open.
 @Controller('auth')
+@PlatformRoute()
+@AllowSuspended()
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
@@ -38,16 +45,18 @@ export class AuthController {
   ) {}
 
   @Public()
+  @JournalRoute()
   @Post('register')
   @RateLimit('auth')
   async register(
+    @CurrentJournal() journal: Journal,
     @Body(new ZodPipe(registerSchema)) body: z.output<typeof registerSchema>,
     @Req() req: ApiRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { userId, token } = await this.auth.register(body, requestMeta(req));
+    const { userId, token } = await this.auth.register(journal, body, requestMeta(req));
     this.sessions.setCookie(res, token);
-    return this.auth.me(userId, false);
+    return this.auth.me(userId, false, journal.id);
   }
 
   @Public()
@@ -59,29 +68,30 @@ export class AuthController {
     @Req() req: ApiRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { token, userId } = await this.auth.login(body.email, body.password, requestMeta(req));
+    const journalId = req.journal?.id ?? null;
+    const { token, userId } = await this.auth.login(body.email, body.password, requestMeta(req), journalId);
     this.sessions.setCookie(res, token);
-    return this.auth.me(userId, false);
+    return this.auth.me(userId, false, journalId);
   }
 
   @AllowWithoutMfa()
   @Post('logout')
   @HttpCode(204)
-  async logout(@Auth() auth: AuthContext, @Res({ passthrough: true }) res: Response) {
+  async logout(@PlatformAuth() auth: PlatformAuthContext, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(auth);
     this.sessions.clearCookie(res);
   }
 
   @AllowWithoutMfa()
   @Get('me')
-  me(@Auth() auth: AuthContext) {
-    return this.auth.me(auth.user.id, auth.session.mfa_verified_at !== null);
+  me(@PlatformAuth() auth: PlatformAuthContext) {
+    return this.auth.me(auth.user.id, auth.session.mfa_verified_at !== null, auth.journalId);
   }
 
   @Patch('me/profile')
   @HttpCode(204)
   updateProfile(
-    @Auth() auth: AuthContext,
+    @PlatformAuth() auth: PlatformAuthContext,
     @Body(new ZodPipe(profileUpdateSchema)) body: z.output<typeof profileUpdateSchema>,
   ) {
     return this.auth.updateProfile(auth, body);
@@ -95,14 +105,14 @@ export class AuthController {
     @Body(new ZodPipe(tokenSchema)) body: z.output<typeof tokenSchema>,
     @Req() req: ApiRequest,
   ) {
-    await this.auth.verifyEmail(body.token, requestMeta(req));
+    await this.auth.verifyEmail(body.token, requestMeta(req), req.journal?.id ?? null);
   }
 
   @AllowWithoutMfa()
   @Post('verify-email/resend')
   @RateLimit('auth')
   @HttpCode(204)
-  async resendVerification(@Auth() auth: AuthContext) {
+  async resendVerification(@PlatformAuth() auth: PlatformAuthContext) {
     await this.auth.resendVerification(auth);
   }
 
@@ -114,7 +124,7 @@ export class AuthController {
     @Body(new ZodPipe(passwordResetRequestSchema)) body: z.output<typeof passwordResetRequestSchema>,
     @Req() req: ApiRequest,
   ) {
-    await this.auth.requestPasswordReset(body.email, requestMeta(req));
+    await this.auth.requestPasswordReset(body.email, requestMeta(req), req.journal?.id ?? null);
   }
 
   @Public()
@@ -125,14 +135,14 @@ export class AuthController {
     @Body(new ZodPipe(passwordResetSchema)) body: z.output<typeof passwordResetSchema>,
     @Req() req: ApiRequest,
   ) {
-    await this.auth.resetPassword(body.token, body.password, requestMeta(req));
+    await this.auth.resetPassword(body.token, body.password, requestMeta(req), req.journal?.id ?? null);
   }
 
   @AllowWithoutMfa()
   @Post('mfa/setup')
   @RateLimit('auth')
   @HttpCode(200)
-  startMfa(@Auth() auth: AuthContext) {
+  startMfa(@PlatformAuth() auth: PlatformAuthContext) {
     return this.auth.startMfaEnrolment(auth);
   }
 
@@ -141,7 +151,7 @@ export class AuthController {
   @RateLimit('auth')
   @HttpCode(204)
   async enableMfa(
-    @Auth() auth: AuthContext,
+    @PlatformAuth() auth: PlatformAuthContext,
     @Body(new ZodPipe(totpCodeSchema)) body: z.output<typeof totpCodeSchema>,
   ) {
     await this.auth.enableMfa(auth, body.code);
@@ -152,7 +162,7 @@ export class AuthController {
   @RateLimit('auth')
   @HttpCode(204)
   async verifyMfa(
-    @Auth() auth: AuthContext,
+    @PlatformAuth() auth: PlatformAuthContext,
     @Body(new ZodPipe(totpCodeSchema)) body: z.output<typeof totpCodeSchema>,
   ) {
     await this.auth.verifyMfa(auth, body.code);
@@ -160,7 +170,7 @@ export class AuthController {
 
   @AllowWithoutMfa()
   @Get('sessions')
-  async listSessions(@Auth() auth: AuthContext) {
+  async listSessions(@PlatformAuth() auth: PlatformAuthContext) {
     const sessions = await this.sessions.listActive(auth.user.id);
     return sessions.map((s) => ({ ...s, current: s.id === auth.session.id }));
   }
@@ -168,7 +178,7 @@ export class AuthController {
   @AllowWithoutMfa()
   @Delete('sessions/:id')
   @HttpCode(204)
-  async revokeSession(@Auth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+  async revokeSession(@PlatformAuth() auth: PlatformAuthContext, @Param('id', ParseUUIDPipe) id: string) {
     await this.auth.revokeSession(auth, id);
   }
 }

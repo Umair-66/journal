@@ -9,10 +9,11 @@ import {
 import { countryCodeSchema } from './auth';
 import { orcidSchema } from './orcid';
 
-export const REFERENCE_PATTERN = /^JBI-\d{4}-\d{4,}$/;
+// CODE-YYYY-NNNN, where CODE is the journal's short code (JBI for JBI).
+export const REFERENCE_PATTERN = /^[A-Z][A-Z0-9]{1,9}-\d{4}-\d{4,}$/;
 
-export function formatReference(year: number, sequence: number): string {
-  return `JBI-${year}-${String(sequence).padStart(4, '0')}`;
+export function formatReference(shortCode: string, year: number, sequence: number): string {
+  return `${shortCode}-${year}-${String(sequence).padStart(4, '0')}`;
 }
 
 export function wordCount(text: string): number {

@@ -11,10 +11,11 @@
 // repeated tags by name, which would separate each institution from its
 // author; Scholar pairs them by order, so a wrong pairing is worse than none.
 
-export const JOURNAL_TITLE = 'Journal of Bioscience Integration';
 export const ARTICLE_LANGUAGE = 'en';
 
 export interface ScholarInput {
+  // The journal's name (Phase 9: each journal on the platform has its own).
+  journal_title: string;
   title: string | null;
   authors: { given_name: string; family_name: string }[];
   // The publication date; for an article not yet published, the date it would be.
@@ -66,7 +67,7 @@ export function scholarTags(a: ScholarInput): ScholarTag[] {
     add('citation_author', `${au.family_name.trim()}, ${au.given_name.trim()}`);
   }
   if (a.published_at) add('citation_publication_date', scholarDate(a.published_at));
-  add('citation_journal_title', JOURNAL_TITLE);
+  add('citation_journal_title', a.journal_title);
   // One tag per ISSN; both are the same placeholder until assigned, so dedupe.
   for (const issn of new Set([a.issn_online, a.issn_print].filter(present))) add('citation_issn', issn);
   add('citation_volume', a.volume);

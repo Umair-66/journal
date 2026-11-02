@@ -20,7 +20,7 @@ import { actingRole, type AuthContext } from '../auth/auth-context';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
-import { OBJECT_STORAGE, type ObjectStorage, SIGNED_URL_TTL_SECONDS } from '../storage/storage.service';
+import { journalKey, OBJECT_STORAGE, type ObjectStorage, SIGNED_URL_TTL_SECONDS } from '../storage/storage.service';
 import { AccessService, type SubmissionRow } from './access.service';
 import { InvalidDocxError, scrubDocx, type ScrubReport } from './scrubber';
 
@@ -53,6 +53,7 @@ const MAGIC: Record<string, Buffer[]> = {
 
 export interface FileRow {
   id: string;
+  journal_id: string;
   public_id: string;
   submission_id: string;
   round_id: string | null;
@@ -133,11 +134,11 @@ export class FilesService {
     // properties still stripped, and the report says why. Under double-blind
     // only a clean scrub releases it; anything else waits for an editor.
     const releasedUnderModel =
-      !scrubbed && !NEVER_RELEASED.includes(kind) && (await this.settings.reviewModel()) === 'single_anonymised';
+      !scrubbed && !NEVER_RELEASED.includes(kind) && (await this.settings.reviewModel(auth.journalId)) === 'single_anonymised';
     const scrubReport = releasedUnderModel ? { ...(report ?? {}), released_under: 'single_anonymised' as const } : report;
     const sha256 = createHash('sha256').update(body).digest('hex');
     const publicId = randomUUID();
-    const key = `submissions/${submission.id}/${publicId}.${extension}`;
+    const key = journalKey(auth.journalId, `submissions/${submission.id}/${publicId}.${extension}`);
 
     return this.db.tx(async (q) => {
       if (rule.single) {
@@ -146,8 +147,8 @@ export class FilesService {
         const kinds: FileKind[] = (CLEAN_REVISION_KINDS as readonly FileKind[]).includes(kind) ? [...CLEAN_REVISION_KINDS] : [kind];
         const existing = await this.db.one(
           `SELECT 1 FROM submission_files
-            WHERE submission_id = $1 AND kind = ANY($2::file_kind[]) AND round_id IS NULL`,
-          [submission.id, kinds],
+            WHERE submission_id = $1 AND kind = ANY($2::file_kind[]) AND round_id IS NULL AND journal_id = $3`,
+          [submission.id, kinds, auth.journalId],
           q,
         );
         if (existing) throw new ConflictException(`Remove the existing ${kind} file before uploading another`);
@@ -155,9 +156,9 @@ export class FilesService {
       await this.storage.put(this.env.S3_BUCKET_PRIVATE, key, body, CONTENT_TYPES[extension]!);
       const { rows } = await q.query<FileRow>(
         `INSERT INTO submission_files
-           (public_id, submission_id, kind, original_name, storage_key, mime_type, size_bytes, sha256,
+           (journal_id, public_id, submission_id, kind, original_name, storage_key, mime_type, size_bytes, sha256,
             metadata_scrubbed_at, scrub_report, uploaded_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         VALUES ($12, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *, NULL::int AS round_number`,
         [
           publicId,
@@ -171,10 +172,12 @@ export class FilesService {
           scrubbed || releasedUnderModel ? new Date() : null,
           scrubReport ? JSON.stringify(scrubReport) : null,
           auth.user.id,
+          auth.journalId,
         ],
       );
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: actingRole(auth, ['author']),
           action: 'file.uploaded',
@@ -229,13 +232,13 @@ export class FilesService {
     const scrubbed = report !== null && report.residual_risks.length === 0;
     const sha256 = createHash('sha256').update(body).digest('hex');
     const publicId = randomUUID();
-    const key = `submissions/${assignment.submission_id}/${publicId}.${extension}`;
+    const key = journalKey(auth.journalId, `submissions/${assignment.submission_id}/${publicId}.${extension}`);
     await this.storage.put(this.env.S3_BUCKET_PRIVATE, key, body, CONTENT_TYPES[extension]!);
     const { rows } = await q.query<FileRow>(
       `INSERT INTO submission_files
-         (public_id, submission_id, round_id, kind, original_name, storage_key, mime_type, size_bytes, sha256,
+         (journal_id, public_id, submission_id, round_id, kind, original_name, storage_key, mime_type, size_bytes, sha256,
           metadata_scrubbed_at, scrub_report, uploaded_by)
-       VALUES ($1, $2, $3, 'review_attachment', $4, $5, $6, $7, $8, $9, $10, $11)
+       VALUES ($12, $1, $2, $3, 'review_attachment', $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *, NULL::int AS round_number`,
       [
         publicId,
@@ -249,10 +252,12 @@ export class FilesService {
         scrubbed ? new Date() : null,
         report ? JSON.stringify(report) : null,
         auth.user.id,
+        auth.journalId,
       ],
     );
     await this.audit.record(
       {
+        journalId: auth.journalId,
         actorId: auth.user.id,
         actorRole: 'reviewer',
         action: 'review.attachment_uploaded',
@@ -288,21 +293,25 @@ export class FilesService {
     }
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
     const publicId = randomUUID();
-    const key = `submissions/${submission.id}/${publicId}.${extension}`;
+    const key = journalKey(auth.journalId, `submissions/${submission.id}/${publicId}.${extension}`);
     await this.storage.put(this.env.S3_BUCKET_PRIVATE, key, file.buffer, CONTENT_TYPES[extension]!);
     const { rows } = await q.query<FileRow>(
       `INSERT INTO submission_files
-         (public_id, submission_id, round_id, kind, original_name, storage_key, mime_type, size_bytes, sha256, uploaded_by)
-       VALUES ($1, $2, (SELECT id FROM submission_rounds WHERE submission_id = $2 AND round_number = $3),
+         (journal_id, public_id, submission_id, round_id, kind, original_name, storage_key, mime_type, size_bytes, sha256, uploaded_by)
+       VALUES ($11, $1, $2, (SELECT id FROM submission_rounds WHERE submission_id = $2 AND round_number = $3 AND journal_id = $11),
                $4, $5, $6, $7, $8, $9, $10)
        RETURNING *, $3::int AS round_number`,
-      [publicId, submission.id, submission.current_round, kind, name, key, CONTENT_TYPES[extension], file.buffer.length, sha256, auth.user.id],
+      [publicId, submission.id, submission.current_round, kind, name, key, CONTENT_TYPES[extension], file.buffer.length, sha256, auth.user.id, auth.journalId],
     );
     return rows[0]!;
   }
 
-  async byId(id: string, q: Queryable = this.db): Promise<FileRow> {
-    const row = await this.db.one<FileRow>('SELECT *, NULL::int AS round_number FROM submission_files WHERE id = $1', [id], q);
+  async byId(journalId: string, id: string, q: Queryable = this.db): Promise<FileRow> {
+    const row = await this.db.one<FileRow>(
+      'SELECT *, NULL::int AS round_number FROM submission_files WHERE id = $1 AND journal_id = $2',
+      [id, journalId],
+      q,
+    );
     if (!row) throw new NotFoundException('No such file');
     return row;
   }
@@ -317,12 +326,13 @@ export class FilesService {
   async deleteByAuthor(auth: AuthContext, submission: SubmissionRow, publicId: string): Promise<void> {
     this.access.assertWritable(submission);
     await this.db.tx(async (q) => {
-      const file = await this.byPublicId(submission.id, publicId, q);
+      const file = await this.byPublicId(auth.journalId, submission.id, publicId, q);
       if (file.kind === 'review_attachment') throw new ForbiddenException('This file is not yours');
       if (file.round_id !== null) throw new ConflictException('This file is part of the record and cannot be removed');
-      await q.query('DELETE FROM submission_files WHERE id = $1', [file.id]);
+      await q.query('DELETE FROM submission_files WHERE id = $1 AND journal_id = $2', [file.id, auth.journalId]);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: actingRole(auth, ['author']),
           action: 'file.removed',
@@ -336,24 +346,24 @@ export class FilesService {
     });
   }
 
-  async byPublicId(submissionId: string, publicId: string, q: Queryable = this.db): Promise<FileRow> {
+  async byPublicId(journalId: string, submissionId: string, publicId: string, q: Queryable = this.db): Promise<FileRow> {
     const row = await this.db.one<FileRow>(
       `SELECT f.*, r.round_number FROM submission_files f
          LEFT JOIN submission_rounds r ON r.id = f.round_id
-        WHERE f.submission_id = $1 AND f.public_id = $2`,
-      [submissionId, publicId],
+        WHERE f.submission_id = $1 AND f.public_id = $2 AND f.journal_id = $3`,
+      [submissionId, publicId, journalId],
       q,
     );
     if (!row) throw new NotFoundException('No such file');
     return row;
   }
 
-  async list(submissionId: string, q: Queryable = this.db): Promise<FileRow[]> {
+  async list(journalId: string, submissionId: string, q: Queryable = this.db): Promise<FileRow[]> {
     const { rows } = await q.query<FileRow>(
       `SELECT f.*, r.round_number FROM submission_files f
          LEFT JOIN submission_rounds r ON r.id = f.round_id
-        WHERE f.submission_id = $1 ORDER BY f.uploaded_at, f.id`,
-      [submissionId],
+        WHERE f.submission_id = $1 AND f.journal_id = $2 ORDER BY f.uploaded_at, f.id`,
+      [submissionId, journalId],
     );
     return rows;
   }

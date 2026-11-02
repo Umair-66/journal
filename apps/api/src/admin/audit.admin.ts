@@ -2,7 +2,8 @@ import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { auditQuerySchema, ROLE_ADMIN_ROLES } from '@jbi/shared';
 import type { z } from 'zod';
-import { Roles } from '../auth/decorators';
+import type { AuthContext } from '../auth/auth-context';
+import { Auth, Roles } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { Database } from '../db/database';
 
@@ -13,12 +14,13 @@ type AuditQuery = z.output<typeof auditQuerySchema>;
 
 // The audit log: searchable, filterable, exportable — and read-only. There is
 // no write route here, and the database trigger refuses UPDATE and DELETE.
+// A journal's admins see their journal's events only (Phase 9).
 @Controller('admin/audit')
 @Roles(...ROLE_ADMIN_ROLES)
 export class AdminAuditController {
   constructor(private readonly db: Database) {}
 
-  private query(p: AuditQuery, limit: number, offset: number) {
+  private query(journalId: string, p: AuditQuery, limit: number, offset: number) {
     return this.db.query<{
       id: string;
       occurred_at: Date;
@@ -34,7 +36,8 @@ export class AdminAuditController {
       `SELECT e.id, e.occurred_at, coalesce(u.given_name || ' ' || u.family_name, 'system') AS actor, e.actor_id,
               e.actor_role, e.action, e.subject_type, e.subject_id, e.payload, e.ip_address::text
          FROM audit_events e LEFT JOIN users u ON u.id = e.actor_id
-        WHERE ($1::text IS NULL OR e.action ILIKE $1 || '%')
+        WHERE e.journal_id = $8
+          AND ($1::text IS NULL OR e.action ILIKE $1 || '%')
           AND ($2::uuid IS NULL OR e.actor_id = $2)
           AND ($3::text IS NULL OR e.subject_type = $3)
           AND ($4::text IS NULL OR e.subject_id = $4)
@@ -44,18 +47,18 @@ export class AdminAuditController {
                OR (u.given_name || ' ' || u.family_name) ILIKE '%' || $7 || '%')
         ORDER BY e.id DESC
         LIMIT ${limit} OFFSET ${offset}`,
-      [p.action || null, p.actor_id ?? null, p.subject_type || null, p.subject_id || null, p.from ?? null, p.to ?? null, p.q || null],
+      [p.action || null, p.actor_id ?? null, p.subject_type || null, p.subject_id || null, p.from ?? null, p.to ?? null, p.q || null, journalId],
     );
   }
 
   @Get()
-  async list(@Query(new ZodPipe(auditQuerySchema)) p: AuditQuery) {
-    return (await this.query(p, PAGE_SIZE, (p.page - 1) * PAGE_SIZE)).rows;
+  async list(@Auth() auth: AuthContext, @Query(new ZodPipe(auditQuerySchema)) p: AuditQuery) {
+    return (await this.query(auth.journalId, p, PAGE_SIZE, (p.page - 1) * PAGE_SIZE)).rows;
   }
 
   @Get('export.csv')
-  async export(@Query(new ZodPipe(auditQuerySchema)) p: AuditQuery, @Res() res: Response) {
-    const { rows } = await this.query(p, EXPORT_LIMIT, 0);
+  async export(@Auth() auth: AuthContext, @Query(new ZodPipe(auditQuerySchema)) p: AuditQuery, @Res() res: Response) {
+    const { rows } = await this.query(auth.journalId, p, EXPORT_LIMIT, 0);
     const cell = (v: unknown) => {
       const s = v === null || v === undefined ? '' : typeof v === 'string' ? v : v instanceof Date ? v.toISOString() : JSON.stringify(v);
       // Quote everything; neutralise spreadsheet formulas.
@@ -65,7 +68,7 @@ export class AdminAuditController {
     const lines = [header.join(','), ...rows.map((r) => header.map((h) => cell(r[h as keyof typeof r])).join(','))];
     res.set({
       'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="jbi-audit-${new Date().toISOString().slice(0, 10)}.csv"`,
+      'content-disposition': `attachment; filename="audit-${new Date().toISOString().slice(0, 10)}.csv"`,
       'cache-control': 'no-store',
     });
     res.send(lines.join('\r\n'));

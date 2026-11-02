@@ -49,7 +49,8 @@ describe('migration 012', () => {
   it('seeds the site settings, with the answered defaults (015) and placeholders for what is undecided', async () => {
     const { rows } = await t.db.query<{ key: string; value: unknown }>(
       `SELECT key, value FROM journal_settings
-        WHERE key IN ('submissions_open', 'show_fees_page', 'site_notice', 'review_model', 'publishing_model', 'publication_frequency')`,
+        WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi')
+          AND key IN ('submissions_open', 'show_fees_page', 'site_notice', 'review_model', 'publishing_model', 'publication_frequency')`,
     );
     const s = Object.fromEntries(rows.map((r) => [r.key, r.value]));
     expect(s).toMatchObject({ submissions_open: true, show_fees_page: true, site_notice: '', review_model: 'single_anonymised', publishing_model: 'tbc' });
@@ -58,23 +59,23 @@ describe('migration 012', () => {
 
   it('hides a new board member until someone shows them, and checks the ORCID format', async () => {
     const row = await t.db.one<{ visible: boolean }>(
-      `INSERT INTO board_members (role_group, name) VALUES ('Editor-in-Chief', 'Dr A') RETURNING visible`,
+      `INSERT INTO board_members (journal_id, role_group, name) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), 'Editor-in-Chief', 'Dr A') RETURNING visible`,
     );
     expect(row!.visible).toBe(false);
     await expect(
-      t.db.query(`INSERT INTO board_members (role_group, name, orcid) VALUES ('Editor-in-Chief', 'Dr B', 'not-an-orcid')`),
+      t.db.query(`INSERT INTO board_members (journal_id, role_group, name, orcid) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), 'Editor-in-Chief', 'Dr B', 'not-an-orcid')`),
     ).rejects.toThrow(/board_orcid_format/);
   });
 
   it('refuses a manually entered article without a peer-review note', async () => {
     const admin = await createUser(t.db);
     const s = await t.db.one<{ id: string }>(
-      `INSERT INTO submissions (section_id, article_type, title, abstract, submitter_id)
-       VALUES ((SELECT min(id) FROM sections), 'research_article', 'T', 'A', $1) RETURNING id`,
+      `INSERT INTO submissions (journal_id, section_id, article_type, title, abstract, submitter_id)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), (SELECT min(id) FROM sections WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi')), 'research_article', 'T', 'A', $1) RETURNING id`,
       [admin.id],
     );
     await expect(
-      t.db.query(`INSERT INTO articles (submission_id, slug, entered_manually) VALUES ($1, 'pending-x', true)`, [s!.id]),
+      t.db.query(`INSERT INTO articles (journal_id, submission_id, slug, entered_manually) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'pending-x', true)`, [s!.id]),
     ).rejects.toThrow(/manual_entry_has_note/);
   });
 });

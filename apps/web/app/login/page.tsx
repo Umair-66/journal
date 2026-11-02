@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { loginSchema, type MeResponse } from '@jbi/shared';
 import { Alert, Button, Field, Input, Page } from '@/components/ui';
-import { api } from '@/lib/client-api';
+import { api, nextPath } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';
 
 export default function LoginPage() {
@@ -15,7 +15,9 @@ export default function LoginPage() {
     const me = await action.run(() =>
       api<MeResponse>('/auth/login', { body: action.validate(loginSchema, values) }),
     );
-    if (me) window.location.href = me.mfa_required ? '/mfa' : '/';
+    // Phase 9: ?next= (a new journal's owner lands in /admin).
+    const next = nextPath();
+    if (me) window.location.href = me.mfa_required ? `/mfa${next === '/' ? '' : `?next=${encodeURIComponent(next)}`}` : next;
   }
 
   return (

@@ -14,8 +14,8 @@ export async function createIssue(
 ) {
   const volume = 100 + Math.floor(Math.random() * 800000);
   const { rows } = await db.query<{ id: number; public_id: string; volume: number; number: number }>(
-    `INSERT INTO issues (volume, number, year, status, scheduled_for, published_at)
-     VALUES ($1, $2, $3, $4::issue_status, $5, CASE WHEN $4::issue_status = 'published' THEN now() END)
+    `INSERT INTO issues (journal_id, volume, number, year, status, scheduled_for, published_at)
+     VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, $4::issue_status, $5, CASE WHEN $4::issue_status = 'published' THEN now() END)
      RETURNING id, public_id, volume, number`,
     [volume, 1, options.year ?? 2026, options.status ?? 'in_preparation', options.scheduledFor ?? '2026-12-01'],
   );
@@ -51,11 +51,11 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
   const section = await sectionId(db, options.section ?? 'molecular-biology-genetics');
   const reference = `JBI-2099-${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
   const { rows: subs } = await db.query<{ id: string }>(
-    `INSERT INTO submissions (reference, section_id, article_type, title, abstract, keywords, submitter_id, stage,
+    `INSERT INTO submissions (journal_id, reference, section_id, article_type, title, abstract, keywords, submitter_id, stage,
                               submitted_at, accepted_at, first_decision_at, is_in_house,
                               cover_letter, conflict_statement, funding_statement, data_statement,
                               ethics_approval, biosafety_approval, ai_disclosure)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - interval '90 days', $9, now() - interval '60 days', $10,
+     VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, $4, $5, $6, $7, $8, now() - interval '90 days', $9, now() - interval '60 days', $10,
              'Cover.', 'None declared.', 'Grant 1.', 'NCBI PRJNA1.', 'Not applicable.', 'Not applicable.', 'None.')
      RETURNING id`,
     [
@@ -74,41 +74,41 @@ export async function createArticle(db: Database, options: ArticleOptions = {}) 
   const submissionId = subs[0]!.id;
   if (options.reviewed !== false) {
     const { rows: round } = await db.query<{ id: string }>(
-      `INSERT INTO submission_rounds (submission_id, round_number) VALUES ($1, 1) RETURNING id`,
+      `INSERT INTO submission_rounds (journal_id, submission_id, round_number) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 1) RETURNING id`,
       [submissionId],
     );
     for (let i = 0; i < 2; i++) {
       const reviewer = await createUser(db, { roles: ['reviewer'] });
       const { rows: a } = await db.query<{ id: string }>(
-        `INSERT INTO review_assignments (submission_id, round_id, reviewer_id, assigned_by, status, response_due, review_due, completed_at)
-         VALUES ($1, $2, $3, $4, 'submitted', now(), now(), now()) RETURNING id`,
+        `INSERT INTO review_assignments (journal_id, submission_id, round_id, reviewer_id, assigned_by, status, response_due, review_due, completed_at)
+         VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, $4, 'submitted', now(), now(), now()) RETURNING id`,
         [submissionId, round[0]!.id, reviewer.id, submitter.id],
       );
       await db.query(
-        `INSERT INTO review_reports (assignment_id, author_comments, recommendation) VALUES ($1, 'Fine.', 'accept')`,
+        `INSERT INTO review_reports (journal_id, assignment_id, author_comments, recommendation) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'Fine.', 'accept')`,
         [a[0]!.id],
       );
     }
     await db.query(
-      `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
-       VALUES ($1, $2, $3, 'accept', 'Accepted.')`,
+      `INSERT INTO editorial_decisions (journal_id, submission_id, round_id, decided_by, decision, letter_to_author)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, 'accept', 'Accepted.')`,
       [submissionId, round[0]!.id, submitter.id],
     );
   }
   const authors = options.authors ?? [{ given_name: 'Ayesha', family_name: 'Malik' }];
   for (const [i, a] of authors.entries()) {
     await db.query(
-      `INSERT INTO contributors (submission_id, given_name, family_name, email, affiliation, orcid, is_corresponding, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO contributors (journal_id, submission_id, given_name, family_name, email, affiliation, orcid, is_corresponding, sort_order)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, $4, $5, $6, $7, $8)`,
       [submissionId, a.given_name, a.family_name, `${randomUUID()}@example.org`, a.affiliation ?? 'UAF', randomOrcid(), i === 0, i],
     );
   }
   const issue = options.issue ?? { volume: 1, number: 1 };
-  const doi = articleDoi(options.doiPrefix ?? '10.XXXXX', issue.volume, issue.number, Math.floor(Math.random() * 1e9));
+  const doi = articleDoi(options.doiPrefix ?? '10.XXXXX', 'jbi', issue.volume, issue.number, Math.floor(Math.random() * 1e9));
   const id = randomUUID();
   await db.query(
-    `INSERT INTO articles (id, submission_id, issue_id, slug, doi, published_at, galley_key, issue_position, licence)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO articles (journal_id, id, submission_id, issue_id, slug, doi, published_at, galley_key, issue_position, licence)
+     VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       id,
       submissionId,

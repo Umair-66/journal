@@ -60,14 +60,14 @@ describe('issue countdown', () => {
     const label = (i: { volume: number }) => `Issue Vol. ${i.volume}, No. 1`;
     const alerts = () => t.mail.to(eic.email).filter((m) => m.subject.startsWith(label(short)));
 
-    await countdown.run(now);
+    await countdown.run(t.jbi, now);
     expect(alerts().map((m) => m.subject)).toEqual([`${label(short)} (2026) is short: 0 of 5 research articles, 6 weeks to go`]);
-    await countdown.run(now);
+    await countdown.run(t.jbi, now);
     expect(alerts()).toHaveLength(1);
 
-    await countdown.run(new Date('2031-01-05T00:00:00Z')); // 27 days: 4 weeks
-    await countdown.run(new Date('2031-01-20T00:00:00Z')); // 12 days: 2 weeks
-    await countdown.run(new Date('2031-01-21T00:00:00Z'));
+    await countdown.run(t.jbi, new Date('2031-01-05T00:00:00Z')); // 27 days: 4 weeks
+    await countdown.run(t.jbi, new Date('2031-01-20T00:00:00Z')); // 12 days: 2 weeks
+    await countdown.run(t.jbi, new Date('2031-01-21T00:00:00Z'));
     expect(alerts().map((m) => m.subject.match(/(\d) weeks/)![1])).toEqual(['6', '4', '2']);
 
     const rows = await t.db.query<{ weeks_out: number }>('SELECT weeks_out FROM issue_alerts WHERE issue_id = $1 ORDER BY weeks_out DESC', [short.id]);

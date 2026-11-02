@@ -13,18 +13,21 @@ import { JobsModule } from './jobs/jobs.module';
 import { JournalModule } from './journal/journal.module';
 import { MailModule } from './mail/mail.module';
 import { OaiModule } from './oai/oai.module';
+import { BillingModule } from './platform/billing.module';
 import { PublicModule } from './public/public.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { SectionsController } from './sections/sections.controller';
 import { SettingsModule } from './settings/settings.service';
 import { StorageModule } from './storage/storage.service';
 import { SubmissionsModule } from './submissions/submissions.module';
+import { TenancyModule } from './tenancy/tenancy';
 
 @Module({
   imports: [
     ConfigModule,
     RateLimitModule,
     DatabaseModule,
+    TenancyModule,
     SettingsModule,
     AuditModule,
     MailModule,
@@ -40,6 +43,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
     AdminModule,
     JournalModule,
     OaiModule,
+    BillingModule,
   ],
   controllers: [HealthController, SectionsController],
 })

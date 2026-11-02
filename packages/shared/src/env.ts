@@ -67,6 +67,25 @@ export const apiEnvSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.email(),
+
+  // Phase 9 — the multi-journal platform.
+  // The platform's own domain: /platform, /start and the journal
+  // subdomains (<slug>.<PLATFORM_DOMAIN>) live under it.
+  PLATFORM_DOMAIN: z.string().min(1).default('localhost'),
+  // Other hosts that are the platform rather than a journal (comma-separated),
+  // e.g. the api's name inside the compose network.
+  PLATFORM_HOSTS: z.string().default('localhost,127.0.0.1,api'),
+  // On a platform host, the journal used when a request names none (by
+  // ?journal= or X-Journal). Empty: none, and journal routes answer 404.
+  DEFAULT_JOURNAL: z.string().default(''),
+  // This server's public addresses (comma-separated): a journal's domain is
+  // verified when its A record resolves to one of them.
+  SERVER_IPS: z.string().default(''),
+  // Stripe. Without a secret key billing runs in manual mode: the platform
+  // admin sets each journal's status by hand and nothing is charged.
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_API_URL: z.url().default('https://api.stripe.com'),
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV !== 'production' && !env.CROSSREF_SANDBOX) {
     ctx.addIssue({ code: 'custom', path: ['CROSSREF_SANDBOX'], message: 'only the Crossref sandbox may be used outside production' });
@@ -76,6 +95,12 @@ export const apiEnvSchema = z.object({
   }
   if (env.NODE_ENV === 'production' && !env.SMTP_ENABLED) {
     ctx.addIssue({ code: 'custom', path: ['SMTP_ENABLED'], message: 'production must send mail; reset links are never shown on screen there' });
+  }
+  if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET) {
+    ctx.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRET'], message: 'Stripe billing needs the webhook signing secret too' });
+  }
+  if (env.NODE_ENV !== 'production' && env.STRIPE_SECRET_KEY?.startsWith('sk_live_')) {
+    ctx.addIssue({ code: 'custom', path: ['STRIPE_SECRET_KEY'], message: 'only a Stripe test key may be used outside production' });
   }
   if (env.NODE_ENV === 'production' && env.PUBLISH_GATE_SKIP_DEPOSITS) {
     ctx.addIssue({ code: 'custom', path: ['PUBLISH_GATE_SKIP_DEPOSITS'], message: 'the deposit checks cannot be skipped in production' });

@@ -65,7 +65,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: URL | string) => {
       const path = new URL(String(input)).pathname;
-      if (path === '/public/site') return Response.json({ issn_online: '0000-0000', issn_print: '0000-0000', policies: [], sections: [] });
+      if (path === '/public/site') return Response.json({ journal: { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI' }, issn_online: '0000-0000', issn_print: '0000-0000', policies: [], sections: [] });
       if (path === '/public/articles/jbi.v1i1.1') return Response.json(current);
       return new Response('not found', { status: 404 });
     }),

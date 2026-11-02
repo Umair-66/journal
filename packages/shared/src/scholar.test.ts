@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { missingScholarTags, scholarDate, scholarTags, type ScholarInput } from './scholar';
 
 const input: ScholarInput = {
+  journal_title: 'Journal of Bioscience Integration',
   title: 'Heat tolerance loci in wheat',
   authors: [{ given_name: 'Ayesha', family_name: 'Malik' }],
   published_at: '2026-09-01T10:00:00Z',

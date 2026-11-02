@@ -19,6 +19,7 @@ import { type AuthContext, editorialRole } from '../auth/auth-context';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
 import { AccessService, type SubmissionRow } from '../submissions/access.service';
+import { JournalsService } from '../tenancy/tenancy';
 import { assertCanInvite, assertNoConflict } from '../workflow/gates';
 
 const CO_AUTHORSHIP_YEARS = 3;
@@ -34,6 +35,7 @@ const SEARCHABLE_ROLES = ['reviewer', 'section_editor', 'editor_in_chief', 'jour
 
 export interface AssignmentRow {
   id: string;
+  journal_id: string;
   public_id: string;
   submission_id: string;
   round_id: string;
@@ -80,13 +82,16 @@ export class ReviewersService {
     private readonly notify: NotifyService,
     private readonly settings: SettingsService,
     private readonly authService: AuthService,
+    private readonly journals: JournalsService,
   ) {}
 
   // ------------------------------------------------------------ search
 
   // Reviewer search by reviewing interests (or name), affiliation and country,
   // with current load. Conflicted reviewers are listed, flagged, and sorted last
-  // — the editor sees why they cannot be used.
+  // — the editor sees why they cannot be used. Only this journal's people
+  // (Phase 9): its reviewers, and willing reviewers who hold a role on it;
+  // load counts this journal's reviews.
   async search(auth: AuthContext, submissionId: string, params: ReviewerSearch) {
     const s = await this.access.asEditor(auth, submissionId);
     const { rows } = await this.db.query<{
@@ -105,21 +110,22 @@ export class ReviewersService {
       in_this_round: boolean;
     }>(
       `SELECT u.id, u.given_name, u.family_name, u.email, u.affiliation, u.country, u.reviewing_interests, u.expertise,
-              EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') AS has_reviewer_role,
+              EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $6 AND r.role = 'reviewer') AS has_reviewer_role,
               (SELECT count(*)::int FROM review_assignments a
-                WHERE a.reviewer_id = u.id AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load,
+                WHERE a.reviewer_id = u.id AND a.journal_id = $6 AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load,
               (SELECT count(*)::int FROM review_assignments a
-                WHERE a.reviewer_id = u.id AND a.status = 'submitted'
+                WHERE a.reviewer_id = u.id AND a.journal_id = $6 AND a.status = 'submitted'
                   AND a.completed_at > now() - interval '1 year') AS completed_last_year,
               (SELECT count(*)::int FROM review_assignments a
-                WHERE a.reviewer_id = u.id AND a.status IN ('declined','unresponsive')
+                WHERE a.reviewer_id = u.id AND a.journal_id = $6 AND a.status IN ('declined','unresponsive')
                   AND a.invited_at > now() - interval '1 year') AS declined_last_year,
               EXISTS (SELECT 1 FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-                       WHERE a.reviewer_id = u.id AND a.submission_id = $1 AND r.round_number = $2) AS in_this_round
+                       WHERE a.reviewer_id = u.id AND a.submission_id = $1 AND a.journal_id = $6 AND r.round_number = $2) AS in_this_round
          FROM users u
         WHERE u.is_active
           -- reviewers, and people who said at registration they are willing
-          AND (EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') OR u.wants_review)
+          AND (EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $6 AND r.role = 'reviewer')
+               OR (u.wants_review AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $6)))
           AND ($3::text IS NULL
                OR EXISTS (SELECT 1 FROM unnest(u.reviewing_interests) i WHERE i ILIKE '%' || $3 || '%')
                OR u.expertise ILIKE '%' || $3 || '%'
@@ -127,7 +133,7 @@ export class ReviewersService {
           AND ($4::text IS NULL OR u.country = upper($4))
           AND ($5::text IS NULL OR u.affiliation ILIKE '%' || $5 || '%')
         LIMIT 200`,
-      [s.id, s.current_round, params.q || null, params.country || null, params.affiliation || null],
+      [s.id, s.current_round, params.q || null, params.country || null, params.affiliation || null, auth.journalId],
     );
 
     const results = await Promise.all(
@@ -143,7 +149,7 @@ export class ReviewersService {
   // Conflict-of-interest reasons between a reviewer and a submission. Empty
   // means none found. Checks: the reviewer is an author; the reviewer shares
   // an institution with any author; the reviewer co-authored with any author
-  // on a submission to JBI in the last three years.
+  // on a submission to this journal in the last three years.
   async conflicts(reviewerId: string, s: SubmissionRow, q: Queryable = this.db): Promise<string[]> {
     const reviewer = await this.db.one<{ affiliation: string | null; orcid: string | null; email: string }>(
       'SELECT affiliation, orcid, email FROM users WHERE id = $1',
@@ -160,8 +166,9 @@ export class ReviewersService {
       user_id: string | null;
       orcid: string;
       email: string;
-    }>('SELECT given_name, family_name, affiliation, user_id, orcid, email FROM contributors WHERE submission_id = $1', [
+    }>('SELECT given_name, family_name, affiliation, user_id, orcid, email FROM contributors WHERE submission_id = $1 AND journal_id = $2', [
       s.id,
+      s.journal_id,
     ]);
 
     const isAuthor =
@@ -184,7 +191,7 @@ export class ReviewersService {
          FROM submissions other
          JOIN contributors theirs ON theirs.submission_id = other.id
          JOIN contributors mine ON mine.submission_id = other.id
-        WHERE other.id <> $1
+        WHERE other.id <> $1 AND other.journal_id = $6
           AND other.stage <> 'incomplete'
           AND other.submitted_at > now() - make_interval(years => $5)
           -- the reviewer is on the other paper …
@@ -195,7 +202,7 @@ export class ReviewersService {
           -- … and that someone is not the reviewer themself
           AND mine.orcid IS DISTINCT FROM $3 AND mine.email <> $4
           AND mine.user_id IS DISTINCT FROM $2`,
-      [s.id, reviewerId, reviewer.orcid, reviewer.email, CO_AUTHORSHIP_YEARS],
+      [s.id, reviewerId, reviewer.orcid, reviewer.email, CO_AUTHORSHIP_YEARS, s.journal_id],
     );
     for (const row of coAuthored) {
       reasons.push(`co-authored ${row.reference ?? 'a submission'} with ${row.name} within the last ${CO_AUTHORSHIP_YEARS} years`);
@@ -212,10 +219,10 @@ export class ReviewersService {
       assertCanInvite(s.stage);
 
       const candidate = await this.db.one<{ has_role: boolean; wants_review: boolean }>(
-        `SELECT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = 'reviewer') AS has_role,
-                u.wants_review
+        `SELECT EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $2 AND r.role = 'reviewer') AS has_role,
+                u.wants_review AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $2) AS wants_review
            FROM users u WHERE u.id = $1 AND u.is_active`,
-        [reviewerId],
+        [reviewerId, auth.journalId],
         q,
       );
       if (!candidate || (!candidate.has_role && !candidate.wants_review)) {
@@ -226,8 +233,8 @@ export class ReviewersService {
 
       const existing = await this.db.one(
         `SELECT 1 FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-          WHERE a.submission_id = $1 AND r.round_number = $2 AND a.reviewer_id = $3`,
-        [s.id, s.current_round, reviewerId],
+          WHERE a.submission_id = $1 AND a.journal_id = $4 AND r.round_number = $2 AND a.reviewer_id = $3`,
+        [s.id, s.current_round, reviewerId, auth.journalId],
         q,
       );
       if (existing) throw new ConflictException('This reviewer has already been invited in this round');
@@ -236,7 +243,7 @@ export class ReviewersService {
         s,
         reviewerId,
         auth.user.id,
-        { actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
+        { journalId: auth.journalId, actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
         q,
       );
       return { assignment, s };
@@ -269,6 +276,7 @@ export class ReviewersService {
         created = true;
         await this.audit.record(
           {
+            journalId: auth.journalId,
             actorId: auth.user.id,
             actorRole: editorialRole(auth),
             action: 'user.created_by_invitation',
@@ -282,14 +290,18 @@ export class ReviewersService {
       }
       if (!user.is_active) throw new UnprocessableEntityException('That account is suspended');
 
-      const hasRole = await this.db.one(`SELECT 1 FROM user_roles WHERE user_id = $1 AND role = 'reviewer'`, [user.id], q);
+      const hasRole = await this.db.one(
+        `SELECT 1 FROM user_roles WHERE user_id = $1 AND journal_id = $2 AND role = 'reviewer'`,
+        [user.id, auth.journalId],
+        q,
+      );
       assertNoConflict(await this.conflicts(user.id, s, q));
       if (!hasRole) await this.grantReviewerRole(auth, user.id, s.id, q);
 
       const existing = await this.db.one(
         `SELECT 1 FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-          WHERE a.submission_id = $1 AND r.round_number = $2 AND a.reviewer_id = $3`,
-        [s.id, s.current_round, user.id],
+          WHERE a.submission_id = $1 AND a.journal_id = $4 AND r.round_number = $2 AND a.reviewer_id = $3`,
+        [s.id, s.current_round, user.id, auth.journalId],
         q,
       );
       if (existing) throw new ConflictException('This reviewer has already been invited in this round');
@@ -297,13 +309,13 @@ export class ReviewersService {
         s,
         user.id,
         auth.user.id,
-        { actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
+        { journalId: auth.journalId, actorId: auth.user.id, actorRole: editorialRole(auth), meta: auth.meta },
         q,
         { by_email: true, account_created: created },
       );
       return { assignment, s, userId: user.id, created };
     });
-    if (created) await this.authService.sendPasswordLink(userId, 'account_created', INVITED_ACCOUNT_LINK_HOURS);
+    if (created) await this.authService.sendPasswordLink(auth.journalId, userId, 'account_created', INVITED_ACCOUNT_LINK_HOURS);
     await this.sendInvitation(assignment, s);
     return { id: assignment.public_id, account_created: created };
   }
@@ -311,9 +323,15 @@ export class ReviewersService {
   // Inviting someone to review is what makes them a reviewer: the role is
   // granted by the inviting editor, recorded against the account.
   private async grantReviewerRole(auth: AuthContext, userId: string, submissionId: string, q: Queryable) {
-    await q.query(`INSERT INTO user_roles (user_id, role, granted_by) VALUES ($1, 'reviewer', $2)`, [userId, auth.user.id]);
+    await this.journals.assertCanAddMember(auth.journalId, userId, q);
+    await q.query(`INSERT INTO user_roles (journal_id, user_id, role, granted_by) VALUES ($3, $1, 'reviewer', $2)`, [
+      userId,
+      auth.user.id,
+      auth.journalId,
+    ]);
     await this.audit.record(
       {
+        journalId: auth.journalId,
         actorId: auth.user.id,
         actorRole: editorialRole(auth),
         action: 'role.granted',
@@ -329,8 +347,9 @@ export class ReviewersService {
   // ------------------------------------------------------------ people
 
   // Registered reviewers, editors and willing reviewers by role, name,
-  // email or expertise, with how many reviews each has open.
-  async people(params: z.output<typeof peopleSearchSchema>) {
+  // email or expertise, with how many reviews each has open: this journal's
+  // people only, with this journal's roles and load.
+  async people(journalId: string, params: z.output<typeof peopleSearchSchema>) {
     if (params.role && !SEARCHABLE_ROLES.includes(params.role)) {
       throw new UnprocessableEntityException(`People search covers ${SEARCHABLE_ROLES.join(', ')}`);
     }
@@ -339,12 +358,13 @@ export class ReviewersService {
               coalesce(u.reviewing_interests, '{}') AS reviewing_interests, u.wants_review,
               coalesce(array_agg(DISTINCT r.role::text) FILTER (WHERE r.role IS NOT NULL), '{}') AS roles,
               (SELECT count(*)::int FROM review_assignments a
-                WHERE a.reviewer_id = u.id AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load
-         FROM users u LEFT JOIN user_roles r ON r.user_id = u.id
+                WHERE a.reviewer_id = u.id AND a.journal_id = $4 AND a.status IN ('invited','accepted','in_progress','overdue')) AS active_load
+         FROM users u JOIN user_roles r ON r.user_id = u.id AND r.journal_id = $4
         WHERE u.is_active AND u.merged_into_id IS NULL
-          AND (EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role::text = ANY($3::text[])) OR u.wants_review)
+          AND (EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.journal_id = $4 AND x.role::text = ANY($3::text[]))
+               OR u.wants_review)
           AND ($1::text IS NULL
-               OR EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role::text = $1)
+               OR EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.journal_id = $4 AND x.role::text = $1)
                OR ($1 = 'reviewer' AND u.wants_review))
           AND ($2::text IS NULL
                OR (u.given_name || ' ' || u.family_name) ILIKE '%' || $2 || '%'
@@ -354,7 +374,7 @@ export class ReviewersService {
         GROUP BY u.id
         ORDER BY active_load, u.family_name, u.given_name
         LIMIT 50`,
-      [params.role ?? null, params.q || null, SEARCHABLE_ROLES],
+      [params.role ?? null, params.q || null, SEARCHABLE_ROLES, journalId],
     );
     return rows;
   }
@@ -366,18 +386,18 @@ export class ReviewersService {
     s: SubmissionRow,
     reviewerId: string,
     assignedBy: string,
-    actor: Pick<AuditEvent, 'actorId' | 'actorRole' | 'meta'>,
+    actor: Pick<AuditEvent, 'journalId' | 'actorId' | 'actorRole' | 'meta'>,
     q: Queryable,
     payload: Record<string, unknown> = {},
   ) {
-    const respondDays = await this.settings.number('invitation_response_days', INVITATION_RESPONSE_DAYS, q);
-    const reviewDays = await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS, q);
+    const respondDays = await this.settings.number(s.journal_id, 'invitation_response_days', INVITATION_RESPONSE_DAYS, q);
+    const reviewDays = await this.settings.number(s.journal_id, 'review_period_days', REVIEW_PERIOD_DAYS, q);
     const { rows } = await q.query<AssignmentRow>(
-      `INSERT INTO review_assignments (submission_id, round_id, reviewer_id, assigned_by, response_due, review_due)
-       VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3, $4,
+      `INSERT INTO review_assignments (journal_id, submission_id, round_id, reviewer_id, assigned_by, response_due, review_due)
+       VALUES ($7, $1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2 AND journal_id = $7), $3, $4,
                now() + make_interval(days => $5), now() + make_interval(days => $5 + $6))
        RETURNING *, $2::int AS round_number`,
-      [s.id, s.current_round, reviewerId, assignedBy, respondDays, reviewDays],
+      [s.id, s.current_round, reviewerId, assignedBy, respondDays, reviewDays, s.journal_id],
     );
     const assignment = rows[0]!;
     await this.audit.record(
@@ -394,9 +414,14 @@ export class ReviewersService {
   }
 
   async sendInvitation(a: AssignmentRow, s: SubmissionRow): Promise<void> {
-    const section = await this.db.one<{ title: string }>('SELECT title FROM sections WHERE id = $1', [s.section_id]);
-    const reviewDays = await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS);
+    const section = await this.db.one<{ title: string }>('SELECT title FROM sections WHERE id = $1 AND journal_id = $2', [
+      s.section_id,
+      s.journal_id,
+    ]);
+    const reviewDays = await this.settings.number(s.journal_id, 'review_period_days', REVIEW_PERIOD_DAYS);
+    const link = await this.notify.link(s.journal_id, `/reviews/${a.public_id}`);
     await this.notify.user(
+      s.journal_id,
       a.reviewer_id,
       'review_invitation',
       () => ({
@@ -405,7 +430,7 @@ export class ReviewersService {
         section: section?.title ?? '',
         respond_by: a.response_due.toUTCString(),
         review_days: reviewDays,
-        link: this.notify.link(`/reviews/${a.public_id}`),
+        link,
       }),
       { submissionId: s.id, assignmentId: a.id },
     );
@@ -417,7 +442,7 @@ export class ReviewersService {
   // who was asked, and what became of it, is part of the record.
   async cancel(auth: AuthContext, publicId: string, reason?: string) {
     const a = await this.close(auth, publicId, 'cancelled', ['invited', 'accepted', 'in_progress', 'overdue'], reason);
-    await this.notify.user(a.reviewer_id, 'review_cancelled', () => ({}), {
+    await this.notify.user(auth.journalId, a.reviewer_id, 'review_cancelled', () => ({}), {
       submissionId: a.submission_id,
       assignmentId: a.id,
     });
@@ -439,13 +464,15 @@ export class ReviewersService {
       if (!from.includes(a.status)) {
         throw new ConflictException(`This assignment is ${a.status} and cannot be marked ${status}`);
       }
-      await q.query('UPDATE review_assignments SET status = $2, closed_reason = $3 WHERE id = $1', [
+      await q.query('UPDATE review_assignments SET status = $2, closed_reason = $3 WHERE id = $1 AND journal_id = $4', [
         a.id,
         status,
         reason ?? null,
+        auth.journalId,
       ]);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: editorialRole(auth),
           action: status === 'cancelled' ? 'review.cancelled' : 'review.marked_unresponsive',
@@ -465,8 +492,8 @@ export class ReviewersService {
   async assignmentForEditor(auth: AuthContext, publicId: string, q: Queryable = this.db): Promise<AssignmentRow> {
     const a = await this.db.one<AssignmentRow>(
       `SELECT a.*, r.round_number FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-        WHERE a.public_id = $1 FOR UPDATE OF a`,
-      [publicId],
+        WHERE a.public_id = $1 AND a.journal_id = $2 FOR UPDATE OF a`,
+      [publicId, auth.journalId],
       q,
     );
     if (!a) throw new NotFoundException('No such assignment');

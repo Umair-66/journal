@@ -1,7 +1,7 @@
 import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
 import type { RoleName } from '@jbi/shared';
 import type { ApiRequest } from '../common/request';
-import type { AuthContext } from './auth-context';
+import type { AuthContext, PlatformAuthContext } from './auth-context';
 
 export const IS_PUBLIC = 'jbi:public';
 export const ALLOW_WITHOUT_MFA = 'jbi:allow-without-mfa';
@@ -23,5 +23,13 @@ export const RequireVerifiedEmail = () => SetMetadata(REQUIRE_VERIFIED_EMAIL, tr
 export const Auth = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthContext => {
   const auth = ctx.switchToHttp().getRequest<ApiRequest>().auth;
   if (!auth) throw new Error('@Auth() used on a route with no authenticated user');
+  if (auth.journalId === null) throw new Error('@Auth() used on a route with no journal; use @PlatformAuth()');
+  return auth as AuthContext;
+});
+
+// On @PlatformRoute routes: the signed-in user, with or without a journal.
+export const PlatformAuth = createParamDecorator((_: unknown, ctx: ExecutionContext): PlatformAuthContext => {
+  const auth = ctx.switchToHttp().getRequest<ApiRequest>().auth;
+  if (!auth) throw new Error('@PlatformAuth() used on a route with no authenticated user');
   return auth;
 });

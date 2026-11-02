@@ -56,18 +56,23 @@ export interface TestApp {
   storage: MemoryStorage;
   crossref: MockCrossrefClient;
   preservation: MockPreservationClient;
+  // JBI's journal id: requests from the test client (Host 127.0.0.1, a
+  // platform host) resolve to JBI through DEFAULT_JOURNAL (Phase 9).
+  jbi: string;
   http: () => TestAgent;
   agent: () => TestAgent;
   close: () => Promise<void>;
 }
 
-export async function createTestApp(): Promise<TestApp> {
+// overrides: further providers to replace (Phase 9: the Stripe client, the
+// DNS resolver).
+export async function createTestApp(overrides: [token: unknown, value: unknown][] = []): Promise<TestApp> {
   const mail = new CapturingTransport();
   const storage = new MemoryStorage();
   // Never a real deposit: Crossref and preservation are always the mocks.
   const crossref = new MockCrossrefClient();
   const preservation = new MockPreservationClient();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MAIL_TRANSPORT)
     .useValue(mail)
     .overrideProvider(OBJECT_STORAGE)
@@ -75,16 +80,20 @@ export async function createTestApp(): Promise<TestApp> {
     .overrideProvider(CROSSREF_CLIENT)
     .useValue(crossref)
     .overrideProvider(PRESERVATION_CLIENT)
-    .useValue(preservation)
-    .compile();
-  const app = moduleRef.createNestApplication();
+    .useValue(preservation);
+  for (const [token, value] of overrides) builder.overrideProvider(token as symbol).useValue(value);
+  const moduleRef = await builder.compile();
+  const app = moduleRef.createNestApplication({ rawBody: true });
   configureApp(app, parseApiEnv(process.env));
   // Listening on an ephemeral port lets supertest run requests concurrently.
   await app.listen(0, '127.0.0.1');
   const server = app.getHttpServer();
+  const db = app.get(Database);
+  const jbi = (await db.one<{ id: string }>(`SELECT id FROM journals WHERE slug = 'jbi'`))!.id;
   return {
     app,
-    db: app.get(Database),
+    db,
+    jbi,
     mail,
     storage,
     crossref,
@@ -134,6 +143,9 @@ export interface UserOptions {
   reviewing_interests?: string[];
   email?: string;
   orcid?: string;
+  // The journal the roles are held on, by slug (default jbi). platform_admin
+  // is always held on none.
+  journal?: string;
 }
 
 export async function createUser(db: Database, options: UserOptions = {}): Promise<TestUser> {
@@ -168,11 +180,11 @@ export async function createUser(db: Database, options: UserOptions = {}): Promi
   for (const grant of roles) {
     const role = typeof grant === 'string' ? grant : grant.role;
     const section = typeof grant === 'string' ? null : grant.section_id;
-    await db.query('INSERT INTO user_roles (user_id, role, section_id) VALUES ($1, $2, $3)', [
-      id,
-      role,
-      section,
-    ]);
+    await db.query(
+      `INSERT INTO user_roles (journal_id, user_id, role, section_id)
+       VALUES (CASE WHEN $2::role_name = 'platform_admin' THEN NULL ELSE (SELECT id FROM journals WHERE slug = $4) END, $1, $2::role_name, $3)`,
+      [id, role, section, options.journal ?? 'jbi'],
+    );
   }
   return { id, email, given_name: given, family_name: family, affiliation, orcid, mfaSecret };
 }
@@ -192,7 +204,7 @@ export async function login(t: TestApp, user: TestUser, { mfa = true } = {}): Pr
 
 export async function loginAs(t: TestApp, options: UserOptions = {}) {
   const needsMfa = (options.roles ?? []).some((r) =>
-    ['site_admin', 'journal_manager', 'editor_in_chief', 'section_editor', 'copyeditor', 'layout_editor', 'proofreader'].includes(
+    ['platform_admin', 'site_admin', 'journal_manager', 'editor_in_chief', 'section_editor', 'copyeditor', 'layout_editor', 'proofreader'].includes(
       typeof r === 'string' ? r : r.role,
     ),
   );
@@ -201,7 +213,10 @@ export async function loginAs(t: TestApp, options: UserOptions = {}) {
 }
 
 export async function sectionId(db: Database, slug = 'molecular-biology-genetics'): Promise<number> {
-  const row = await db.one<{ id: number }>('SELECT id FROM sections WHERE slug = $1', [slug]);
+  const row = await db.one<{ id: number }>(
+    `SELECT id FROM sections WHERE slug = $1 AND journal_id = (SELECT id FROM journals WHERE slug = 'jbi')`,
+    [slug],
+  );
   return row!.id;
 }
 

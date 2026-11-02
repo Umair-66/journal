@@ -42,8 +42,8 @@ export class EditorialController {
   }
 
   @Get('people')
-  people(@Query(new ZodPipe(peopleSearchSchema)) query: z.output<typeof peopleSearchSchema>) {
-    return this.reviewers.people(query);
+  people(@Auth() auth: AuthContext, @Query(new ZodPipe(peopleSearchSchema)) query: z.output<typeof peopleSearchSchema>) {
+    return this.reviewers.people(auth.journalId, query);
   }
 
   @Put('submissions/:id/handling-editor')

@@ -2,6 +2,13 @@
 
 import { CSRF_HEADER } from '@jbi/shared';
 
+// ?next=, for after signing in: a path on this site only.
+export function nextPath(fallback = '/'): string {
+  if (typeof window === 'undefined') return fallback;
+  const next = new URLSearchParams(window.location.search).get('next');
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

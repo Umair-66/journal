@@ -1,21 +1,27 @@
 import Link from 'next/link';
 import type { PublicArticleSummary, PublicIssue } from '@jbi/shared';
 import { ArticleList } from '@/components/articles';
-import { publicGet } from '@/lib/public-api';
+import { publicGet, siteInfo } from '@/lib/public-api';
 
 // Every public page is server-rendered per request: Google Scholar and DOAJ
 // crawl HTML, not JavaScript.
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const home = await publicGet<{ latest_issue: PublicIssue | null; recent: PublicArticleSummary[] }>('/home');
+  const [home, site] = await Promise.all([
+    publicGet<{ latest_issue: PublicIssue | null; recent: PublicArticleSummary[] }>('/home'),
+    siteInfo(),
+  ]);
   const onlineFirst = home.recent.filter((a) => a.volume === null);
+  const jbi = site?.journal.slug === 'jbi';
   return (
     <div className="mx-auto max-w-5xl space-y-10 px-4 py-8">
       <section className="space-y-3">
-        <h1 className="text-3xl font-semibold leading-tight">Journal of Bioscience Integration</h1>
+        <h1 className="text-3xl font-semibold leading-tight">{site?.journal.name ?? 'Journal'}</h1>
         <p className="max-w-3xl text-lg">
-          An international, multidisciplinary scholarly journal dedicated to integrating the biological sciences.
+          {jbi
+            ? 'An international, multidisciplinary scholarly journal dedicated to integrating the biological sciences.'
+            : 'A peer-reviewed scholarly journal.'}{' '}
           Peer review by at least two independent reviewers.
         </p>
         <p className="flex flex-wrap gap-4 font-sans text-sm">

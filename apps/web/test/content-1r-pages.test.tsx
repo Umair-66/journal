@@ -12,7 +12,10 @@ vi.mock('next/navigation', async (original) => ({
 // Phase 1R.4: the prototype's pages, rendered server-side as crawlers see
 // them, with the values that come from settings.
 
+const JBI_HERE = { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI', status: 'active' as const, article_url: 'http://localhost:3000/articles/{slug}' };
+
 const site: SiteInfo = {
+  journal: { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI' },
   issn_online: '0000-0000',
   issn_print: '0000-0000',
   publisher_name: '[Publisher name]',
@@ -198,7 +201,7 @@ describe('licence and footer (R4, R5)', () => {
 
   it('the footer states the publishing model, makes no licence or fee claim, and links the new pages', async () => {
     const { SiteFooter } = await import('../components/site-chrome');
-    const html = renderToStaticMarkup(SiteFooter({ site }));
+    const html = renderToStaticMarkup(SiteFooter({ site, journal: JBI_HERE }));
     expect(html).toContain('Publishing model: To be confirmed. The licence of each article is shown on its');
     expect(html).not.toContain('CC BY');
     expect(html).not.toContain('No fees');
@@ -207,7 +210,7 @@ describe('licence and footer (R4, R5)', () => {
 
   it('the masthead carries the emblem and the name', async () => {
     const { SiteHeader } = await import('../components/site-chrome');
-    const html = renderToStaticMarkup(SiteHeader({ me: null, site }));
+    const html = renderToStaticMarkup(SiteHeader({ me: null, site, journal: JBI_HERE }));
     expect(html).toContain('src="/brand/jbi-emblem-white.svg"');
     expect(html).toContain('Bioscience Integration');
     expect(html).toContain('(JBI)');

@@ -27,6 +27,6 @@ export class DepositsModule implements OnModuleInit {
   // When an issue publishes, its articles gain volume, issue and pages:
   // Crossref gets a fresh deposit of each one already registered.
   onModuleInit(): void {
-    this.issues.useHooks({ afterPublish: (articleId, q) => this.deposits.requeueCrossref(articleId, q) });
+    this.issues.useHooks({ afterPublish: (journalId, articleId, q) => this.deposits.requeueCrossref(journalId, articleId, q) });
   }
 }

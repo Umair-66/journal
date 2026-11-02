@@ -3,12 +3,14 @@ import {
   type ExecutionContext,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
 import { SESSION_COOKIE, type RoleName } from '@jbi/shared';
 import { requestMeta, type ApiRequest } from '../common/request';
+import { ALLOW_SUSPENDED, journalIsOpen, PLATFORM_ROUTE } from '../tenancy/tenancy';
 import { hasRole, mfaRequired } from './auth-context';
 import {
   ALLOW_WITHOUT_MFA,
@@ -19,7 +21,12 @@ import {
 import { SessionsService } from './sessions.service';
 
 // Global guard. In order:
-//   1. resolve the session cookie (401 if absent/invalid on a non-public route)
+//   0. the journal (Phase 9): a journal route on a platform host that names
+//      no journal is 404; on a suspended or cancelled journal it is 403
+//      (journal_suspended) unless marked @AllowSuspended. @PlatformRoute
+//      routes answer with or without a journal.
+//   1. resolve the session cookie (401 if absent/invalid on a non-public
+//      route); the roles loaded are the user's roles on this journal
 //   2. MFA: a user holding any editorial/staff role must have verified TOTP in
 //      this session before reaching anything but the MFA routes (403)
 //   3. @RequireVerifiedEmail (403)
@@ -39,10 +46,22 @@ export class AuthGuard implements CanActivate {
     const flag = <T>(key: string) =>
       this.reflector.getAllAndOverride<T | undefined>(key, [ctx.getHandler(), ctx.getClass()]);
 
+    const platformRoute = flag<boolean>(PLATFORM_ROUTE) === true;
+    const journal = req.journal ?? null;
+    if (!platformRoute) {
+      if (!journal) throw new NotFoundException({ message: 'No journal at this address', code: 'unknown_journal' });
+      if (!journalIsOpen(journal) && !flag<boolean>(ALLOW_SUSPENDED)) {
+        throw new ForbiddenException({
+          code: 'journal_suspended',
+          message: journal.status === 'cancelled' ? 'This journal is closed' : 'This journal is suspended',
+        });
+      }
+    }
+
     const token: unknown = req.cookies?.[SESSION_COOKIE];
     const auth =
       typeof token === 'string' && token.length > 0
-        ? await this.sessions.resolve(token, requestMeta(req))
+        ? await this.sessions.resolve(token, requestMeta(req), journal?.id ?? null)
         : null;
 
     if (auth) {

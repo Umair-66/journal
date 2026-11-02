@@ -4,7 +4,7 @@ import { SESSION_COOKIE, SESSION_TTL_DAYS, type ApiEnv, type RoleName } from '@j
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import type { RequestMeta } from '../common/request';
-import type { AuthContext, AuthUser, RoleGrant } from './auth-context';
+import type { AuthUser, PlatformAuthContext, RoleGrant } from './auth-context';
 import { hashToken, newToken } from './crypto';
 
 const TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -40,7 +40,8 @@ export class SessionsService {
 
   // Resolves a cookie token to an active session on an active user, sliding
   // its expiry forward. Returns null for anything unusable.
-  async resolve(token: string, meta: RequestMeta): Promise<AuthContext | null> {
+  // The roles loaded are those on journalId, plus platform_admin.
+  async resolve(token: string, meta: RequestMeta, journalId: string | null): Promise<PlatformAuthContext | null> {
     const row = await this.db.one<SessionRow>(
       `SELECT s.id AS session_id, s.last_seen_at, s.mfa_verified_at,
               u.id, u.email, u.given_name, u.family_name, u.orcid,
@@ -73,16 +74,21 @@ export class SessionsService {
         email_verified_at: row.email_verified_at,
         mfa_enabled_at: row.mfa_enabled_at,
       },
-      roles: await this.rolesOf(row.id),
+      roles: await this.rolesOf(row.id, journalId),
       session: { id: row.session_id, mfa_verified_at: row.mfa_verified_at },
       meta,
+      journalId,
     };
   }
 
-  async rolesOf(userId: string, q: Queryable = this.db): Promise<RoleGrant[]> {
+  // A user's roles on one journal, plus platform_admin, which is held on
+  // none. journalId null: platform_admin only.
+  async rolesOf(userId: string, journalId: string | null, q: Queryable = this.db): Promise<RoleGrant[]> {
     const { rows } = await q.query<{ role: RoleName; section_id: number | null }>(
-      'SELECT role, section_id FROM user_roles WHERE user_id = $1 ORDER BY role, section_id',
-      [userId],
+      `SELECT role, section_id FROM user_roles
+        WHERE user_id = $1 AND (journal_id = $2 OR (journal_id IS NULL AND role = 'platform_admin'))
+        ORDER BY role, section_id`,
+      [userId, journalId],
     );
     return rows;
   }

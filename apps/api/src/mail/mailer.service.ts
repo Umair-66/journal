@@ -27,6 +27,12 @@ export function transient(error: unknown): boolean {
   return /greeting never received|timed? ?out|connection (closed|refused|reset)/i.test(e.message ?? '');
 }
 
+// A journal's own From address (setting mail_from), when it is a plain
+// address; the platform's MAIL_FROM otherwise.
+export function fromAddress(setting: unknown, fallback: string): string {
+  return typeof setting === 'string' && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(setting) ? setting : fallback;
+}
+
 export interface OutboundMail {
   template: string;
   to: string;
@@ -36,7 +42,8 @@ export interface OutboundMail {
   assignmentId?: string | null;
 }
 
-// Every message leaves from MAIL_FROM (noreply@agriome.org) and carries no
+// Every message leaves from the journal's mail_from setting, else MAIL_FROM
+// (noreply@agriome.org), under the journal's name (Phase 9), and carries no
 // Reply-To, Sender or CC. A reply-to exposing an editor or reviewer would break
 // double-blind review (REQUIREMENTS.md §4).
 @Injectable()
@@ -66,31 +73,35 @@ export class MailerService {
 
   // Never throws: a mail failure is recorded in email_log, not surfaced to
   // the user whose action triggered it.
-  async send(mail: OutboundMail): Promise<void> {
-    const { rows } = await this.db.query<{ id: string }>(
-      `INSERT INTO email_log (template, to_email, subject, submission_id, assignment_id)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [mail.template, mail.to, mail.subject, mail.submissionId ?? null, mail.assignmentId ?? null],
+  async send(journalId: string, mail: OutboundMail): Promise<void> {
+    const { rows } = await this.db.query<{ id: string; name: string; mail_from: unknown }>(
+      `INSERT INTO email_log (journal_id, template, to_email, subject, submission_id, assignment_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, (SELECT name FROM journals WHERE id = $1) AS name,
+                 (SELECT value FROM journal_settings WHERE journal_id = $1 AND key = 'mail_from') AS mail_from`,
+      [journalId, mail.template, mail.to, mail.subject, mail.submissionId ?? null, mail.assignmentId ?? null],
     );
     const logId = rows[0]!.id;
+    const from = fromAddress(rows[0]!.mail_from, this.env.MAIL_FROM);
 
     try {
       const info = await this.deliver({
-        from: { name: 'Journal of Bioscience Integration', address: this.env.MAIL_FROM },
+        from: { name: rows[0]!.name, address: from },
         to: mail.to,
         subject: mail.subject,
         text: mail.text,
       });
       await this.db.query(
-        `UPDATE email_log SET status = 'sent', sent_at = now(), provider_id = $2 WHERE id = $1`,
-        [logId, info.messageId ?? null],
+        `UPDATE email_log SET status = 'sent', sent_at = now(), provider_id = $2 WHERE id = $1 AND journal_id = $3`,
+        [logId, info.messageId ?? null, journalId],
       );
     } catch (error) {
       const message = (error as Error).message;
       this.logger.error(`mail ${mail.template} to ${mail.to} failed: ${message}`);
-      await this.db.query(`UPDATE email_log SET status = 'failed', error = $2 WHERE id = $1`, [
+      await this.db.query(`UPDATE email_log SET status = 'failed', error = $2 WHERE id = $1 AND journal_id = $3`, [
         logId,
         message,
+        journalId,
       ]);
     }
   }

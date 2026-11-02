@@ -25,7 +25,8 @@ function ResetForm() {
   if (done)
     return (
       <Alert kind="success">
-        Password changed. Every existing session has been signed out. <Link href="/login">Sign in</Link>
+        Password changed. Every existing session has been signed out.{' '}
+        <Link href={`/login${typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('next') ? `?next=${encodeURIComponent(new URLSearchParams(window.location.search).get('next')!)}` : ''}`}>Sign in</Link>
       </Alert>
     );
 

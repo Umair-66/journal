@@ -19,8 +19,8 @@ export default async function AboutPage() {
         <h2 className="text-xl font-semibold">Journal information</h2>
         <KeyValueTable
           rows={[
-            ['Journal', 'Journal of Bioscience Integration'],
-            ['Abbreviation', 'JBI'],
+            ['Journal', site.journal.name],
+            ['Abbreviation', site.journal.short_code],
             ['Publisher', confirmedOr(site.publisher_name)],
             ['ISSN (online)', confirmedOr(site.issn_online)],
             ['ISSN (print)', confirmedOr(site.issn_print)],

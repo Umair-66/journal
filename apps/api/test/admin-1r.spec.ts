@@ -18,7 +18,7 @@ let savedSettings: { key: string; value: unknown }[];
 
 beforeAll(async () => {
   t = await createTestApp();
-  savedSettings = (await t.db.query<{ key: string; value: unknown }>('SELECT key, value FROM journal_settings')).rows;
+  savedSettings = (await t.db.query<{ key: string; value: unknown }>(`SELECT key, value FROM journal_settings WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi')`)).rows;
   const jm = await loginAs(t, { roles: ['journal_manager'] });
   admin = jm.agent;
   adminId = jm.user.id;
@@ -27,7 +27,7 @@ beforeAll(async () => {
 // Other files read the settings: leave them as found.
 afterAll(async () => {
   for (const s of savedSettings) {
-    await t.db.query('UPDATE journal_settings SET value = $2 WHERE key = $1', [s.key, JSON.stringify(s.value)]);
+    await t.db.query(`UPDATE journal_settings SET value = $2 WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key = $1`, [s.key, JSON.stringify(s.value)]);
   }
   await t.close();
 });
@@ -122,7 +122,8 @@ describe('editorial board', () => {
   it('takes a PNG or JPEG photo into the public bucket, and nothing else', async () => {
     const m = await admin.post('/admin/board').send({ role_group: 'Section Editor', name: 'Dr Photo', justification: WHY }).expect(201);
     const res = await admin.post(`/admin/board/${m.body.id}/photo`).field('justification', WHY).attach('file', PNG_BYTES, 'me.png').expect(201);
-    expect(res.body.photo_url).toMatch(new RegExp(`^${process.env.PUBLIC_FILES_URL}/board/.+\\.png$`));
+    // Phase 9: under the journal's own prefix.
+    expect(res.body.photo_url).toMatch(new RegExp(`^${process.env.PUBLIC_FILES_URL}/journals/${t.jbi}/board/.+\\.png$`));
     const key = res.body.photo_url.slice(String(process.env.PUBLIC_FILES_URL).length + 1);
     expect(await t.storage.get(process.env.S3_BUCKET_PUBLIC!, key)).toEqual(PNG_BYTES);
     await admin.post(`/admin/board/${m.body.id}/photo`).field('justification', WHY).attach('file', PDF_BYTES, 'me.png').expect(422);
@@ -163,7 +164,7 @@ describe('announcements', () => {
 describe('contact inbox', () => {
   it('lists open messages and marks them handled or open again, audited', async () => {
     const m = await t.db.one<{ id: string }>(
-      `INSERT INTO contact_messages (name, email, topic, message) VALUES ('Reader', 'reader@example.org', 'Access', 'How do I read issue 1?') RETURNING id`,
+      `INSERT INTO contact_messages (journal_id, name, email, topic, message) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), 'Reader', 'reader@example.org', 'Access', 'How do I read issue 1?') RETURNING id`,
     );
     const open = (await admin.get('/admin/messages?status=open').expect(200)).body as { id: string }[];
     expect(open.map((x) => x.id)).toContain(m!.id);
@@ -251,7 +252,7 @@ describe('articles entered by hand', () => {
 
   it('counts against the in-house cap when an author is on the board, and is refused over it (422)', async () => {
     const orcid = randomOrcid();
-    await t.db.query(`INSERT INTO board_members (role_group, name, orcid) VALUES ('Associate Editor', 'Dr In House', $1)`, [orcid]);
+    await t.db.query(`INSERT INTO board_members (journal_id, role_group, name, orcid) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), 'Associate Editor', 'Dr In House', $1)`, [orcid]);
     // A year with no other acceptances: one in-house article would be 100%.
     const res = await enter({ accepted_on: '2031-05-01', contributors: [contributor({ orcid, is_corresponding: true })] }).expect(422);
     expect(res.body.gate).toBe('in_house_cap');
@@ -293,7 +294,7 @@ describe('article suspension', () => {
     const a = await createArticle(t.db, { published: false });
     await admin.post(`/admin/articles/${a.id}/suspend`).send({ justification: WHY }).expect(204);
     const { PublicationService } = await import('../src/publishing/publication.service');
-    await expect(t.app.get(PublicationService).assertPublishable(a.id)).rejects.toMatchObject({ failed: ['publication_not_blocked'] });
+    await expect(t.app.get(PublicationService).assertPublishable(t.jbi, a.id)).rejects.toMatchObject({ failed: ['publication_not_blocked'] });
   });
 
   it('is closed to non-admins (403)', async () => {

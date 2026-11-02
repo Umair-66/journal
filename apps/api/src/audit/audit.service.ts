@@ -4,6 +4,9 @@ import { Database, type Queryable } from '../db/database';
 import type { RequestMeta } from '../common/request';
 
 export interface AuditEvent {
+  // The journal the event belongs to (Phase 9). null only for a sign-in or
+  // platform action with no journal (the table's check enforces it).
+  journalId: string | null;
   actorId: string | null;
   actorRole?: RoleName | null;
   action: string; // dotted, e.g. 'auth.login', 'review.submitted'
@@ -23,8 +26,8 @@ export class AuditService {
   async record(event: AuditEvent, q: Queryable = this.db): Promise<void> {
     await q.query(
       `INSERT INTO audit_events
-         (actor_id, actor_role, action, subject_type, subject_id, payload, ip_address, user_agent)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         (journal_id, actor_id, actor_role, action, subject_type, subject_id, payload, ip_address, user_agent)
+       VALUES ($9, $1, $2, $3, $4, $5, $6, $7, $8)`,
       [
         event.actorId,
         event.actorRole ?? null,
@@ -34,6 +37,7 @@ export class AuditService {
         JSON.stringify(event.payload ?? {}),
         event.meta?.ip ?? null,
         event.meta?.userAgent ?? null,
+        event.journalId,
       ],
     );
   }

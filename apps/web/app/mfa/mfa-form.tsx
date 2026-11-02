@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { totpCodeSchema } from '@jbi/shared';
 import { Alert, Button, Field, Input } from '@/components/ui';
-import { api } from '@/lib/client-api';
+import { api, nextPath } from '@/lib/client-api';
 import { formValues, useAction } from '@/lib/use-action';
 
 interface Setup {
@@ -27,7 +27,7 @@ export function MfaForm({ enrolled }: { enrolled: boolean }) {
     const values = formValues(event.currentTarget);
     const path = enrolled ? '/auth/mfa/verify' : '/auth/mfa/enable';
     const ok = await action.run(() => api(path, { body: action.validate(totpCodeSchema, values) }));
-    if (ok !== undefined) window.location.href = '/';
+    if (ok !== undefined) window.location.href = nextPath();
   }
 
   const codeForm = (

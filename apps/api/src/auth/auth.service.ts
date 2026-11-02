@@ -21,7 +21,8 @@ import type { RequestMeta } from '../common/request';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
-import { type AuthContext, mfaRequired } from './auth-context';
+import { mfaRequired, type PlatformAuthContext } from './auth-context';
+import { JournalsService, type Journal } from '../tenancy/tenancy';
 import {
   decryptSecret,
   encryptSecret,
@@ -69,13 +70,16 @@ export class AuthService {
     private readonly sessions: SessionsService,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly journals: JournalsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
-  async register(body: RegisterBody, meta: RequestMeta): Promise<{ userId: string; token: string }> {
+  // Registration is on a journal: the self-registered roles are held there.
+  async register(journal: Journal, body: RegisterBody, meta: RequestMeta): Promise<{ userId: string; token: string }> {
     const refused = body.roles.filter((role) => !isSelfRegistrable(role));
     if (refused.length > 0) {
       await this.audit.record({
+        journalId: journal.id,
         actorId: null,
         action: 'auth.register_refused',
         subjectType: 'email',
@@ -91,6 +95,7 @@ export class AuthService {
     const passwordHash = await hashPassword(body.password);
 
     const { userId, session, verifyToken } = await this.db.tx(async (q) => {
+      await this.journals.assertCanAddMember(journal.id, null, q);
       const clash = await this.db.one<{ email: string; orcid: string }>(
         'SELECT email, orcid FROM users WHERE email = $1 OR orcid = $2',
         [body.email, body.orcid],
@@ -124,12 +129,13 @@ export class AuthService {
       );
       const id = rows[0]!.id;
       for (const role of new Set(body.roles)) {
-        await q.query('INSERT INTO user_roles (user_id, role) VALUES ($1, $2)', [id, role]);
+        await q.query('INSERT INTO user_roles (journal_id, user_id, role) VALUES ($1, $2, $3)', [journal.id, id, role]);
       }
       const verify = await this.issueToken(id, 'email_verification', EMAIL_TOKEN_HOURS, q);
       const created = await this.sessions.create(id, meta, q);
       await this.audit.record(
         {
+          journalId: journal.id,
           actorId: id,
           actorRole: 'author',
           action: 'auth.register',
@@ -143,11 +149,12 @@ export class AuthService {
       return { userId: id, session: created, verifyToken: verify };
     });
 
-    await this.sendVerification(body.email, body.given_name, verifyToken);
+    await this.sendVerification(journal, body.email, body.given_name, verifyToken);
     return { userId, token: session.token };
   }
 
-  async login(email: string, password: string, meta: RequestMeta): Promise<{ token: string; userId: string }> {
+  // journalId: the journal signed in on, null on the platform's own domain.
+  async login(email: string, password: string, meta: RequestMeta, journalId: string | null): Promise<{ token: string; userId: string }> {
     const user = await this.db.one<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
 
     const ok = user?.password_hash
@@ -156,6 +163,7 @@ export class AuthService {
 
     if (!user || !ok || !user.is_active) {
       await this.audit.record({
+        journalId,
         actorId: null,
         action: 'auth.login_failed',
         subjectType: user ? 'user' : 'email',
@@ -168,6 +176,7 @@ export class AuthService {
 
     const session = await this.sessions.create(user.id, meta);
     await this.audit.record({
+      journalId,
       actorId: user.id,
       action: 'auth.login',
       subjectType: 'user',
@@ -178,9 +187,10 @@ export class AuthService {
     return { token: session.token, userId: user.id };
   }
 
-  async logout(auth: AuthContext): Promise<void> {
+  async logout(auth: PlatformAuthContext): Promise<void> {
     await this.sessions.revoke(auth.session.id);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       action: 'auth.logout',
       subjectType: 'user',
@@ -190,10 +200,12 @@ export class AuthService {
     });
   }
 
-  async me(userId: string, sessionMfaVerified: boolean): Promise<MeResponse> {
+  // The user as seen on one journal: roles there, plus platform_admin.
+  async me(userId: string, sessionMfaVerified: boolean, journalId: string | null): Promise<MeResponse> {
     const user = await this.db.one<UserRow>('SELECT * FROM users WHERE id = $1', [userId]);
     if (!user) throw new UnauthorizedException();
-    const roles = await this.sessions.rolesOf(userId);
+    const roles = await this.sessions.rolesOf(userId, journalId);
+    const journal = journalId ? await this.journals.byId(journalId) : null;
     return {
       id: user.id,
       email: user.email,
@@ -210,13 +222,15 @@ export class AuthService {
       reviewing_interests: user.reviewing_interests ?? [],
       wants_review: user.wants_review,
       wants_alerts: user.wants_alerts,
+      journal: journal ? { slug: journal.slug, name: journal.name } : null,
+      platform_admin: roles.some((r) => r.role === 'platform_admin'),
     };
   }
 
   // The account holder's own profile: title, expertise, reviewing interests
   // and the two opt-ins. Willingness to review is what puts someone in front
   // of editors searching for reviewers; it grants nothing.
-  async updateProfile(auth: AuthContext, body: z.output<typeof profileUpdateSchema>): Promise<void> {
+  async updateProfile(auth: PlatformAuthContext, body: z.output<typeof profileUpdateSchema>): Promise<void> {
     const changes = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
     if (Object.keys(changes).length === 0) throw new BadRequestException('Nothing to change');
     await this.db.tx(async (q) => {
@@ -227,6 +241,7 @@ export class AuthService {
       );
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           action: 'user.profile_updated',
           subjectType: 'user',
@@ -241,13 +256,14 @@ export class AuthService {
 
   // ------------------------------------------------------------ email
 
-  async verifyEmail(token: string, meta: RequestMeta): Promise<void> {
+  async verifyEmail(token: string, meta: RequestMeta, journalId: string | null): Promise<void> {
     const userId = await this.consumeToken(token, 'email_verification');
     await this.db.query(
       'UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1',
       [userId],
     );
     await this.audit.record({
+      journalId,
       actorId: userId,
       action: 'auth.email_verified',
       subjectType: 'user',
@@ -256,23 +272,26 @@ export class AuthService {
     });
   }
 
-  async resendVerification(auth: AuthContext): Promise<void> {
+  async resendVerification(auth: PlatformAuthContext): Promise<void> {
     if (auth.user.email_verified_at) return;
     const token = await this.issueToken(auth.user.id, 'email_verification', EMAIL_TOKEN_HOURS);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       action: 'auth.email_verification_resent',
       subjectType: 'user',
       subjectId: auth.user.id,
       meta: auth.meta,
     });
-    await this.sendVerification(auth.user.email, auth.user.given_name, token);
+    const via = auth.journalId ?? (await this.homeJournal(auth.user.id));
+    if (!via) return;
+    await this.sendVerification(await this.journals.byId(via), auth.user.email, auth.user.given_name, token);
   }
 
-  private async sendVerification(email: string, givenName: string, token: string): Promise<void> {
-    await this.notify.email(email, 'verify_email', {
+  private async sendVerification(journal: Journal, email: string, givenName: string, token: string): Promise<void> {
+    await this.notify.email(journal.id, email, 'verify_email', {
       given_name: givenName,
-      link: `${this.env.WEB_URL}/verify-email?token=${encodeURIComponent(token)}`,
+      link: this.journals.link(journal, `/verify-email?token=${encodeURIComponent(token)}`),
     });
   }
 
@@ -280,12 +299,16 @@ export class AuthService {
 
   // Always succeeds from the caller's point of view, so it cannot be used to
   // discover which emails have accounts.
-  async requestPasswordReset(email: string, meta: RequestMeta): Promise<void> {
+  // The link goes to the journal it was asked for on. On the platform's own
+  // domain, which has no templates of its own, through the user's first
+  // journal.
+  async requestPasswordReset(email: string, meta: RequestMeta, journalId: string | null): Promise<void> {
     const user = await this.db.one<UserRow>(
       'SELECT * FROM users WHERE email = $1 AND is_active',
       [email],
     );
     await this.audit.record({
+      journalId,
       actorId: null,
       action: 'auth.password_reset_requested',
       subjectType: user ? 'user' : 'email',
@@ -294,29 +317,45 @@ export class AuthService {
     });
     if (!user) return;
 
-    await this.sendPasswordLink(user.id, 'password_reset', RESET_TOKEN_HOURS);
+    const via = journalId ?? (await this.homeJournal(user.id));
+    if (!via) return;
+    await this.sendPasswordLink(via, user.id, 'password_reset', RESET_TOKEN_HOURS);
+  }
+
+  // The journal a user first held a role on, for mail asked for where there
+  // is no journal.
+  private async homeJournal(userId: string): Promise<string | null> {
+    const row = await this.db.one<{ journal_id: string }>(
+      `SELECT journal_id FROM user_roles WHERE user_id = $1 AND journal_id IS NOT NULL ORDER BY granted_at, id LIMIT 1`,
+      [userId],
+    );
+    return row?.journal_id ?? null;
   }
 
   // A single-use reset link, returned rather than emailed: for an admin to pass
   // on by hand where no mail service is set up (SMTP_ENABLED=false, refused
   // in production).
-  async passwordLink(userId: string, hours: number): Promise<string> {
+  async passwordLink(journalId: string, userId: string, hours: number): Promise<string> {
     const token = await this.issueToken(userId, 'password_reset', hours);
-    return `${this.env.WEB_URL}/reset-password?token=${encodeURIComponent(token)}`;
+    return this.journals.link(await this.journals.byId(journalId), `/reset-password?token=${encodeURIComponent(token)}`);
   }
 
   // A single-use link to choose a password: a reset, or the welcome message
   // for an account a Journal Manager created (72 hours). Call after the
   // user row is committed: the mail lookup runs outside any transaction.
-  async sendPasswordLink(userId: string, template: 'password_reset' | 'account_created', hours: number): Promise<void> {
+  async sendPasswordLink(
+    journalId: string,
+    userId: string,
+    template: 'password_reset' | 'account_created',
+    hours: number,
+  ): Promise<void> {
     const token = await this.issueToken(userId, 'password_reset', hours);
-    await this.notify.user(userId, template, () => ({
-      link: `${this.env.WEB_URL}/reset-password?token=${encodeURIComponent(token)}`,
-    }));
+    const link = this.journals.link(await this.journals.byId(journalId), `/reset-password?token=${encodeURIComponent(token)}`);
+    await this.notify.user(journalId, userId, template, () => ({ link }));
   }
 
   // Sets the new password and revokes every session the user has.
-  async resetPassword(token: string, password: string, meta: RequestMeta): Promise<void> {
+  async resetPassword(token: string, password: string, meta: RequestMeta, journalId: string | null): Promise<void> {
     const passwordHash = await hashPassword(password);
     await this.db.tx(async (q) => {
       const userId = await this.consumeToken(token, 'password_reset', q);
@@ -333,6 +372,7 @@ export class AuthService {
       const revoked = await this.sessions.revokeAllFor(userId, q);
       await this.audit.record(
         {
+          journalId,
           actorId: userId,
           action: 'auth.password_reset',
           subjectType: 'user',
@@ -347,15 +387,16 @@ export class AuthService {
 
   // ---------------------------------------------------------------- MFA
 
-  async startMfaEnrolment(auth: AuthContext) {
+  async startMfaEnrolment(auth: PlatformAuthContext) {
     if (auth.user.mfa_enabled_at) throw new ConflictException('Two-factor authentication is already enabled');
     const secret = authenticator.generateSecret();
     await this.db.query('UPDATE users SET mfa_secret = $2 WHERE id = $1', [
       auth.user.id,
       encryptSecret(secret, this.env.MFA_ENCRYPTION_KEY),
     ]);
-    const otpauthUrl = authenticator.keyuri(auth.user.email, 'JBI', secret);
+    const otpauthUrl = authenticator.keyuri(auth.user.email, await this.issuer(auth), secret);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       action: 'auth.mfa_enrolment_started',
       subjectType: 'user',
@@ -365,7 +406,13 @@ export class AuthService {
     return { secret, otpauth_url: otpauthUrl, qr_data_url: await QRCode.toDataURL(otpauthUrl) };
   }
 
-  async enableMfa(auth: AuthContext, code: string): Promise<void> {
+  // The name an authenticator app shows: the journal's short code, or the
+  // platform's domain.
+  private async issuer(auth: PlatformAuthContext): Promise<string> {
+    return auth.journalId ? (await this.journals.byId(auth.journalId)).short_code : this.env.PLATFORM_DOMAIN;
+  }
+
+  async enableMfa(auth: PlatformAuthContext, code: string): Promise<void> {
     if (auth.user.mfa_enabled_at) throw new ConflictException('Two-factor authentication is already enabled');
     await this.checkCode(auth, code, 'auth.mfa_enable_failed');
     await this.db.tx(async (q) => {
@@ -373,6 +420,7 @@ export class AuthService {
       await this.sessions.markMfaVerified(auth.session.id, q);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           action: 'auth.mfa_enabled',
           subjectType: 'user',
@@ -384,11 +432,12 @@ export class AuthService {
     });
   }
 
-  async verifyMfa(auth: AuthContext, code: string): Promise<void> {
+  async verifyMfa(auth: PlatformAuthContext, code: string): Promise<void> {
     if (!auth.user.mfa_enabled_at) throw new ConflictException('Two-factor authentication is not set up');
     await this.checkCode(auth, code, 'auth.mfa_failed');
     await this.sessions.markMfaVerified(auth.session.id);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       action: 'auth.mfa_verified',
       subjectType: 'user',
@@ -398,7 +447,7 @@ export class AuthService {
     });
   }
 
-  private async checkCode(auth: AuthContext, code: string, failureAction: string): Promise<void> {
+  private async checkCode(auth: PlatformAuthContext, code: string, failureAction: string): Promise<void> {
     const row = await this.db.one<{ mfa_secret: string | null }>(
       'SELECT mfa_secret FROM users WHERE id = $1',
       [auth.user.id],
@@ -409,6 +458,7 @@ export class AuthService {
       authenticator.check(code, decryptSecret(row.mfa_secret, this.env.MFA_ENCRYPTION_KEY));
     if (!valid) {
       await this.audit.record({
+        journalId: auth.journalId,
         actorId: auth.user.id,
         action: failureAction,
         subjectType: 'user',
@@ -421,7 +471,7 @@ export class AuthService {
 
   // ------------------------------------------------------------ sessions
 
-  async revokeSession(auth: AuthContext, sessionId: string): Promise<void> {
+  async revokeSession(auth: PlatformAuthContext, sessionId: string): Promise<void> {
     const owned = await this.db.one(
       'SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2',
       [sessionId, auth.user.id],
@@ -429,6 +479,7 @@ export class AuthService {
     if (!owned) throw new ForbiddenException('Not your session');
     await this.sessions.revoke(sessionId);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       action: 'auth.session_revoked',
       subjectType: 'user',

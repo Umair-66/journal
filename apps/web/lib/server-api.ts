@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { tenantHeaders } from './tenant';
 import { redirect } from 'next/navigation';
 import type { MeResponse } from '@jbi/shared';
 import { webEnv } from './env';
@@ -8,7 +9,7 @@ import { webEnv } from './env';
 export async function apiGet<T>(path: string): Promise<{ status: number; data: T | null }> {
   const cookieHeader = (await cookies()).toString();
   const res = await fetch(new URL(path, webEnv().API_URL), {
-    headers: cookieHeader ? { cookie: cookieHeader } : {},
+    headers: { ...(await tenantHeaders()), ...(cookieHeader ? { cookie: cookieHeader } : {}) },
     cache: 'no-store',
   });
   const data = res.headers.get('content-type')?.includes('application/json')

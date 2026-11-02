@@ -343,7 +343,7 @@ export const contactHandledSchema = z.object({ handled: z.boolean(), justificati
 // Settings an admin may edit, with their kind and, for [REQUIRED] values,
 // the limit they may not be relaxed past.
 export interface EditableSetting {
-  kind: 'text' | 'issn' | 'number' | 'flag' | 'choice';
+  kind: 'text' | 'issn' | 'number' | 'flag' | 'choice' | 'doi_prefix' | 'mail_from';
   label: string;
   min?: number;
   max?: number;
@@ -382,6 +382,10 @@ export const EDITABLE_SETTINGS: Record<string, EditableSetting> = {
   issue_min_research_articles: { kind: 'number', label: 'Minimum research articles per issue', min: 5, max: 50 },
   // Phase 4: DOAJ-absence alerts start once the journal is in DOAJ.
   doaj_accepted: { kind: 'number', label: 'Accepted into DOAJ (1 = yes, 0 = not yet)', min: 0, max: 1 },
+  // Phase 9: each journal's own compliance identifiers and sender. Blank
+  // falls back to the platform's (DOI_PREFIX, MAIL_FROM).
+  doi_prefix: { kind: 'doi_prefix', label: 'Crossref DOI prefix (blank: the platform default)', allowEmpty: true },
+  mail_from: { kind: 'mail_from', label: 'Sender address, at one of the journal’s domains (blank: the platform’s)', allowEmpty: true },
 };
 
 // Accepts the 0000-0000 placeholder; otherwise a real ISSN with a valid (preflight-allow: describes the detector)

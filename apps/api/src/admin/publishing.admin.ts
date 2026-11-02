@@ -58,7 +58,7 @@ export class AdminArticlesController {
 
   // Every article and notice, published or not, with its deposit status.
   @Get()
-  async list(@Query('q') q?: string) {
+  async list(@Auth() auth: AuthContext, @Query('q') q?: string) {
     const { rows } = await this.db.query(
       `SELECT a.id, a.kind, coalesce(a.title, s.title) AS title, a.doi, a.slug, a.published_at, a.retracted_at,
               a.concern_at, a.related_article_id, s.reference, s.stage, i.volume, i.number AS issue,
@@ -67,10 +67,11 @@ export class AdminArticlesController {
          FROM articles a
          LEFT JOIN submissions s ON s.id = a.submission_id
          LEFT JOIN issues i ON i.id = a.issue_id
-        WHERE ($1::text IS NULL OR coalesce(a.title, s.title) ILIKE '%' || $1 || '%' OR a.doi ILIKE '%' || $1 || '%'
+        WHERE a.journal_id = $2
+          AND ($1::text IS NULL OR coalesce(a.title, s.title) ILIKE '%' || $1 || '%' OR a.doi ILIKE '%' || $1 || '%'
                OR s.reference ILIKE '%' || $1 || '%')
         ORDER BY a.created_at DESC LIMIT 100`,
-      [q || null],
+      [q || null, auth.journalId],
     );
     return rows;
   }
@@ -108,8 +109,8 @@ export class AdminArticlesController {
   async suspend(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
     await this.db.tx(async (q) => {
       const { rowCount } = await q.query(
-        'UPDATE articles SET suspended_at = now(), suspended_reason = $2 WHERE id = $1 AND suspended_at IS NULL',
-        [id, body.justification],
+        'UPDATE articles SET suspended_at = now(), suspended_reason = $2 WHERE id = $1 AND journal_id = $3 AND suspended_at IS NULL',
+        [id, body.justification, auth.journalId],
       );
       if (!rowCount) throw new ConflictException('No such article, or it is already suspended');
       await this.log.record(auth, { action: 'admin.article_suspended', subjectType: 'article', subjectId: id, justification: body.justification }, q);
@@ -121,8 +122,8 @@ export class AdminArticlesController {
   async unsuspend(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(justified)) body: z.output<typeof justified>) {
     await this.db.tx(async (q) => {
       const { rowCount } = await q.query(
-        'UPDATE articles SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND suspended_at IS NOT NULL',
-        [id],
+        'UPDATE articles SET suspended_at = NULL, suspended_reason = NULL WHERE id = $1 AND journal_id = $2 AND suspended_at IS NOT NULL',
+        [id, auth.journalId],
       );
       if (!rowCount) throw new ConflictException('No such article, or it is not suspended');
       await this.log.record(auth, { action: 'admin.article_unsuspended', subjectType: 'article', subjectId: id, justification: body.justification }, q);
@@ -141,15 +142,15 @@ export class AdminArticlesController {
   ) {
     await this.db.tx(async (q) => {
       const a = await this.db.one<{ licence: string; published_at: Date | null }>(
-        'SELECT licence, published_at FROM articles WHERE id = $1 FOR UPDATE',
-        [id],
+        'SELECT licence, published_at FROM articles WHERE id = $1 AND journal_id = $2 FOR UPDATE',
+        [id, auth.journalId],
         q,
       );
       if (!a) throw new NotFoundException('No such article');
       if (a.published_at && a.licence !== '' && a.licence !== body.licence) {
         throw new ConflictException('A published article keeps the licence it was published under');
       }
-      await q.query('UPDATE articles SET licence = $2 WHERE id = $1', [id, body.licence]);
+      await q.query('UPDATE articles SET licence = $2 WHERE id = $1 AND journal_id = $3', [id, body.licence, auth.journalId]);
       await this.log.record(
         auth,
         { action: 'admin.article_licence_set', subjectType: 'article', subjectId: id, justification: body.justification, payload: { before: a.licence, after: body.licence } },
@@ -167,7 +168,10 @@ export class AdminArticlesController {
   // Re-trigger a deposit — a failed one, or a fresh one after a change.
   @Post(':id/redeposit')
   async redeposit(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(redepositSchema)) body: z.output<typeof redepositSchema>) {
-    const row = body.target === 'crossref' ? await this.deposits.depositCrossref(auth, id) : await this.deposits.preserve(auth, id);
+    const row =
+      body.target === 'crossref'
+        ? await this.deposits.depositCrossref(auth.journalId, auth, id)
+        : await this.deposits.preserve(auth.journalId, auth, id);
     await this.log.record(auth, { action: 'admin.redeposit', subjectType: 'article', subjectId: id, justification: body.justification, payload: { target: body.target, status: row.status } });
     return row;
   }
@@ -179,8 +183,8 @@ export class AdminIssuesController {
   constructor(private readonly issues: IssuesService) {}
 
   @Get()
-  list() {
-    return this.issues.list();
+  list(@Auth() auth: AuthContext) {
+    return this.issues.list(auth.journalId);
   }
 
   @Post()
@@ -189,8 +193,8 @@ export class AdminIssuesController {
   }
 
   @Get(':id')
-  detail(@Param('id', uuid) id: string) {
-    return this.issues.detail(id);
+  detail(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.issues.detail(auth.journalId, id);
   }
 
   @Patch(':id')

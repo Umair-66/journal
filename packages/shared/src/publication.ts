@@ -13,10 +13,16 @@ export const NOTICE_LABELS: Record<NoticeKind, string> = {
   expression_of_concern: 'Expression of concern',
 };
 
-// 10.PREFIX/jbi.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3. The prefix
-// comes from DOI_PREFIX and stays 10.XXXXX until Crossref assigns one. (preflight-allow: comment)
-export function articleDoi(prefix: string, volume: number, issue: number, n: number): string {
-  return `${prefix}/jbi.v${volume}i${issue}.${n}`;
+// 10.PREFIX/{journal}.v{volume}i{issue}.{n} — DELIVERY_PLAN Phase 3, where
+// {journal} is the journal's slug (jbi for JBI). The prefix is the journal's
+// doi_prefix setting, else DOI_PREFIX, and stays 10.XXXXX until Crossref (preflight-allow: comment)
+// assigns one.
+export function articleDoi(prefix: string, journalSlug: string, volume: number, issue: number, n: number): string {
+  return `${issueDoi(prefix, journalSlug, volume, issue)}.${n}`;
+}
+
+export function issueDoi(prefix: string, journalSlug: string, volume: number, issue: number): string {
+  return `${prefix}/${journalSlug}.v${volume}i${issue}`;
 }
 
 // A notice's DOI extends the original's: .c1, .c2 for corrections, .r for the
@@ -70,6 +76,8 @@ export function feesStatus(value: unknown): FeesStatus {
 }
 
 export interface SiteInfo {
+  // The journal this site belongs to (Phase 9).
+  journal: { slug: string; name: string; short_code: string };
   issn_online: string;
   issn_print: string;
   publisher_name: string;

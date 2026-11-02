@@ -477,7 +477,47 @@ Phases 0–4 are built. Phase 1R absorbs every change the prototype introduced, 
 | Multi-language abstracts (Urdu) | If HEC or the board asks | 1 week |
 | Full-text HTML rendering from JATS | After JATS exists | 2 weeks |
 | Public API for article metadata | When an indexer or aggregator requests it | 1 week |
-| Second journal on the same platform | When the society launches one | 3 weeks — multi-tenancy |
+| Second journal on the same platform | When the society launches one | Built in Phase 9 |
+
+## Phase 9 — Multi-journal platform
+
+**Why this phase exists:** one installation hosts many journals. Each journal has its own domain, admin, board, policies, settings and compliance identifiers. A platform owner sits above all journals, and creates and bills them. JBI is the first journal; its data, URLs, DOIs, references and OAI identifiers are unchanged. Instructed by Uzair on 2026-11-02, ahead of the Phase 6 entry gate, which is still open; the instruction arrived truncated (D-318).
+
+**Entry gate:** Uzair's instruction (2026-11-02).
+
+**Exit gate:** every item below ticked; all suites green; two journals isolated from each other in every test; signed by Uzair.
+
+### 9.1 — Architecture
+
+- [x] `journals` table (slug, name, short code, primary and extra domains, status, plan, owner, trial end) with JBI seeded as the first journal — migration 018 (D-319)
+- [x] `journal_id NOT NULL REFERENCES journals` with an index on every table holding journal data, backfilled to JBI; `users` stays global; `user_roles.journal_id`; `platform_admin` held on no journal — migrations 017–018 (D-319, D-323)
+- [x] Tenant resolution from the Host: domain → journal; `?journal=` / `X-Journal` on localhost and the platform domain; unknown host 404 — Express middleware before every guard (D-321)
+- [x] Every data access takes the journal as a required parameter, not a global; a test greps every query on a journal table for `journal_id` — `tenancy-lint.spec.ts`, 330+ statements, no exceptions; schema test in `tenancy.spec.ts` (D-322)
+- [x] Guards, serializers, gates, jobs and compliance exports per journal; OAI-PMH one endpoint per journal, sets per section; Scholar tags, Crossref prefix, DOAJ, preservation and the self-audit page per journal (D-324)
+- [x] File storage under `journals/<journal_id>/…` (D-324)
+- [x] Email: per-journal From name and address, templates and links, platform defaults behind them (D-324)
+- [x] Caddy on-demand TLS, the `ask` endpoint checking the domain belongs to a journal — `deploy/Caddyfile`, `/platform/tls/ask` (D-329); **not run on a server:** no VPS (tracking 0.5)
+
+### 9.2 — Platform portal (`/platform`, platform_admin only)
+
+- [x] Journals: list, create (name, slug, code, owner email → owner invited, trial starts), edit, suspend, reactivate, cancel (D-331)
+- [x] Suspended journal: public site shows a suspended page, workflow 403, data retained (D-326)
+- [x] Domains: add and remove per journal, DNS instructions (A record → server IP), verify by resolving the A record (D-329)
+- [x] Billing: plans (prices, yearly prices, article and user limits), Stripe Checkout, webhooks for invoice.paid / payment_failed / subscription.deleted moving the journal's status, 30-day trial, 7-day grace then suspension, invoices per journal, manual mode without Stripe keys — **prices are placeholders** (D-320, D-327, D-328); **no Stripe account exercised:** the client is mocked in the tests
+- [x] Dashboard: journals by status, MRR, trials ending this week, suspended for non-payment (D-331)
+- [x] Audit: every platform action logged against its journal (D-331)
+
+### 9.3 — Journal owner self-service
+
+- [x] Public `/start`: name, slug, email, plan → journal in trial, owner account, set-password link, landing in the journal's `/admin` with a setup checklist (ISSN, sections, board, policies, domain) (D-325, D-330)
+- [x] The owner sees and changes the plan, sees invoices, adds and verifies domains — `/admin/billing` (D-318)
+
+### 9.4 — Tests and docs
+
+- [x] Isolation between two journals: public reads, OAI, workflow, admin, users, files, composite keys — `tenancy.spec.ts`
+- [x] Platform portal, domains, `/start`, owner self-service, plan limits — `platform.spec.ts`; Stripe mode end to end against a mock — `billing.spec.ts`
+- [x] Every earlier suite green on the multi-journal schema — counts in PHASE9_REPORT.md
+- [x] Decisions D-318 to D-331; this section; PHASE9_REPORT.md
 
 ## Tracking
 
@@ -520,6 +560,10 @@ This table is the source of truth. Update the status here; the phase sections ab
 | 7.3 | First live issue published | Dr Chachar | Not started |
 | 7.4 | HEC application submitted | Dr Chachar | Not started |
 | 7.5 | DOAJ application submitted | Dr Chachar | Not started |
+| 9.1 | Multi-journal architecture: schema, tenant resolution, scoping | Uzair | Done — 2026-11-02; Caddy on-demand TLS not yet run on a server (0.5) |
+| 9.2 | Platform portal: journals, domains, billing, dashboard | Uzair | Done — manual billing tested live; Stripe mode against a mock; plan prices are placeholders (D-320) |
+| 9.3 | Journal owner self-service: /start, plan, invoices, domains | Uzair | Done |
+| 9.4 | Phase 9 tests and report, exit gate | Uzair | Done — exit gate awaits Uzair |
 
 ## Risks
 

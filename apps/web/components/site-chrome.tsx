@@ -1,23 +1,38 @@
 import Link from 'next/link';
 import { EDITORIAL_ROLES, PUBLISHING_MODEL_LABELS, publishingModel, type MeResponse, type RoleName, type SiteInfo } from '@jbi/shared';
+import type { JournalHere } from '@/lib/tenant';
 import { LogoutButton } from './logout-button';
 
 function holds(me: MeResponse, ...roles: readonly RoleName[]) {
   return me.roles.some((r) => roles.includes(r.role));
 }
 
-export function SiteHeader({ me, site = null }: { me: MeResponse | null; site?: SiteInfo | null }) {
+// "Journal of Plant Pathology" → ["Journal of", "Plant Pathology"], the
+// prototype's two-line masthead; any other name on one line.
+function masthead(name: string): [string | null, string] {
+  const m = /^(Journal of)\s+(.+)$/i.exec(name);
+  return m ? [m[1]!, m[2]!] : [null, name];
+}
+
+export function SiteHeader({ me, site = null, journal }: { me: MeResponse | null; site?: SiteInfo | null; journal: JournalHere }) {
   const open = site?.submissions_open !== false;
+  const [kicker, title] = masthead(journal.name);
   return (
     <header className="bg-band text-band-fg">
       <div className="mx-auto max-w-5xl px-4 pt-4">
         <Link href="/" className="flex items-center gap-3 text-band-fg no-underline">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed SVG; next/image adds nothing */}
-          <img src="/brand/jbi-emblem-white.svg" alt="" width={48} height={48} className="h-12 w-12 flex-none" />
+          {journal.slug === 'jbi' ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a fixed SVG; next/image adds nothing
+            <img src="/brand/jbi-emblem-white.svg" alt="" width={48} height={48} className="h-12 w-12 flex-none" />
+          ) : (
+            <span aria-hidden className="flex h-12 w-12 flex-none items-center justify-center rounded-full border-2 border-band-fg/70 font-sans text-xs font-semibold tracking-wider">
+              {journal.short_code.slice(0, 4)}
+            </span>
+          )}
           <span className="leading-tight">
-            <span className="block font-sans text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-band-fg/80">Journal of</span>
-            <span className="block font-serif text-xl font-semibold sm:text-2xl">Bioscience Integration</span>
-            <span className="sr-only"> (JBI)</span>
+            {kicker && <span className="block font-sans text-[0.68rem] font-semibold uppercase tracking-[0.2em] text-band-fg/80">{kicker}</span>}
+            <span className="block font-serif text-xl font-semibold sm:text-2xl">{title}</span>
+            <span className="sr-only"> ({journal.short_code})</span>
           </span>
         </Link>
       </div>
@@ -60,18 +75,18 @@ export function SiteHeader({ me, site = null }: { me: MeResponse | null; site?: 
   );
 }
 
-export function SiteFooter({ site }: { site: SiteInfo | null }) {
+export function SiteFooter({ site, journal }: { site: SiteInfo | null; journal: JournalHere }) {
   return (
     <footer className="mt-12 bg-band font-sans text-sm text-band-fg/80">
       <div className="mx-auto grid max-w-5xl gap-6 px-4 py-8 sm:grid-cols-3 [&_a]:inline-block [&_a]:py-1 [&_a]:text-band-fg/80">
         <div className="space-y-1">
-          <p className="font-serif text-base text-band-fg">Journal of Bioscience Integration</p>
+          <p className="font-serif text-base text-band-fg">{journal.name}</p>
           <p data-testid="issn">
             ISSN {site?.issn_online ?? '0000-0000'} (Online) · ISSN {site?.issn_print ?? '0000-0000'} (Print){/* preflight-allow: fallback if the api is down; the database check covers the settings */}
           </p>
           <p>
             Published by {site?.publisher_name ?? '[Publisher name]'}, {site?.publisher_street ?? '[Street address]'},{' '}{/* preflight-allow: fallback if the api is down */}
-            {site?.publisher_city ?? '[City]'}, {site?.publisher_country ?? 'Pakistan'}
+            {site?.publisher_city ?? '[City]'}, {site?.publisher_country ?? '[Country]'}{/* preflight-allow: fallback if the api is down */}
           </p>
         </div>
         <div>

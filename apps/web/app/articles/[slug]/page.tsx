@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { JOURNAL_TITLE, NOTICE_LABELS, type CitationInput, type NoticeKind, type PublicArticle } from '@jbi/shared';
+import { NOTICE_LABELS, type CitationInput, type NoticeKind, type PublicArticle } from '@jbi/shared';
 import { doiLink, kindLabel } from '@/components/articles';
-import { webEnv } from '@/lib/env';
 import { publicGet, siteInfo } from '@/lib/public-api';
+import { articleUrl } from '@/lib/tenant';
 import { articleScholarTags, asMetaOther } from '@/lib/scholar';
 import { CiteThisArticle } from './cite';
 
@@ -42,13 +42,13 @@ async function citation(a: PublicArticle): Promise<CitationInput> {
     title: a.title,
     authors: a.authors,
     year: a.year ?? new Date(a.published_at).getUTCFullYear(),
-    journal: JOURNAL_TITLE,
+    journal: site?.journal.name ?? '',
     volume: a.volume,
     issue: a.issue,
     first_page: a.first_page,
     last_page: a.last_page,
     doi: a.doi,
-    url: `${webEnv().NEXT_PUBLIC_SITE_URL}/articles/${a.slug}`,
+    url: await articleUrl(a.slug),
     issn,
     keywords: a.keywords,
   };

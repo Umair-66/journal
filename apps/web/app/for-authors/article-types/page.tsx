@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PublicPage } from '@/components/articles';
 import { Note } from '@/components/site-page';
+import type { SiteInfo } from '@jbi/shared';
 import { publicGet } from '@/lib/public-api';
 
 export const dynamic = 'force-dynamic';
@@ -23,13 +24,13 @@ function length(t: ArticleTypeRow): string {
 }
 
 export default async function ArticleTypesPage() {
-  const types = await publicGet<ArticleTypeRow[]>('/article-types');
+  const [types, site] = await Promise.all([publicGet<ArticleTypeRow[]>('/article-types'), publicGet<SiteInfo>('/site')]);
   return (
     <PublicPage title="Article types" eyebrow="For authors">
       {/* The prototype's lead and note (R7); the types and their
           descriptions come from article_type_settings. */}
       <p className="max-w-3xl">
-        Subject to editorial policies and available editorial capacity, JBI considers the following manuscript categories.
+        Subject to editorial policies and available editorial capacity, {site.journal.short_code} considers the following manuscript categories.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">

@@ -27,7 +27,7 @@ describe('subject areas (R2, migration 015)', () => {
   it('replaces the seven sections with the prototype’s nine, each with its sub-topics in order', async () => {
     const { rows } = await t.db.query<{ slug: string; title: string; subtopics: string[]; accepts_submissions: boolean }>(
       // Other suites add sections of their own, with "test" in the slug or starting "oai-".
-      `SELECT slug, title, subtopics, accepts_submissions FROM sections WHERE slug NOT LIKE '%test%' AND slug NOT LIKE 'oai-%' ORDER BY sort_order, id`,
+      `SELECT slug, title, subtopics, accepts_submissions FROM sections WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND slug NOT LIKE '%test%' AND slug NOT LIKE 'oai-%' ORDER BY sort_order, id`,
     );
     expect(rows.map((r) => [r.title, r.subtopics])).toEqual(prototypeAreas());
     expect(rows.every((r) => r.accepts_submissions)).toBe(true);
@@ -36,7 +36,7 @@ describe('subject areas (R2, migration 015)', () => {
 
   it('keeps none of the seven old sections', async () => {
     const old = await t.db.one<{ n: number }>(
-      `SELECT count(*)::int AS n FROM sections WHERE slug IN
+      `SELECT count(*)::int AS n FROM sections WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND slug IN
         ('crop-genetics-genomics', 'plant-breeding-germplasm', 'crop-physiology-stress', 'plant-nutrition-soil',
          'agricultural-biotechnology', 'plant-protection', 'horticulture-postharvest')`,
     );
@@ -53,7 +53,7 @@ describe('article types (R7, migrations 014–015)', () => {
 
   it('labels and orders them as the prototype does, with its descriptions', async () => {
     const { rows } = await t.db.query<{ article_type: string; label: string; notes: string; abstract_words: number }>(
-      'SELECT article_type, label, notes, abstract_words FROM article_type_settings ORDER BY sort_order',
+      `SELECT article_type, label, notes, abstract_words FROM article_type_settings WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') ORDER BY sort_order`,
     );
     expect(rows.map((r) => r.label)).toEqual([
       'Original Research Article',
@@ -78,8 +78,8 @@ describe('article types (R7, migrations 014–015)', () => {
   it('accepts a submission of a new type', async () => {
     const author = await createUser(t.db);
     const row = await t.db.one<{ article_type: string }>(
-      `INSERT INTO submissions (section_id, article_type, title, abstract, submitter_id)
-       VALUES ((SELECT min(id) FROM sections), 'case_report', 'T', 'A', $1) RETURNING article_type`,
+      `INSERT INTO submissions (journal_id, section_id, article_type, title, abstract, submitter_id)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), (SELECT min(id) FROM sections WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi')), 'case_report', 'T', 'A', $1) RETURNING article_type`,
       [author.id],
     );
     expect(row!.article_type).toBe('case_report');
@@ -89,7 +89,7 @@ describe('article types (R7, migrations 014–015)', () => {
 describe('site settings (R3, R4, R6, migration 015)', () => {
   it('defaults to single-anonymised review, publishing model and fees to be confirmed', async () => {
     const { rows } = await t.db.query<{ key: string; value: unknown }>(
-      `SELECT key, value FROM journal_settings WHERE key IN ('review_model', 'publishing_model', 'fees_status')`,
+      `SELECT key, value FROM journal_settings WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key IN ('review_model', 'publishing_model', 'fees_status')`,
     );
     expect(Object.fromEntries(rows.map((r) => [r.key, r.value]))).toEqual({
       review_model: 'single_anonymised',
@@ -126,8 +126,8 @@ describe('reference prefix (R1, migration 013)', () => {
     const author = await createUser(t.db);
     const insert = (reference: string) =>
       t.db.query(
-        `INSERT INTO submissions (reference, section_id, article_type, title, abstract, submitter_id, stage)
-         VALUES ($1, (SELECT min(id) FROM sections), 'research_article', 'T', 'A', $2, 'submitted')`,
+        `INSERT INTO submissions (journal_id, reference, section_id, article_type, title, abstract, submitter_id, stage)
+         VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, (SELECT min(id) FROM sections WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi')), 'research_article', 'T', 'A', $2, 'submitted')`,
         [reference, author.id],
       );
     await insert('JBI-2098-0001');

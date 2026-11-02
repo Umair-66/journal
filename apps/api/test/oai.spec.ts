@@ -34,7 +34,7 @@ beforeAll(async () => {
   const stamp = Date.now();
   set = `oai-test-${stamp}`;
   otherSet = `oai-other-${stamp}`;
-  await t.db.query(`INSERT INTO sections (slug, title, abbreviation, scope) VALUES ($1, 'OAI test section', 'OAI', 'Testing.'), ($2, 'OAI other', 'OTH', 'Other.')`, [set, otherSet]);
+  await t.db.query(`INSERT INTO sections (journal_id, slug, title, abbreviation, scope) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'OAI test section', 'OAI', 'Testing.'), ((SELECT id FROM journals WHERE slug = 'jbi'), $2, 'OAI other', 'OTH', 'Other.')`, [set, otherSet]);
   for (const [i, title] of ['First rice paper', 'Second wheat paper', 'Third maize paper'].entries()) {
     const a = await createArticle(t.db, {
       section: set,
@@ -53,8 +53,8 @@ beforeAll(async () => {
   await t.db.query(`UPDATE articles SET published_at = '2020-01-20T00:00:00Z', retracted_at = '2020-05-01T00:00:00Z' WHERE id = $1`, [retracted.id]);
   const noticeId = '55555555-5555-4555-8555-555555555555';
   await t.db.query(
-    `INSERT INTO articles (id, kind, related_article_id, title, notice_text, doi, slug, published_at)
-     VALUES ($1, 'retraction', $2, 'Retraction: Retracted paper', 'Retracted at the authors'' request.', $3, $4, '2020-05-01T00:00:01Z')`,
+    `INSERT INTO articles (journal_id, id, kind, related_article_id, title, notice_text, doi, slug, published_at)
+     VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'retraction', $2, 'Retraction: Retracted paper', 'Retracted at the authors'' request.', $3, $4, '2020-05-01T00:00:01Z')`,
     [noticeId, retracted.id, `${retracted.doi}.r`, `${retracted.slug}.r`],
   );
   notice = { slug: `${retracted.slug}.r` };

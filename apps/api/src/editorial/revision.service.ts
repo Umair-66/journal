@@ -38,8 +38,8 @@ export class RevisionService {
         throw new ConflictException('No revision has been requested for this submission');
       }
       const { rows: pending } = await q.query<{ kind: string }>(
-        'SELECT DISTINCT kind FROM submission_files WHERE submission_id = $1 AND round_id IS NULL',
-        [s.id],
+        'SELECT DISTINCT kind FROM submission_files WHERE submission_id = $1 AND journal_id = $2 AND round_id IS NULL',
+        [s.id, auth.journalId],
       );
       const kinds = new Set(pending.map((r) => r.kind));
       const missing = [
@@ -53,16 +53,22 @@ export class RevisionService {
       const previous = s.current_round;
       const next = previous + 1;
       const { rows: round } = await q.query<{ id: string }>(
-        'INSERT INTO submission_rounds (submission_id, round_number) VALUES ($1, $2) RETURNING id',
-        [s.id, next],
+        'INSERT INTO submission_rounds (journal_id, submission_id, round_number) VALUES ($3, $1, $2) RETURNING id',
+        [s.id, next, auth.journalId],
       );
-      await q.query('UPDATE submission_files SET round_id = $2 WHERE submission_id = $1 AND round_id IS NULL', [
+      await q.query('UPDATE submission_files SET round_id = $2 WHERE submission_id = $1 AND journal_id = $3 AND round_id IS NULL', [
         s.id,
         round[0]!.id,
+        auth.journalId,
       ]);
-      await q.query(`UPDATE submissions SET current_round = $2, stage = 'under_review' WHERE id = $1`, [s.id, next]);
+      await q.query(`UPDATE submissions SET current_round = $2, stage = 'under_review' WHERE id = $1 AND journal_id = $3`, [
+        s.id,
+        next,
+        auth.journalId,
+      ]);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: actingRole(auth, ['author']),
           action: 'submission.resubmitted',
@@ -78,9 +84,9 @@ export class RevisionService {
       const { rows: previousReviewers } = await q.query<{ reviewer_id: string; assigned_by: string }>(
         `SELECT a.reviewer_id, a.assigned_by
            FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-          WHERE a.submission_id = $1 AND r.round_number = $2 AND a.status = 'submitted'
+          WHERE a.submission_id = $1 AND a.journal_id = $3 AND r.round_number = $2 AND a.status = 'submitted'
           ORDER BY a.id`,
-        [s.id, previous],
+        [s.id, previous, auth.journalId],
       );
       const current: SubmissionRow = { ...s, current_round: next, stage: 'under_review' };
       const invited: AssignmentRow[] = [];
@@ -89,6 +95,7 @@ export class RevisionService {
         if (conflicts.length > 0) {
           await this.audit.record(
             {
+              journalId: auth.journalId,
               actorId: null,
               action: 'review.reinvite_skipped',
               subjectType: 'submission',
@@ -100,7 +107,7 @@ export class RevisionService {
           continue;
         }
         invited.push(
-          await this.reviewers.createAssignment(current, r.reviewer_id, r.assigned_by, { actorId: null }, q, {
+          await this.reviewers.createAssignment(current, r.reviewer_id, r.assigned_by, { journalId: auth.journalId, actorId: null }, q, {
             reinvited: true,
           }),
         );
@@ -110,18 +117,21 @@ export class RevisionService {
 
     for (const a of result.invited) await this.reviewers.sendInvitation(a, result.s);
     await this.notify.toEditors(
+      auth.journalId,
       result.s.id,
       result.s.reference ?? '',
       `Revision received (round ${result.s.current_round})`,
       `${result.invited.length} previous reviewer(s) re-invited automatically. Re-run the similarity check before accepting.`,
     );
+    const link = await this.notify.link(auth.journalId, `/submissions/${result.s.id}`);
     await this.notify.user(
+      auth.journalId,
       auth.user.id,
       'revision_confirmation',
       () => ({
         reference: result.s.reference ?? '',
         title: result.s.title,
-        link: this.notify.link(`/submissions/${result.s.id}`),
+        link,
       }),
       { submissionId: result.s.id },
     );

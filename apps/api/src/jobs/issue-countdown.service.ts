@@ -3,6 +3,7 @@ import { AuditService } from '../audit/audit.service';
 import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
 import { SettingsService } from '../settings/settings.service';
+import { JournalsService } from '../tenancy/tenancy';
 
 export const COUNTDOWN_WEEKS = [6, 4, 2] as const;
 const DAY = 24 * 60 * 60 * 1000;
@@ -32,17 +33,25 @@ export class IssueCountdownService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly settings: SettingsService,
+    private readonly journals: JournalsService,
   ) {}
 
-  async run(now: Date = new Date()): Promise<{ issue: string; weeks: number }[]> {
-    const minimum = await this.settings.number('issue_min_research_articles', 5);
+  // Every open journal in turn (the scheduler's entry point).
+  async runAll(now: Date = new Date()): Promise<{ issue: string; weeks: number }[]> {
+    const sent: { issue: string; weeks: number }[] = [];
+    for (const journalId of await this.journals.openJournalIds()) sent.push(...(await this.run(journalId, now)));
+    return sent;
+  }
+
+  async run(journalId: string, now: Date = new Date()): Promise<{ issue: string; weeks: number }[]> {
+    const minimum = await this.settings.number(journalId, 'issue_min_research_articles', 5);
     const { rows: issues } = await this.db.query<IssueRow>(
       `SELECT i.id, i.public_id, i.volume, i.number, i.year, i.scheduled_for::text,
               (SELECT count(*)::int FROM articles a JOIN submissions s ON s.id = a.submission_id
                 WHERE a.issue_id = i.id AND a.kind = 'article' AND s.article_type = 'research_article') AS research_articles
          FROM issues i
-        WHERE i.status <> 'published' AND i.scheduled_for >= $1::date`,
-      [now.toISOString().slice(0, 10)],
+        WHERE i.journal_id = $2 AND i.status <> 'published' AND i.scheduled_for >= $1::date`,
+      [now.toISOString().slice(0, 10), journalId],
     );
 
     const sent: { issue: string; weeks: number }[] = [];
@@ -55,9 +64,9 @@ export class IssueCountdownService {
       const fresh: number[] = [];
       for (const weeks of crossed) {
         const { rowCount } = await this.db.query(
-          `INSERT INTO issue_alerts (issue_id, weeks_out, research_articles, minimum)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (issue_id, weeks_out) DO NOTHING`,
-          [issue.id, weeks, issue.research_articles, minimum],
+          `INSERT INTO issue_alerts (journal_id, issue_id, weeks_out, research_articles, minimum)
+           VALUES ($5, $1, $2, $3, $4) ON CONFLICT (issue_id, weeks_out) DO NOTHING`,
+          [issue.id, weeks, issue.research_articles, minimum, journalId],
         );
         if (rowCount) fresh.push(weeks);
       }
@@ -66,6 +75,7 @@ export class IssueCountdownService {
       const weeks = Math.min(...fresh);
       const label = `Vol. ${issue.volume}, No. ${issue.number} (${issue.year})`;
       await this.audit.record({
+        journalId,
         actorId: null,
         action: 'issue.countdown_alert',
         subjectType: 'issue',
@@ -74,16 +84,18 @@ export class IssueCountdownService {
       });
       const { rows: recipients } = await this.db.query<{ email: string }>(
         `SELECT DISTINCT u.email FROM users u JOIN user_roles r ON r.user_id = u.id
-          WHERE u.is_active AND r.role IN ('editor_in_chief', 'journal_manager')`,
+          WHERE u.is_active AND r.journal_id = $1 AND r.role IN ('editor_in_chief', 'journal_manager')`,
+        [journalId],
       );
+      const link = await this.notify.link(journalId, `/admin/issues/${issue.public_id}`);
       for (const r of recipients) {
-        await this.notify.email(r.email, 'issue_countdown', {
+        await this.notify.email(journalId, r.email, 'issue_countdown', {
           issue: label,
           scheduled_for: issue.scheduled_for,
           weeks,
           count: issue.research_articles,
           minimum,
-          link: this.notify.link(`/admin/issues/${issue.public_id}`),
+          link,
         });
       }
       sent.push({ issue: issue.public_id, weeks });

@@ -24,8 +24,11 @@ export class ReviewerController {
 
   // Labels and guidance for the review form (editable in the admin portal).
   @Get('form')
-  async form() {
-    const { rows } = await this.db.query('SELECT field, label, help_text FROM review_form_settings ORDER BY sort_order');
+  async form(@Auth() auth: AuthContext) {
+    const { rows } = await this.db.query(
+      'SELECT field, label, help_text FROM review_form_settings WHERE journal_id = $1 ORDER BY sort_order',
+      [auth.journalId],
+    );
     return rows;
   }
 

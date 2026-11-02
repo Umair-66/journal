@@ -9,6 +9,7 @@ vi.mock('server-only', () => ({}));
 // the api answered from fixtures.
 
 const site: SiteInfo = {
+  journal: { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI' },
   issn_online: '0000-0000',
   issn_print: '0000-0000',
   publisher_name: '[Publisher name]',

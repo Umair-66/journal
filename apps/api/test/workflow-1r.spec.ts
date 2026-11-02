@@ -37,7 +37,7 @@ afterAll(async () => {
 });
 
 async function setReviewModel(model: 'double_blind' | 'single_anonymised') {
-  await t.db.query(`UPDATE journal_settings SET value = $1 WHERE key = 'review_model'`, [JSON.stringify(model)]);
+  await t.db.query(`UPDATE journal_settings SET value = $1 WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key = 'review_model'`, [JSON.stringify(model)]);
 }
 // These tests were written with double-blind as the baseline and choose
 // single-anonymised where they need it; the file leaves the journal default
@@ -262,8 +262,8 @@ describe('handling editor', () => {
 
     const authorEditor = await createUser(t.db, { roles: ['editor_in_chief'], mfa: true });
     await t.db.query(
-      `INSERT INTO contributors (submission_id, user_id, given_name, family_name, email, affiliation, orcid, sort_order)
-       VALUES ($1, $2, 'X', 'Y', $3, 'Z', $4, 9)`,
+      `INSERT INTO contributors (journal_id, submission_id, user_id, given_name, family_name, email, affiliation, orcid, sort_order)
+       VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, $2, 'X', 'Y', $3, 'Z', $4, 9)`,
       [w.id, authorEditor.id, authorEditor.email, authorEditor.orcid],
     );
     await w.editorAgent.put(`/editorial/submissions/${w.id}/handling-editor`).send({ editor_id: authorEditor.id }).expect(422);

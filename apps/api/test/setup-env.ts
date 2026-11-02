@@ -27,6 +27,13 @@ for (const [key, value] of Object.entries(defaults)) process.env[key] ??= value;
 
 process.env.NODE_ENV = 'test';
 process.env.JOBS_ENABLED = 'false';
+// Phase 9: the test client calls 127.0.0.1, a platform host; requests that
+// name no journal are JBI's, as they were before there were others.
+process.env.DEFAULT_JOURNAL = 'jbi';
+process.env.PLATFORM_DOMAIN = 'platform.test';
+process.env.PLATFORM_HOSTS = 'localhost,127.0.0.1';
+delete process.env.STRIPE_SECRET_KEY;
+delete process.env.STRIPE_WEBHOOK_SECRET;
 // Most suites publish without depositing; test/deposits.spec.ts and
 // test/compliance.spec.ts turn the deposit checks on.
 process.env.PUBLISH_GATE_SKIP_DEPOSITS = 'true';

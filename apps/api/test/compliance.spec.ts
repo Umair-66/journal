@@ -97,7 +97,7 @@ describe('/admin/compliance', () => {
   it('lists deposit status per published article', async () => {
     site();
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
-    await t.db.query(`INSERT INTO deposits (article_id, target, status, doi_resolved_at) VALUES ($1, 'crossref', 'succeeded', now())`, [a.id]);
+    await t.db.query(`INSERT INTO deposits (journal_id, article_id, target, status, doi_resolved_at) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'crossref', 'succeeded', now())`, [a.id]);
     const res = await jm.get('/admin/compliance').expect(200);
     expect(res.body.articles.find((x: { id: string }) => x.id === a.id)).toMatchObject({ doi: a.doi, crossref: 'succeeded', doi_resolves: true, preservation: null, doaj: null });
   });
@@ -110,7 +110,7 @@ describe('nightly re-check', () => {
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
     t.mail.sent.length = 0;
 
-    const first = await svc.nightly();
+    const first = await svc.nightly(t.jbi);
     expect(first.opened).toContain(`publish_gate_drift:${a.id}`);
     const { rows } = await t.db.query(`SELECT detail FROM compliance_alerts WHERE article_id = $1 AND resolved_at IS NULL`, [a.id]);
     expect(rows[0]!.detail).toContain('Crossref has not confirmed the DOI deposit.');
@@ -118,17 +118,17 @@ describe('nightly re-check', () => {
     expect(emails).toBeGreaterThan(0);
 
     // A second night opens nothing new and sends nothing new about it.
-    const second = await svc.nightly();
+    const second = await svc.nightly(t.jbi);
     expect(second.opened.filter((o) => o.endsWith(a.id))).toEqual([]);
     expect(t.mail.sent.filter((m) => m.text.includes(a.doi)).length).toBe(emails);
 
     await t.db.query(
-      `INSERT INTO deposits (article_id, target, status, confirmed_at) VALUES ($1, 'crossref', 'succeeded', now());
+      `INSERT INTO deposits (journal_id, article_id, target, status, confirmed_at) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'crossref', 'succeeded', now());
        `,
       [a.id],
     );
-    await t.db.query(`INSERT INTO deposits (article_id, target, status, receipt_id) VALUES ($1, 'preservation', 'succeeded', 'r-1')`, [a.id]);
-    await svc.nightly();
+    await t.db.query(`INSERT INTO deposits (journal_id, article_id, target, status, receipt_id) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'preservation', 'succeeded', 'r-1')`, [a.id]);
+    await svc.nightly(t.jbi);
     const open = await t.db.query(`SELECT 1 FROM compliance_alerts WHERE article_id = $1 AND resolved_at IS NULL`, [a.id]);
     expect(open.rowCount).toBe(0);
   });
@@ -136,9 +136,9 @@ describe('nightly re-check', () => {
   it('catches a galley that is no longer publicly reachable', async () => {
     site({ galley: 403 });
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
-    await t.db.query(`INSERT INTO deposits (article_id, target, status) VALUES ($1, 'crossref', 'succeeded'), ($1, 'preservation', 'succeeded')`, [a.id]);
+    await t.db.query(`INSERT INTO deposits (journal_id, article_id, target, status) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'crossref', 'succeeded'), ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'preservation', 'succeeded')`, [a.id]);
     await t.db.query(`UPDATE deposits SET receipt_id = 'r-2' WHERE article_id = $1 AND target = 'preservation'`, [a.id]);
-    await t.app.get(ComplianceService).nightly();
+    await t.app.get(ComplianceService).nightly(t.jbi);
     const { rows } = await t.db.query(`SELECT detail FROM compliance_alerts WHERE article_id = $1 AND kind = 'publish_gate_drift' AND resolved_at IS NULL`, [a.id]);
     expect(rows[0]!.detail).toContain('The galley PDF is not publicly reachable.');
   });
@@ -147,10 +147,10 @@ describe('nightly re-check', () => {
     site();
     const svc = t.app.get(ComplianceService);
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
-    await svc.nightly(new Date(Date.now() + 5 * 86_400_000));
+    await svc.nightly(t.jbi, new Date(Date.now() + 5 * 86_400_000));
     let open = await t.db.query(`SELECT 1 FROM compliance_alerts WHERE article_id = $1 AND kind = 'preservation_missing' AND resolved_at IS NULL`, [a.id]);
     expect(open.rowCount).toBe(0);
-    await svc.nightly(new Date(Date.now() + 20 * 86_400_000));
+    await svc.nightly(t.jbi, new Date(Date.now() + 20 * 86_400_000));
     open = await t.db.query(`SELECT 1 FROM compliance_alerts WHERE article_id = $1 AND kind = 'preservation_missing' AND resolved_at IS NULL`, [a.id]);
     expect(open.rowCount).toBe(1);
   });
@@ -158,7 +158,7 @@ describe('nightly re-check', () => {
   it('does not alert on DOAJ until the journal is accepted into DOAJ', async () => {
     site();
     const a = await createArticle(t.db, { doiPrefix: '10.5555' });
-    await t.app.get(ComplianceService).nightly(new Date(Date.now() + 20 * 86_400_000));
+    await t.app.get(ComplianceService).nightly(t.jbi, new Date(Date.now() + 20 * 86_400_000));
     const open = await t.db.query(`SELECT 1 FROM compliance_alerts WHERE article_id = $1 AND kind = 'doaj_missing'`, [a.id]);
     expect(open.rowCount).toBe(0);
   });

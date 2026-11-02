@@ -1791,3 +1791,221 @@ SECURITY_REVIEW.md.
     suite.
   - The Crossref sandbox deposit is not run: there are no sandbox
     credentials yet.
+
+## 9 — Multi-journal platform (2026-11-02)
+
+Uzair's Phase 9 instruction: one codebase hosts many journals, each with
+its own domain, admin, board, policies, settings and compliance
+identifiers, under a platform owner who creates and bills them. The
+instruction as received was cut off mid-sentence ("Owner can see and change
+their own plan, see invoices, add"); the rest was completed with the
+defaults below. Everything was decided autonomously, as instructed.
+
+- **D-318 The instruction was truncated; what was assumed.** The owner's
+  self-service ends with "add" — taken to mean adding domains, which the
+  platform portal already does, so owners add, verify and make primary their
+  own domains too. No testing, commit or report instructions arrived; this
+  phase follows the earlier ones: tests for every endpoint and guard, the
+  plan ticked, a report, commits per item, stop.
+- **D-319 The schema (migrations 017, 018).**
+  - **017** adds the `platform_admin` role on its own: Postgres refuses an
+    enum value in the transaction that added it (H-3).
+  - **018** creates `plans` and `journals`, seeds JBI (`jbi`, `JBI`,
+    `agriome.org`, active, no plan, no owner), and adds `journal_id`,
+    indexed, to all 27 tables that held journal data. Three new tables
+    carry it too (`invoices`, `billing_events`, `domain_checks`).
+  - **Global, deliberately:** `users`, `sessions`, `user_tokens` (an
+    account and its sign-ins span journals), `plans`, `journals`,
+    `schema_migrations`.
+  - **The backfill is a column default, dropped straight after.** Postgres
+    fills existing rows from a constant default without rewriting them, so
+    the append-only trigger on `audit_events` is never asked to allow an
+    UPDATE. Without a default, every new row must name its journal.
+  - **NOT NULL everywhere but two places, each held by a check.**
+    `user_roles.journal_id` is null exactly for `platform_admin`.
+    `audit_events.journal_id` may be null only for `auth.*` and
+    `platform.*` events: a sign-in on the platform's own domain has no
+    journal.
+  - **Per-journal uniqueness:** the primary keys of `journal_settings`,
+    `email_templates`, `site_pages`, `reference_counters`,
+    `article_type_settings` and `review_form_settings` gain `journal_id`;
+    so do the unique keys on section and article slugs, issue
+    volume/number and role grants. DOIs and submission references stay
+    unique across the platform.
+  - **Rows cannot point into another journal.** For each of the 23
+    single-column foreign keys between journal tables, the migration adds
+    a composite key `(journal_id, column) → (journal_id, id)` beside it. A
+    submission cannot name another journal's section, nor a review another
+    journal's round. Tested.
+  - **A domain belongs to one journal.** A trigger checks primary and
+    extra domains across all journals, lower case.
+  - **Dry-run:** applied to a copy of the dev database (2,806 audit
+    events, every one backfilled to JBI). The append-only trigger still
+    refused an UPDATE afterwards.
+- **D-320 Plan prices are placeholders.** Starter $49/$490, Standard
+  $149/$1,490 and Society $399/$3,990 a month/year, sized for 40, 150 and
+  unlimited articles a year. They are there so that MRR and the start page
+  have something to show. Uzair sets the real prices and the Stripe Price
+  ids in `plans` before any journal is billed. Plans are edited in the
+  database, not in the portal: an edit not about a journal has no
+  `journal_id` to audit against.
+- **D-321 Tenant resolution.** An Express middleware, which runs before
+  Nest's guards, sets `req.journal` from the request's host
+  (`req.hostname`; `trust proxy` 1, so the web server's or Caddy's
+  `X-Forwarded-Host`).
+  - **A journal's domain** (primary or extra) serves that journal.
+    `<slug>.<PLATFORM_DOMAIN>` is every journal's default primary domain.
+  - **A platform host** (`PLATFORM_DOMAIN`, `PLATFORM_HOSTS`) takes the
+    journal from `X-Journal` or `?journal=`, else `DEFAULT_JOURNAL`, else
+    none. On a journal's own domain those selectors are ignored.
+  - **Any other host** gets 404 `unknown_journal` on every route.
+  - **Development and tests** set `DEFAULT_JOURNAL=jbi`, so localhost and
+    the test client are JBI, as before. Production leaves it empty.
+  - **The web app's middleware** turns `?journal=` into a cookie and an
+    `X-Journal` header, for the `/api` rewrite and for server-side fetches,
+    which also forward the visitor's host.
+- **D-322 The journal is a required parameter, never a global.**
+  - **How it reaches the services:** `AuthContext` now carries `journalId`
+    (typed `string` on journal routes), so every service method that took
+    `auth` has the journal. Public, job and deposit methods take
+    `journalId` first. Nothing reads an ambient tenant.
+  - **The backstop:** `src/tenancy/tenancy-lint.spec.ts` reads every SQL
+    string in the api. It fails on any statement touching a journal table
+    that does not mention `journal_id`: 330+ statements, no exceptions
+    allowed. A second test asserts, against the migrated database, which
+    tables carry `journal_id`, and that each is indexed.
+  - **Child rows are filtered too.** Rows reached through a scoped parent
+    (contributors of a submission) still name the journal, which is what
+    makes the lint possible.
+  - **Wrong journal is 404.** Another journal's submission, file or issue
+    is 404 ("does not exist here"), not 403.
+- **D-323 Roles and accounts.**
+  - **Roles are per journal.** A request's roles are the user's roles on
+    that journal, plus `platform_admin`, which holds no editorial power in
+    any journal. Platform admins manage journals from `/platform` and
+    never see manuscripts or reviewer identity (least privilege). MFA is
+    required for `platform_admin`.
+  - **A journal's admins see only their journal's people:** accounts
+    holding a role there. Another journal's users are 404.
+  - **Shared accounts are protected.** Actions that change the account
+    itself (suspend, reactivate, force reset, end sessions, merge, edit
+    the profile) are refused with 409 `shared_account` when another
+    journal also uses the account. Roles on the journal stay the admin's
+    to change.
+  - **Existing accounts can be added.** "Create user" with an email and
+    ORCID that already belong to an account adds that account's roles,
+    instead of refusing it.
+  - **Lookups stay inside the journal.** Reviewer search, people search,
+    review load, co-authorship conflicts and in-house checks count this
+    journal's records only. A "willing to review" account appears to a
+    journal's editors only once it holds a role there.
+- **D-324 What else became per journal.**
+  - **Settings:** every `SettingsService` read takes the journal. Two new
+    settings: `doi_prefix` (blank falls back to `DOI_PREFIX`) and
+    `mail_from`, which must be at one of the journal's domains or the
+    platform's, so a journal cannot send as someone else.
+  - **Crossref:** one platform account deposits for every journal's
+    prefix, as a sponsoring member does. Credentials stay in the
+    environment; the title, ISSNs and registrant come from the journal.
+  - **DOIs and references:** DOIs follow
+    `10.PREFIX/{slug}.v{V}i{I}.{n}`, so JBI's are unchanged. References
+    use the journal's short code (`JPP-2026-0001`).
+  - **Mail:** each message goes under the journal's name, with its
+    templates and its links. Templates use `{{journal}}`,
+    `{{journal_short}}` and `{{site}}` instead of naming JBI; a journal's
+    overrides are its own, with the platform defaults behind them.
+  - **OAI-PMH:** one repository per journal, at its domain's `/oai`,
+    identifiers `oai:<primary domain>:<slug>` (JBI's unchanged), sets
+    from its own sections.
+  - **Compliance:** the self-audit page asserts the journal's own site
+    URL, settings, pages, board, issues and articles.
+  - **Storage:** new objects go under `journals/<journal_id>/…`. Objects
+    stored before Phase 9 keep their keys, which the rows record.
+  - **Jobs:** reminders, countdown, deposits and the nightly re-check run
+    for each journal in trial or active. A suspended journal's work pauses.
+- **D-325 A new journal starts closed and blank.**
+  - **Settings:** placeholder ISSNs, publisher and address (CLAUDE.md:
+    never invented). Submissions are closed, and review is
+    double-anonymous until the journal chooses.
+  - **Copied from JBI:** the ten article types and the review form
+    wording, both generic.
+  - **Pages:** every public page JBI has, under the same addresses, as a
+    `[DRAFT — needs EiC approval]` placeholder. JBI's own text names JBI
+    and is not copied. The self-audit stays red until each page is written.
+  - **Sections:** none; the owner creates them.
+  - **The setup checklist** on the journal's `/admin` shows ISSN,
+    sections, board, policies and domain until each is done.
+- **D-326 Suspension.** A suspended or cancelled journal answers 403
+  `journal_suspended` on every journal route, public and workflow alike.
+  - **Still answering:** routes marked `@AllowSuspended`: sign-in and
+    account routes, the journal's identity (`/public/journal`), and the
+    owner's billing and domain pages, so a suspended journal can still pay.
+  - **What readers see:** the web app shows a suspended page instead of
+    the journal.
+  - **Data:** kept.
+- **D-327 Billing.**
+  - **No Stripe SDK:** four REST calls (Checkout session, subscription
+    read and update) and a hand-written webhook signature check
+    (HMAC-SHA256 over `t.payload`, 5-minute tolerance). This keeps the
+    dependency count down and the 14-day rule out of the way. Both are
+    unit-tested.
+  - **Manual mode:** with no `STRIPE_SECRET_KEY` the webhook is 404 and
+    checkout 409. The platform admin sets any status by hand, and an
+    owner's plan change applies at once. Stripe mode refuses the manual
+    override: status follows the subscription.
+  - **The webhook** is idempotent (`billing_events`, keyed by Stripe's
+    event id) and audited.
+    - `checkout.session.completed`: subscribed, active.
+    - `invoice.paid`: invoice recorded; a trial, or a suspension for
+      non-payment, becomes active. A suspension made by hand is never
+      lifted by a payment.
+    - `invoice.payment_failed`: a 7-day grace period starts and the owner
+      is emailed.
+    - `customer.subscription.deleted`: cancelled, data kept.
+    - An event for no journal of ours: acknowledged, ignored.
+  - **The sweep:** an hourly job (Stripe mode only) suspends a journal
+    whose grace has run out (`non_payment`), or whose trial ended with no
+    subscription (`trial_expired`).
+  - **MRR:** active journals' monthly prices, yearly at a twelfth. In
+    Stripe mode, subscribed journals only.
+  - **Locking:** the journal row is locked `FOR NO KEY UPDATE`, never
+    `FOR UPDATE`. Rows that reference the journal (mail log, audit) take a
+    key-share lock, and `FOR UPDATE` made the webhook wait on its own
+    notification mail (found by the billing test). Owner mail goes after
+    commit.
+- **D-328 Plan limits.** `max_users`: anyone holding a role on the journal.
+  Adding one more (registration, admin create or grant, reviewer
+  invitation) is refused with 409 `plan_limit`. `max_articles_per_year`:
+  checked when an article is first published. Notices and back-content
+  entered by hand do not count.
+- **D-329 Domains and certificates.**
+  - **Adding domains:** the platform admin, and the journal's own admins,
+    add domains (at most ten extra). Addresses under the platform's domain
+    are refused.
+  - **Verifying:** a domain is verified when its A record resolves only to
+    `SERVER_IPS`. Only a verified domain can become primary; the old
+    primary stays as an extra domain.
+  - **Certificates:** Caddy's `on_demand_tls` asks
+    `/platform/tls/ask?domain=`, which answers 200 for a journal's domain
+    (not cancelled) or the platform's, and 404 otherwise. So the server
+    cannot be made to request certificates for arbitrary names. The
+    `https://` catch-all serves every such domain with the same routes as
+    JBI's.
+- **D-330 /start.**
+  - **What it does:** creates the journal in a 30-day trial and the owner's
+    account, and emails a set-password link that ends in `/admin`
+    (`next=`). The short code is suggested from the name.
+  - **Existing accounts:** an email that already has an account is refused
+    (409 `account_exists`) unless that person is signed in, who then owns
+    the journal. So nobody can be made the owner of a journal they did not
+    ask for.
+  - **Rate limit:** 5 sign-ups an hour per address.
+- **D-331 What a platform admin's portal shows.**
+  - **Pages:** journals (list by status, create, edit, suspend, reactivate,
+    cancel, manual status), domains with their DNS record and verification,
+    invoices, and the platform audit (every `platform.*` event with its
+    journal).
+  - **The dashboard:** journals by status, MRR, trials ending this week,
+    and journals suspended for non-payment.
+  - **Bootstrapping:** the first platform admin is made with
+    `user:create --role platform_admin`.

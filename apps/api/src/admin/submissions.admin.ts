@@ -57,7 +57,7 @@ export class AdminSubmissionsService {
   ) {}
 
   // Every submission, any stage, drafts included.
-  async list(p: z.output<typeof adminSubmissionSearchSchema>) {
+  async list(journalId: string, p: z.output<typeof adminSubmissionSearchSchema>) {
     const { rows } = await this.db.query(
       `SELECT s.id, s.reference, s.title, s.stage, s.article_type, s.current_round, s.is_in_house,
               s.submitted_at, s.created_at, s.frozen_at, s.publication_blocked_at, s.misconduct_flagged_at,
@@ -67,7 +67,8 @@ export class AdminSubmissionsService {
          JOIN sections sec ON sec.id = s.section_id
          JOIN users u ON u.id = s.submitter_id
          LEFT JOIN users h ON h.id = s.handling_editor_id
-        WHERE ($1::text IS NULL OR s.reference ILIKE '%' || $1 || '%' OR s.title ILIKE '%' || $1 || '%'
+        WHERE s.journal_id = $6
+          AND ($1::text IS NULL OR s.reference ILIKE '%' || $1 || '%' OR s.title ILIKE '%' || $1 || '%'
                OR (u.given_name || ' ' || u.family_name) ILIKE '%' || $1 || '%')
           AND ($2::text IS NULL OR s.stage::text = $2)
           AND ($3::int IS NULL OR s.section_id = $3)
@@ -77,13 +78,13 @@ export class AdminSubmissionsService {
                OR ($4 = 'misconduct' AND s.misconduct_flagged_at IS NOT NULL))
         ORDER BY s.created_at DESC
         LIMIT ${PAGE_SIZE} OFFSET $5`,
-      [p.q || null, p.stage || null, p.section_id ?? null, p.flag ?? null, (p.page - 1) * PAGE_SIZE],
+      [p.q || null, p.stage || null, p.section_id ?? null, p.flag ?? null, (p.page - 1) * PAGE_SIZE, journalId],
     );
     return rows;
   }
 
-  async view(id: string) {
-    return this.editorial.viewRow(await this.row(id));
+  async view(journalId: string, id: string) {
+    return this.editorial.viewRow(await this.row(journalId, id));
   }
 
   // --------------------------------------------------------- freeze
@@ -91,14 +92,14 @@ export class AdminSubmissionsService {
   async freeze(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.submission_frozen', justification, async (s, q) => {
       if (s.frozen_at) throw new ConflictException('Already frozen');
-      await q.query('UPDATE submissions SET frozen_at = now(), frozen_reason = $2 WHERE id = $1', [id, justification]);
+      await q.query('UPDATE submissions SET frozen_at = now(), frozen_reason = $2 WHERE id = $1 AND journal_id = $3', [id, justification, auth.journalId]);
     });
   }
 
   async unfreeze(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.submission_unfrozen', justification, async (s, q) => {
       if (!s.frozen_at) throw new ConflictException('Not frozen');
-      await q.query('UPDATE submissions SET frozen_at = NULL, frozen_reason = NULL WHERE id = $1', [id]);
+      await q.query('UPDATE submissions SET frozen_at = NULL, frozen_reason = NULL WHERE id = $1 AND journal_id = $2', [id, auth.journalId]);
     });
   }
 
@@ -110,13 +111,14 @@ export class AdminSubmissionsService {
     await this.change(auth, id, 'admin.submission_withdrawn', justification, async (s, q) => {
       if (CLOSED.includes(s.stage) || s.stage === 'withdrawn') throw new ConflictException(`The submission is ${s.stage}`);
       await q.query(
-        `UPDATE submissions SET stage = 'withdrawn', closed_at = now(), withdrawn_at = now(), withdrawal_reason = $2 WHERE id = $1`,
-        [id, justification],
+        `UPDATE submissions SET stage = 'withdrawn', closed_at = now(), withdrawn_at = now(), withdrawal_reason = $2
+          WHERE id = $1 AND journal_id = $3`,
+        [id, justification, auth.journalId],
       );
       const cancelled = await q.query(
         `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'Submission withdrawn'
-          WHERE submission_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
-        [id],
+          WHERE submission_id = $1 AND journal_id = $2 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
+        [id, auth.journalId],
       );
       return { previous_stage: s.stage, reviews_cancelled: cancelled.rowCount ?? 0 };
     });
@@ -127,22 +129,22 @@ export class AdminSubmissionsService {
   async reassign(auth: AuthContext, id: string, body: z.output<typeof adminReassignSchema>) {
     await this.change(auth, id, 'admin.submission_reassigned', body.justification, async (s, q) => {
       if (body.section_id !== undefined) {
-        const section = await this.db.one('SELECT 1 FROM sections WHERE id = $1', [body.section_id], q);
+        const section = await this.db.one('SELECT 1 FROM sections WHERE id = $1 AND journal_id = $2', [body.section_id, auth.journalId], q);
         if (!section) throw new UnprocessableEntityException('No such section');
       }
       if (body.handling_editor_id) {
         const editor = await this.db.one(
           `SELECT 1 FROM users u WHERE u.id = $1 AND u.is_active
-              AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = ANY($2::role_name[]))`,
-          [body.handling_editor_id, EDITORIAL_ROLES],
+              AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $3 AND r.role = ANY($2::role_name[]))`,
+          [body.handling_editor_id, EDITORIAL_ROLES, auth.journalId],
           q,
         );
         if (!editor) throw new UnprocessableEntityException('The handling editor must be an active editor');
         const author = await this.db.one(
-          `SELECT 1 FROM submissions s WHERE s.id = $1 AND (s.submitter_id = $2 OR EXISTS (
+          `SELECT 1 FROM submissions s WHERE s.id = $1 AND s.journal_id = $3 AND (s.submitter_id = $2 OR EXISTS (
              SELECT 1 FROM contributors c JOIN users u ON u.id = $2
               WHERE c.submission_id = s.id AND (c.user_id = u.id OR c.orcid = u.orcid OR c.email = u.email)))`,
-          [id, body.handling_editor_id],
+          [id, body.handling_editor_id, auth.journalId],
           q,
         );
         if (author) throw new UnprocessableEntityException('The handling editor is an author of this submission');
@@ -151,8 +153,8 @@ export class AdminSubmissionsService {
         `UPDATE submissions
             SET section_id = coalesce($2, section_id),
                 handling_editor_id = CASE WHEN $4 THEN $3::uuid ELSE handling_editor_id END
-          WHERE id = $1`,
-        [id, body.section_id ?? null, body.handling_editor_id ?? null, body.handling_editor_id !== undefined],
+          WHERE id = $1 AND journal_id = $5`,
+        [id, body.section_id ?? null, body.handling_editor_id ?? null, body.handling_editor_id !== undefined, auth.journalId],
       );
       return {
         from: { section_id: s.section_id, handling_editor_id: s.handling_editor_id },
@@ -170,9 +172,9 @@ export class AdminSubmissionsService {
       if (s.stage === 'incomplete') throw new ConflictException('The author has not submitted this yet');
       if (s.stage === 'published') throw new ConflictException('Published articles are corrected or retracted, not re-decided');
       await q.query(
-        `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author, internal_note)
-         VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3, $4, $5, $6)`,
-        [id, s.current_round, auth.user.id, body.decision, body.letter_to_author, `Admin override: ${body.justification}`],
+        `INSERT INTO editorial_decisions (journal_id, submission_id, round_id, decided_by, decision, letter_to_author, internal_note)
+         VALUES ($7, $1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2 AND journal_id = $7), $3, $4, $5, $6)`,
+        [id, s.current_round, auth.user.id, body.decision, body.letter_to_author, `Admin override: ${body.justification}`, auth.journalId],
       );
       const stage = STAGE_AFTER[body.decision];
       await q.query(
@@ -181,14 +183,14 @@ export class AdminSubmissionsService {
                 first_decision_at = CASE WHEN $3 THEN coalesce(first_decision_at, now()) ELSE first_decision_at END,
                 accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE accepted_at END,
                 closed_at = CASE WHEN $2 IN ('rejected', 'desk_rejected') THEN now() ELSE closed_at END
-          WHERE id = $1`,
-        [id, stage, body.decision !== 'send_to_review'],
+          WHERE id = $1 AND journal_id = $4`,
+        [id, stage, body.decision !== 'send_to_review', auth.journalId],
       );
       if (body.decision !== 'send_to_review') {
         await q.query(
           `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'Decision made by administrative override'
-            WHERE submission_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
-          [id],
+            WHERE submission_id = $1 AND journal_id = $2 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
+          [id, auth.journalId],
         );
       }
       return { decision: body.decision, previous_stage: s.stage, new_stage: stage };
@@ -201,14 +203,21 @@ export class AdminSubmissionsService {
   async blockPublication(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.publication_blocked', justification, async (s, q) => {
       if (s.publication_blocked_at) throw new ConflictException('Publication is already blocked');
-      await q.query('UPDATE submissions SET publication_blocked_at = now(), publication_block_reason = $2 WHERE id = $1', [id, justification]);
+      await q.query('UPDATE submissions SET publication_blocked_at = now(), publication_block_reason = $2 WHERE id = $1 AND journal_id = $3', [
+        id,
+        justification,
+        auth.journalId,
+      ]);
     });
   }
 
   async unblockPublication(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.publication_unblocked', justification, async (s, q) => {
       if (!s.publication_blocked_at) throw new ConflictException('Publication is not blocked');
-      await q.query('UPDATE submissions SET publication_blocked_at = NULL, publication_block_reason = NULL WHERE id = $1', [id]);
+      await q.query('UPDATE submissions SET publication_blocked_at = NULL, publication_block_reason = NULL WHERE id = $1 AND journal_id = $2', [
+        id,
+        auth.journalId,
+      ]);
     });
   }
 
@@ -219,22 +228,30 @@ export class AdminSubmissionsService {
   async flagMisconduct(auth: AuthContext, id: string, justification: string) {
     const s = await this.change(auth, id, 'admin.misconduct_flagged', justification, async (s, q) => {
       if (s.misconduct_flagged_at) throw new ConflictException('Already flagged');
-      await q.query('UPDATE submissions SET misconduct_flagged_at = now(), misconduct_note = $2 WHERE id = $1', [id, justification]);
+      await q.query('UPDATE submissions SET misconduct_flagged_at = now(), misconduct_note = $2 WHERE id = $1 AND journal_id = $3', [
+        id,
+        justification,
+        auth.journalId,
+      ]);
     });
-    await this.notify.toEditors(s.id, s.reference ?? '', 'Flagged for a misconduct investigation', justification);
+    await this.notify.toEditors(auth.journalId, s.id, s.reference ?? '', 'Flagged for a misconduct investigation', justification);
   }
 
   async clearMisconduct(auth: AuthContext, id: string, justification: string) {
     await this.change(auth, id, 'admin.misconduct_cleared', justification, async (s, q) => {
       if (!s.misconduct_flagged_at) throw new ConflictException('Not flagged');
-      await q.query('UPDATE submissions SET misconduct_flagged_at = NULL, misconduct_note = NULL WHERE id = $1', [id]);
+      await q.query('UPDATE submissions SET misconduct_flagged_at = NULL, misconduct_note = NULL WHERE id = $1 AND journal_id = $2', [id, auth.journalId]);
     });
   }
 
   // ---------------------------------------------------------- helpers
 
-  private async row(id: string, q?: Queryable, lock = false): Promise<SubmissionRow> {
-    const s = await this.db.one<SubmissionRow>(`SELECT * FROM submissions WHERE id = $1${lock ? ' FOR UPDATE' : ''}`, [id], q);
+  private async row(journalId: string, id: string, q?: Queryable, lock = false): Promise<SubmissionRow> {
+    const s = await this.db.one<SubmissionRow>(
+      `SELECT * FROM submissions WHERE id = $1 AND journal_id = $2${lock ? ' FOR UPDATE' : ''}`,
+      [id, journalId],
+      q,
+    );
     if (!s) throw new NotFoundException('No such submission');
     return s;
   }
@@ -250,7 +267,7 @@ export class AdminSubmissionsService {
     apply: (s: SubmissionRow, q: Queryable) => Promise<Record<string, unknown> | void>,
   ): Promise<SubmissionRow> {
     return this.db.tx(async (q) => {
-      const s = await this.row(id, q, true);
+      const s = await this.row(auth.journalId, id, q, true);
       const payload = (await apply(s, q)) ?? {};
       await this.log.record(auth, { action, subjectType: 'submission', subjectId: id, justification, payload }, q);
       return s;
@@ -264,13 +281,13 @@ export class AdminSubmissionsController {
   constructor(private readonly subs: AdminSubmissionsService) {}
 
   @Get()
-  list(@Query(new ZodPipe(adminSubmissionSearchSchema)) query: z.output<typeof adminSubmissionSearchSchema>) {
-    return this.subs.list(query);
+  list(@Auth() auth: AuthContext, @Query(new ZodPipe(adminSubmissionSearchSchema)) query: z.output<typeof adminSubmissionSearchSchema>) {
+    return this.subs.list(auth.journalId, query);
   }
 
   @Get(':id')
-  view(@Param('id', uuid) id: string) {
-    return this.subs.view(id);
+  view(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.subs.view(auth.journalId, id);
   }
 
   @Post(':id/:action')

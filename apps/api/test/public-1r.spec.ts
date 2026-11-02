@@ -16,7 +16,7 @@ afterAll(async () => {
 });
 
 async function set(key: string, value: unknown) {
-  await t.db.query('UPDATE journal_settings SET value = $2 WHERE key = $1', [key, JSON.stringify(value)]);
+  await t.db.query(`UPDATE journal_settings SET value = $2 WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key = $1`, [key, JSON.stringify(value)]);
 }
 afterEach(async () => {
   await set('submissions_open', true);
@@ -67,10 +67,10 @@ describe('editorial board from board_members', () => {
   it('lists shown members only, in order, with no email anywhere', async () => {
     const orcid = randomOrcid();
     await t.db.query(
-      `INSERT INTO board_members (role_group, name, degrees, affiliation, country, orcid, ord, visible, photo_key) VALUES
-         ('Associate Editor', 'Dr Second Shown', 'PhD', 'NIAB', 'Pakistan', NULL, 2, true, NULL),
-         ('Editor-in-Chief', 'Dr First Shown', 'PhD', 'CUHK', 'China', $1, 1, true, 'board/x.png'),
-         ('Associate Editor', 'Dr Not Consented', 'PhD', 'UAF', 'Pakistan', NULL, 0, false, NULL)`,
+      `INSERT INTO board_members (journal_id, role_group, name, degrees, affiliation, country, orcid, ord, visible, photo_key) VALUES
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Associate Editor', 'Dr Second Shown', 'PhD', 'NIAB', 'Pakistan', NULL, 2, true, NULL),
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Editor-in-Chief', 'Dr First Shown', 'PhD', 'CUHK', 'China', $1, 1, true, 'board/x.png'),
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Associate Editor', 'Dr Not Consented', 'PhD', 'UAF', 'Pakistan', NULL, 0, false, NULL)`,
       [orcid],
     );
     const res = await t.http().get('/public/board-members').expect(200);
@@ -90,7 +90,7 @@ describe('editorial board from board_members', () => {
 
   it('is what the DOAJ board checkpoint now reads', async () => {
     const jm = await loginAs(t, { roles: ['journal_manager'] });
-    await t.db.query(`INSERT INTO board_members (role_group, name, visible) VALUES ('Section Editor', 'Dr Missing Details', true)`);
+    await t.db.query(`INSERT INTO board_members (journal_id, role_group, name, visible) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), 'Section Editor', 'Dr Missing Details', true)`);
     const res = await jm.agent.get('/admin/compliance').expect(200);
     const check = res.body.checks.find((c: { key: string }) => c.key === 'board_listed');
     expect(check.state).toBe('fail');
@@ -101,11 +101,11 @@ describe('editorial board from board_members', () => {
 describe('announcements', () => {
   it('shows visible ones dated today or earlier, newest first', async () => {
     await t.db.query(
-      `INSERT INTO announcements (title, body_markdown, published_on, visible) VALUES
-         ('Older news', 'a', current_date - 10, true),
-         ('Newer news', 'b', current_date - 1, true),
-         ('Hidden news', 'c', current_date - 2, false),
-         ('Future news', 'd', current_date + 5, true)`,
+      `INSERT INTO announcements (journal_id, title, body_markdown, published_on, visible) VALUES
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Older news', 'a', current_date - 10, true),
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Newer news', 'b', current_date - 1, true),
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Hidden news', 'c', current_date - 2, false),
+         ((SELECT id FROM journals WHERE slug = 'jbi'), 'Future news', 'd', current_date + 5, true)`,
     );
     const res = await t.http().get('/public/announcements').expect(200);
     const titles = res.body.map((a: { title: string }) => a.title);

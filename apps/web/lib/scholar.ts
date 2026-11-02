@@ -1,15 +1,16 @@
 import 'server-only';
 import { scholarTags, type PublicArticle, type ScholarTag } from '@jbi/shared';
-import { webEnv } from './env';
 import { siteInfo } from './public-api';
+import { articleUrl } from './tenant';
 
 // Google Scholar tags, built by the same function the publish gate checks.
 export async function articleScholarTags(a: PublicArticle): Promise<ScholarTag[]> {
   const site = await siteInfo();
   return scholarTags({
     ...a,
+    journal_title: site?.journal.name ?? '',
     pdf_url: a.galley_url,
-    abstract_html_url: `${webEnv().NEXT_PUBLIC_SITE_URL}/articles/${a.slug}`,
+    abstract_html_url: await articleUrl(a.slug),
     issn_online: site?.issn_online ?? null,
     issn_print: site?.issn_print ?? null,
   });

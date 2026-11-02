@@ -9,3 +9,4 @@ export * from './publication';
 export * from './admin';
 export * from './scholar';
 export * from './citation';
+export * from './platform';

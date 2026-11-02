@@ -4,6 +4,7 @@ import { Database } from '../db/database';
 import type { AssignmentRow } from '../editorial/reviewers.service';
 import { NotifyService } from '../mail/notify.service';
 import type { TemplateKey, TemplateVars } from '../mail/templates';
+import { JournalsService } from '../tenancy/tenancy';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -40,20 +41,35 @@ export class RemindersService {
     private readonly db: Database,
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
+    private readonly journals: JournalsService,
   ) {}
 
-  // Idempotent: safe to run at any frequency. `now` is a parameter so tests
-  // can move the clock.
-  async run(now: Date = new Date()): Promise<ReminderRunResult> {
+  // Every open journal in turn (the scheduler's entry point).
+  async runAll(now: Date = new Date()): Promise<ReminderRunResult> {
+    const total: ReminderRunResult = { reminders: 0, escalations: 0, markedOverdue: 0 };
+    for (const journalId of await this.journals.openJournalIds()) {
+      const r = await this.run(journalId, now);
+      total.reminders += r.reminders;
+      total.escalations += r.escalations;
+      total.markedOverdue += r.markedOverdue;
+    }
+    return total;
+  }
+
+  // One journal. Idempotent: safe to run at any frequency. `now` is a
+  // parameter so tests can move the clock.
+  async run(journalId: string, now: Date = new Date()): Promise<ReminderRunResult> {
     const result: ReminderRunResult = { reminders: 0, escalations: 0, markedOverdue: 0 };
     const { rows } = await this.db.query<Row>(
       `SELECT a.*, r.round_number, s.title, s.reference
          FROM review_assignments a
          JOIN submission_rounds r ON r.id = a.round_id
          JOIN submissions s ON s.id = a.submission_id
-        WHERE a.status IN ('invited', 'accepted', 'in_progress', 'overdue')
+        WHERE a.journal_id = $1
+          AND a.status IN ('invited', 'accepted', 'in_progress', 'overdue')
           AND s.stage = 'under_review'
           AND s.frozen_at IS NULL`,
+      [journalId],
     );
 
     for (const a of rows) {
@@ -68,7 +84,7 @@ export class RemindersService {
 
   private async invitation(a: Row, now: Date, result: ReminderRunResult) {
     const due = a.response_due.getTime();
-    const link = this.notify.link(`/reviews/${a.public_id}`);
+    const link = await this.notify.link(a.journal_id, `/reviews/${a.public_id}`);
     const respondBy = a.response_due.toUTCString();
 
     if (now.getTime() > due && a.reminders_sent < 2) {
@@ -91,12 +107,12 @@ export class RemindersService {
 
   private async review(a: Row, now: Date, result: ReminderRunResult) {
     const due = a.review_due.getTime();
-    const link = this.notify.link(`/reviews/${a.public_id}`);
+    const link = await this.notify.link(a.journal_id, `/reviews/${a.public_id}`);
     const dueDate = a.review_due.toUTCString();
 
     if (now.getTime() > due) {
       if (a.status !== 'overdue') {
-        await this.db.query(`UPDATE review_assignments SET status = 'overdue' WHERE id = $1`, [a.id]);
+        await this.db.query(`UPDATE review_assignments SET status = 'overdue' WHERE id = $1 AND journal_id = $2`, [a.id, a.journal_id]);
         await this.system(a, 'review.overdue', {});
         result.markedOverdue++;
       }
@@ -123,11 +139,11 @@ export class RemindersService {
     vars: TemplateVars,
   ) {
     await this.db.query(
-      'UPDATE review_assignments SET reminders_sent = $2, last_reminder_at = $3 WHERE id = $1',
-      [a.id, count, now],
+      'UPDATE review_assignments SET reminders_sent = $2, last_reminder_at = $3 WHERE id = $1 AND journal_id = $4',
+      [a.id, count, now, a.journal_id],
     );
     await this.system(a, 'review.reminder_sent', { kind });
-    await this.notify.user(a.reviewer_id, kind, () => vars, {
+    await this.notify.user(a.journal_id, a.reviewer_id, kind, () => vars, {
       submissionId: a.submission_id,
       assignmentId: a.id,
     });
@@ -136,20 +152,22 @@ export class RemindersService {
   // Escalation goes to the editor who made the assignment, the section's
   // editors and the EiC.
   private async escalate(a: Row, now: Date, event: string, detail: string) {
-    await this.db.query('UPDATE review_assignments SET escalated_at = $2 WHERE id = $1', [a.id, now]);
+    await this.db.query('UPDATE review_assignments SET escalated_at = $2 WHERE id = $1 AND journal_id = $3', [a.id, now, a.journal_id]);
     await this.system(a, 'review.escalated', { event });
     const recipients = new Map<string, string>();
-    for (const e of await this.notify.editorsOf(a.submission_id)) recipients.set(e.email, e.given_name);
+    for (const e of await this.notify.editorsOf(a.journal_id, a.submission_id)) recipients.set(e.email, e.given_name);
     const assigner = await this.db.one<{ email: string; given_name: string }>(
       'SELECT email, given_name FROM users WHERE id = $1',
       [a.assigned_by],
     );
     if (assigner) recipients.set(assigner.email, assigner.given_name);
+    const link = await this.notify.link(a.journal_id, `/editorial/submissions/${a.submission_id}`);
     for (const email of recipients.keys()) {
       await this.notify.email(
+        a.journal_id,
         email,
         'editor_notice',
-        { reference: a.reference, event, detail, link: this.notify.link(`/editorial/submissions/${a.submission_id}`) },
+        { reference: a.reference, event, detail, link },
         { submissionId: a.submission_id, assignmentId: a.id },
       );
     }
@@ -157,6 +175,7 @@ export class RemindersService {
 
   private system(a: Row, action: string, payload: Record<string, unknown>) {
     return this.audit.record({
+      journalId: a.journal_id,
       actorId: null,
       action,
       subjectType: 'submission',

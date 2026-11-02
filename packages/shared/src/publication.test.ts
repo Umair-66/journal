@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   articleDoi,
+  issueDoi,
   articleSlug,
   FEES_STATUS_LABELS,
   FEES_STATUSES,
@@ -12,8 +13,10 @@ import {
 } from './publication';
 
 describe('DOIs', () => {
-  it('follows 10.PREFIX/jbi.v{volume}i{issue}.{n}', () => {
-    expect(articleDoi('10.XXXXX', 1, 2, 3)).toBe('10.XXXXX/jbi.v1i2.3');
+  it('follows 10.PREFIX/{journal}.v{volume}i{issue}.{n}', () => {
+    expect(articleDoi('10.XXXXX', 'jbi', 1, 2, 3)).toBe('10.XXXXX/jbi.v1i2.3');
+    expect(articleDoi('10.XXXXX', 'plant-path', 4, 1, 2)).toBe('10.XXXXX/plant-path.v4i1.2');
+    expect(issueDoi('10.XXXXX', 'jbi', 1, 2)).toBe('10.XXXXX/jbi.v1i2');
   });
 
   it('derives notice DOIs from the original', () => {

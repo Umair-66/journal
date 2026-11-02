@@ -4,6 +4,7 @@ import { ARTICLE_TYPE_LABELS, REVIEW_SCORES } from '@jbi/shared';
 import { AuditService } from '../audit/audit.service';
 import { type AuthContext, editorialRole } from '../auth/auth-context';
 import { AccessService } from '../submissions/access.service';
+import { JournalsService } from '../tenancy/tenancy';
 import { EditorialService } from './editorial.service';
 
 type View = Awaited<ReturnType<EditorialService['view']>>;
@@ -21,13 +22,16 @@ export class AuditExportService {
     private readonly editorial: EditorialService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly journals: JournalsService,
   ) {}
 
   async export(auth: AuthContext, id: string): Promise<{ filename: string; pdf: Buffer }> {
     await this.access.asEditor(auth, id);
     const v = await this.editorial.view(auth, id);
-    const pdf = await render(v, `${auth.user.given_name} ${auth.user.family_name}`);
+    const journal = await this.journals.byId(auth.journalId);
+    const pdf = await render(v, `${auth.user.given_name} ${auth.user.family_name}`, journal.name);
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       actorRole: editorialRole(auth),
       action: 'audit.exported',
@@ -40,7 +44,7 @@ export class AuditExportService {
   }
 }
 
-function render(v: View, exportedBy: string): Promise<Buffer> {
+function render(v: View, exportedBy: string, journalName: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     // Uncompressed so the text stays inspectable with ordinary tools.
     const doc = new PDFDocument({
@@ -50,8 +54,8 @@ function render(v: View, exportedBy: string): Promise<Buffer> {
       info: {
         Title: `${v.reference} — review and decision record`,
         Subject: v.title,
-        Author: 'Journal of Bioscience Integration',
-        Creator: 'JBI platform',
+        Author: journalName,
+        Creator: 'Journal platform',
       },
     });
     const chunks: Buffer[] = [];
@@ -67,7 +71,7 @@ function render(v: View, exportedBy: string): Promise<Buffer> {
       doc.font('Helvetica-Bold').fontSize(10).text(`${k}: `, { continued: true }).font('Helvetica').text(value);
 
     doc.font('Helvetica').fontSize(9).fillColor('#5c6a5f')
-      .text('Journal of Bioscience Integration · Review and decision record')
+      .text(`${journalName} · Review and decision record`)
       .fillColor('#17251d');
     h1(`${v.reference}: ${v.title}`);
     kv('Section', (v.section as { title: string } | undefined)?.title ?? '—');

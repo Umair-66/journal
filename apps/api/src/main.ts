@@ -9,7 +9,8 @@ async function bootstrap(): Promise<void> {
   loadRootEnvFile();
   const env = parseApiEnv(process.env);
 
-  const app = await NestFactory.create(AppModule);
+  // rawBody: Stripe's webhook signature is over the exact bytes sent.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   configureApp(app, env);
 
   await app.listen(env.API_PORT);

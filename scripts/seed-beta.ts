@@ -82,6 +82,9 @@ export async function seedBeta(options: { databaseUrl: string; apiUrl: string; w
   if (PRODUCTION_HOSTS.includes(web.hostname)) throw new Error(`Refusing to seed test data on the production site (${web.hostname}).`);
 
   const db = new pg.Pool({ connectionString: options.databaseUrl });
+  // Phase 9: the beta seeds JBI, the first journal.
+  const journalId = (await db.query<{ id: string }>(`SELECT id FROM journals WHERE slug = 'jbi'`)).rows[0]?.id;
+  if (!journalId) throw new Error('No journal "jbi": run pnpm db:migrate first.');
   const hash = await hashPassword(password);
   const run = String(Date.now()).slice(-6);
 
@@ -96,8 +99,9 @@ export async function seedBeta(options: { databaseUrl: string; apiUrl: string; w
     const id = rows[0]!.id;
     for (const r of roles) {
       await db.query(
-        `INSERT INTO user_roles (user_id, role, section_id) VALUES ($1, $2, (SELECT id FROM sections WHERE slug = $3))`,
-        [id, r.role, r.section ?? null],
+        `INSERT INTO user_roles (journal_id, user_id, role, section_id)
+         VALUES ($4, $1, $2, (SELECT id FROM sections WHERE slug = $3 AND journal_id = $4))`,
+        [id, r.role, r.section ?? null, journalId],
       );
     }
     return { id, email, given, family };

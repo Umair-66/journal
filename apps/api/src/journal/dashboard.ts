@@ -29,11 +29,11 @@ export class DashboardService {
     const { rows: submissions } = await this.db.query(
       `SELECT s.id, s.reference, s.title, s.stage, s.updated_at, s.submitted_at, sec.title AS section_title
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE s.submitter_id = $1
+        WHERE s.submitter_id = $1 AND s.journal_id = $2
           -- an admin who entered an article by hand is not its author
           AND NOT EXISTS (SELECT 1 FROM articles m WHERE m.submission_id = s.id AND m.entered_manually)
         ORDER BY s.updated_at DESC`,
-      [auth.user.id],
+      [auth.user.id, auth.journalId],
     );
     const needsAction = (submissions as { stage: string }[]).filter((s) =>
       ['incomplete', 'revision_requested', 'copyediting', 'proofreading'].includes(s.stage),
@@ -47,10 +47,10 @@ export class DashboardService {
          FROM review_assignments a
          JOIN submission_rounds r ON r.id = a.round_id
          JOIN submissions s ON s.id = a.submission_id
-        WHERE a.reviewer_id = $1
+        WHERE a.reviewer_id = $1 AND a.journal_id = $2
         ORDER BY CASE WHEN a.status IN ('invited','accepted','in_progress','overdue') THEN 0 ELSE 1 END,
                  coalesce(CASE WHEN a.status = 'invited' THEN a.response_due END, a.review_due)`,
-      [auth.user.id],
+      [auth.user.id, auth.journalId],
     );
     const open = rows.filter((a) => ['invited', 'accepted', 'in_progress', 'overdue'].includes(a.status));
     return {
@@ -65,17 +65,18 @@ export class DashboardService {
   // Manager's view of everything.
   async editor(auth: AuthContext, role: 'section_editor' | 'editor_in_chief' | 'journal_manager') {
     const journalWide = role !== 'section_editor';
+    // Each statement names the journal itself ($6), where the lint can see it.
     const scope = `($1 OR s.section_id = ANY($2::int[]) OR s.handling_editor_id = $3)
       AND s.stage <> 'incomplete'
       AND s.submitter_id <> $3
-      AND NOT EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id
+      AND NOT EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id AND c.journal_id = s.journal_id
                        AND (c.user_id = $3 OR c.orcid = $4 OR c.email = $5))`;
-    const args = [journalWide, editorSections(auth), auth.user.id, auth.user.orcid, auth.user.email];
+    const args = [journalWide, editorSections(auth), auth.user.id, auth.user.orcid, auth.user.email, auth.journalId];
 
     const { rows: byStage } = await this.db.query<{ section: string; stage: string; n: number }>(
       `SELECT sec.title AS section, s.stage::text AS stage, count(*)::int AS n
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE ${scope} GROUP BY sec.title, sec.sort_order, s.stage ORDER BY sec.sort_order, s.stage`,
+        WHERE s.journal_id = $6 AND ${scope} GROUP BY sec.title, sec.sort_order, s.stage ORDER BY sec.sort_order, s.stage`,
       args,
     );
     const { rows: attention } = await this.db.query(
@@ -90,11 +91,11 @@ export class DashboardService {
               CASE
                 WHEN s.stage IN ('submitted', 'with_editor', 'screening') THEN 'Awaiting screening'
                 WHEN s.stage = 'under_review' AND (SELECT count(*) FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-                     WHERE a.submission_id = s.id AND r.round_number = s.current_round AND a.status = 'submitted') >= $6
+                     WHERE a.submission_id = s.id AND r.round_number = s.current_round AND a.status = 'submitted') >= $7
                   THEN 'Reports in: ready for a decision'
                 WHEN s.stage = 'under_review' AND (SELECT count(*) FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
                      WHERE a.submission_id = s.id AND r.round_number = s.current_round
-                       AND a.status IN ('invited','accepted','in_progress','overdue','submitted')) < $6
+                       AND a.status IN ('invited','accepted','in_progress','overdue','submitted')) < $7
                   THEN 'Needs reviewers'
                 WHEN EXISTS (SELECT 1 FROM review_assignments a WHERE a.submission_id = s.id
                        AND (a.status = 'overdue' OR (a.status = 'invited' AND a.response_due < now())))
@@ -102,10 +103,10 @@ export class DashboardService {
                 WHEN s.stage = 'accepted' THEN 'Accepted: start production'
               END AS reason
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE ${scope} AND s.frozen_at IS NULL
+        WHERE s.journal_id = $6 AND ${scope} AND s.frozen_at IS NULL
           AND s.stage IN ('submitted', 'with_editor', 'screening', 'under_review', 'accepted')
         ORDER BY s.submitted_at`,
-      [...args, await this.settings.number('required_reports', 2)],
+      [...args, await this.settings.number(auth.journalId, 'required_reports', 2)],
     );
     const result: Record<string, unknown> = {
       role,
@@ -118,17 +119,18 @@ export class DashboardService {
         `SELECT i.public_id AS id, i.volume, i.number, i.year, i.status, i.scheduled_for::text,
                 (SELECT count(*)::int FROM articles a JOIN submissions s ON s.id = a.submission_id
                   WHERE a.issue_id = i.id AND a.kind = 'article' AND s.article_type = 'research_article') AS research_articles
-           FROM issues i WHERE i.status <> 'published' ORDER BY i.scheduled_for`,
+           FROM issues i WHERE i.journal_id = $1 AND i.status <> 'published' ORDER BY i.scheduled_for`,
+        [auth.journalId],
       );
       const year = new Date().getUTCFullYear();
       const inHouse = await this.db.one<{ accepted: number; in_house: number }>(
         `SELECT count(*)::int AS accepted, count(*) FILTER (WHERE is_in_house)::int AS in_house
-           FROM submissions WHERE accepted_at IS NOT NULL AND extract(year FROM accepted_at) = $1`,
-        [year],
+           FROM submissions WHERE journal_id = $2 AND accepted_at IS NOT NULL AND extract(year FROM accepted_at) = $1`,
+        [year, auth.journalId],
       );
       result.upcoming_issues = issues;
-      result.minimum_research_articles = await this.settings.number('issue_min_research_articles', 5);
-      result.in_house = { year, ...inHouse, cap_percent: await this.settings.number('in_house_cap_percent', 10) };
+      result.minimum_research_articles = await this.settings.number(auth.journalId, 'issue_min_research_articles', 5);
+      result.in_house = { year, ...inHouse, cap_percent: await this.settings.number(auth.journalId, 'in_house_cap_percent', 10) };
     }
     return result;
   }

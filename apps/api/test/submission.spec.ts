@@ -186,7 +186,7 @@ describe('metadata and contributors', () => {
 describe('files', () => {
   // What "scrubbed" means here is the double-blind rule (D-263); the journal
   // default is single-anonymised (R3), so these tests choose double-blind.
-  const setModel = (m: string) => t.db.query(`UPDATE journal_settings SET value = $1 WHERE key = 'review_model'`, [JSON.stringify(m)]);
+  const setModel = (m: string) => t.db.query(`UPDATE journal_settings SET value = $1 WHERE journal_id = (SELECT id FROM journals WHERE slug = 'jbi') AND key = 'review_model'`, [JSON.stringify(m)]);
   beforeAll(() => setModel('double_blind'));
   afterAll(() => setModel('single_anonymised'));
 
@@ -222,7 +222,7 @@ describe('files', () => {
     expect(row!.metadata_scrubbed_at).not.toBeNull();
     expect(row!.scrub_report.removed_parts).toContain('docProps/core.xml');
     expect(row!.scrub_report.original_sha256).not.toBe(row!.sha256);
-    expect(row!.storage_key).toMatch(new RegExp(`^submissions/${id}/[0-9a-f-]{36}\\.docx$`));
+    expect(row!.storage_key).toMatch(new RegExp(`^journals/${t.jbi}/submissions/${id}/[0-9a-f-]{36}\\.docx$`));
   });
 
   it('stores a .docx with comments but does not mark it scrubbed', async () => {

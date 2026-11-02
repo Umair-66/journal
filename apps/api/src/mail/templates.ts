@@ -18,7 +18,11 @@ export interface TemplateDef {
   body: string;
 }
 
-export const SIGNATURE = '\n\n—\nJournal of Bioscience Integration\nThis mailbox is not monitored.';
+// The journal's own name goes in every message: {{journal}} (the name) and
+// {{journal_short}} (its short code) are supplied by TemplateService for the
+// journal the mail is sent for (Phase 9), as is {{site}} (its domain).
+export const JOURNAL_VARIABLES = ['journal', 'journal_short', 'site'] as const;
+export const SIGNATURE = '\n\n—\n{{journal}}\nThis mailbox is not monitored.';
 
 export const TEMPLATES = {
   verify_email: {
@@ -27,7 +31,7 @@ export const TEMPLATES = {
     variables: ['given_name', 'link'],
     subject: 'Confirm your email address',
     body:
-      'Dear {{given_name}},\n\nPlease confirm your email address to finish setting up your JBI account:\n\n{{link}}\n\n' +
+      'Dear {{given_name}},\n\nPlease confirm your email address to finish setting up your {{journal_short}} account:\n\n{{link}}\n\n' +
       'The link expires in 24 hours. If you did not create an account, ignore this message.',
   },
   password_reset: {
@@ -36,16 +40,16 @@ export const TEMPLATES = {
     variables: ['given_name', 'link'],
     subject: 'Reset your password',
     body:
-      'Dear {{given_name}},\n\nA password reset was requested for your JBI account. To choose a new password, open:\n\n{{link}}\n\n' +
+      'Dear {{given_name}},\n\nA password reset was requested for your {{journal_short}} account. To choose a new password, open:\n\n{{link}}\n\n' +
       'The link expires in 1 hour and works once. If you did not ask for this, ignore this message; your password is unchanged.',
   },
   account_created: {
     kind: 'email',
     description: 'Sent when a Journal Manager creates an account: choose a password.',
     variables: ['given_name', 'link'],
-    subject: 'Your JBI account',
+    subject: 'Your {{journal_short}} account',
     body:
-      'Dear {{given_name}},\n\nAn account has been created for you on the JBI editorial system. To choose a password and sign in, open:\n\n{{link}}\n\n' +
+      'Dear {{given_name}},\n\nAn account has been created for you on the {{journal_short}} editorial system. To choose a password and sign in, open:\n\n{{link}}\n\n' +
       'The link expires in 72 hours and works once.',
   },
   submission_confirmation: {
@@ -54,7 +58,7 @@ export const TEMPLATES = {
     variables: ['given_name', 'reference', 'title', 'link'],
     subject: 'Submission received: {{reference}}',
     body:
-      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" to the Journal of Bioscience Integration. Its reference is {{reference}}; please quote it in any correspondence.\n\n' +
+      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" to {{journal}}. Its reference is {{reference}}; please quote it in any correspondence.\n\n' +
       'The editors will screen it for scope, completeness and similarity, and you will hear from us when a decision is made. You can follow its progress at:\n\n{{link}}',
   },
   co_author_notice: {
@@ -63,8 +67,8 @@ export const TEMPLATES = {
     variables: ['given_name', 'reference', 'title'],
     subject: 'You are listed as an author on {{reference}}',
     body:
-      'Dear {{given_name}},\n\nA manuscript listing you as an author, "{{title}}", has been submitted to the Journal of Bioscience Integration under reference {{reference}}.\n\n' +
-      'If you did not agree to be an author of this work, please tell the journal through the contact details on agriome.org, quoting the reference.',
+      'Dear {{given_name}},\n\nA manuscript listing you as an author, "{{title}}", has been submitted to {{journal}} under reference {{reference}}.\n\n' +
+      'If you did not agree to be an author of this work, please tell the journal through the contact details on {{site}}, quoting the reference.',
   },
   decision_letter: {
     kind: 'email',
@@ -77,9 +81,9 @@ export const TEMPLATES = {
     kind: 'email',
     description: 'Invites a reviewer. Title and abstract only — never the authors.',
     variables: ['given_name', 'title', 'abstract', 'section', 'respond_by', 'review_days', 'link'],
-    subject: 'Invitation to review for JBI: "{{title}}"',
+    subject: 'Invitation to review for {{journal_short}}: "{{title}}"',
     body:
-      'Dear {{given_name}},\n\nThe editors invite you to review the following manuscript for the {{section}} section of the Journal of Bioscience Integration. ' +
+      'Dear {{given_name}},\n\nThe editors invite you to review the following manuscript for the {{section}} section of {{journal}}. ' +
       'Review is double-anonymous: you will not learn who the authors are and they will not learn who you are.\n\n' +
       'Title: {{title}}\n\nAbstract:\n{{abstract}}\n\n' +
       'Please accept or decline by {{respond_by}}. If you accept, the review is due {{review_days}} days later.\n\n' +
@@ -106,14 +110,14 @@ export const TEMPLATES = {
     kind: 'email',
     description: 'Reminder before a review is due.',
     variables: ['given_name', 'title', 'due_date', 'link'],
-    subject: 'Reminder: your review for JBI is due soon',
+    subject: 'Reminder: your review for {{journal_short}} is due soon',
     body: 'Dear {{given_name}},\n\nThis is a reminder about your review of "{{title}}", due on {{due_date}}.\n\nSubmit your report here:\n{{link}}',
   },
   review_overdue: {
     kind: 'email',
     description: 'Reminder after a review was due.',
     variables: ['given_name', 'title', 'due_date', 'link'],
-    subject: 'Overdue: your review for JBI',
+    subject: 'Overdue: your review for {{journal_short}}',
     body: 'Dear {{given_name}},\n\nThis is a reminder about your review of "{{title}}", which was due on {{due_date}}.\n\nSubmit your report here:\n{{link}}',
   },
   review_cancelled: {
@@ -167,8 +171,25 @@ export const TEMPLATES = {
     kind: 'email',
     description: 'Alert to the Editor-in-Chief and Journal Managers: a failed deposit, or a published article that no longer passes the publish gate.',
     variables: ['event', 'detail', 'link'],
-    subject: 'JBI compliance alert: {{event}}',
+    subject: '{{journal_short}} compliance alert: {{event}}',
     body: '{{event}}.\n\n{{detail}}\n\nCheck the compliance page:\n{{link}}',
+  },
+  // Phase 9: the platform's messages to a journal's owner.
+  journal_welcome: {
+    kind: 'email',
+    description: 'To a new journal’s owner: the journal exists, in trial; finish setting it up.',
+    variables: ['given_name', 'link', 'trial_days', 'admin'],
+    subject: '{{journal}} is ready to set up',
+    body:
+      'Dear {{given_name}},\n\n{{journal}} has been created, with a free trial of {{trial_days}} days. To sign in and set it up, open:\n\n{{link}}\n\n' +
+      'Its administration pages are at {{admin}}. A checklist there shows what is left: the ISSN, the editorial board, the policies and the journal’s own domain.',
+  },
+  billing_notice: {
+    kind: 'email',
+    description: 'To a journal’s owner about its subscription: a payment failed, the journal was suspended or reinstated.',
+    variables: ['given_name', 'event', 'detail', 'link'],
+    subject: '{{journal}}: {{event}}',
+    body: 'Dear {{given_name}},\n\n{{event}}.\n\n{{detail}}\n\nThe journal’s plan and invoices:\n{{link}}',
   },
   letter_desk_reject: {
     kind: 'letter',
@@ -176,7 +197,7 @@ export const TEMPLATES = {
     variables: ['given_name', 'title', 'reference'],
     subject: '',
     body:
-      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" ({{reference}}) to the Journal of Bioscience Integration.\n\n' +
+      'Dear {{given_name}},\n\nThank you for submitting "{{title}}" ({{reference}}) to {{journal}}.\n\n' +
       'After editorial screening we have decided not to send this manuscript for peer review. ' +
       "[State the reason: outside the journal's scope / does not meet the article-type requirements / similarity above the journal's threshold / incomplete submission.]\n\n" +
       'This decision is final for this version of the manuscript. We are grateful for your interest in the journal.\n\nYours sincerely,\nThe Editors',
@@ -187,7 +208,7 @@ export const TEMPLATES = {
     variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
     subject: '',
     body:
-      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nWe are pleased to tell you that your manuscript has been accepted for publication in the Journal of Bioscience Integration.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nWe are pleased to tell you that your manuscript has been accepted for publication in {{journal}}.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
   },
   letter_minor_revision: {
     kind: 'letter',
@@ -213,7 +234,7 @@ export const TEMPLATES = {
     variables: ['given_name', 'title', 'reference', 'reviewer_comments'],
     subject: '',
     body:
-      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nAfter peer review we have decided not to publish your manuscript in the Journal of Bioscience Integration. ' +
+      'Dear {{given_name}},\n\nRe: "{{title}}" ({{reference}})\n\nAfter peer review we have decided not to publish your manuscript in {{journal}}. ' +
       'The reviewers’ comments are below; we hope you find them useful.\n\n{{reviewer_comments}}\n\nYours sincerely,\nThe Editors',
   },
 } satisfies Record<string, TemplateDef>;

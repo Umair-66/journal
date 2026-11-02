@@ -14,6 +14,8 @@ export const ROLE_NAMES = [
   'copyeditor',
   'layout_editor',
   'proofreader',
+  // Phase 9: the platform owner, held on no journal.
+  'platform_admin',
 ] as const;
 export const roleNameSchema = z.enum(ROLE_NAMES);
 export type RoleName = z.infer<typeof roleNameSchema>;
@@ -31,6 +33,7 @@ export const MFA_REQUIRED_ROLES = [
   'copyeditor',
   'layout_editor',
   'proofreader',
+  'platform_admin',
 ] as const satisfies readonly RoleName[];
 
 // Roles that make a submission "in-house" (F17, HEC 10% cap).

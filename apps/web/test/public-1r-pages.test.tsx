@@ -13,6 +13,7 @@ vi.mock('next/navigation', async (original) => ({
 // Phase 1R.4 public features, rendered server-side as crawlers see them.
 
 const site: SiteInfo = {
+  journal: { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI' },
   issn_online: '0000-0000',
   issn_print: '0000-0000',
   publisher_name: '[Publisher name]',
@@ -62,6 +63,7 @@ let routes: Record<string, unknown>;
 beforeEach(() => {
   routes = {
     '/public/site': site,
+    '/public/journal': { slug: 'jbi', name: 'Journal of Bioscience Integration', short_code: 'JBI', status: 'active', article_url: 'http://web.test/articles/{slug}' },
     '/public/articles/jbi.v1i2.3': article,
     '/public/announcements': [{ id: 'n1', title: 'Call for papers', body_markdown: 'Submit by **March**.', published_on: '2026-10-01' }],
     '/public/board-members': [

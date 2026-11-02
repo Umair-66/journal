@@ -19,6 +19,8 @@ export const RATE_LIMITS = {
   upload: { ttl: 60 * 60_000, limit: 20 },
   // The public contact form (Phase 1R).
   contact: { ttl: 60 * 60_000, limit: 5 },
+  // A new journal from /start (Phase 9).
+  signup: { ttl: 60 * 60_000, limit: 5 },
 } as const;
 export type RateLimitName = keyof typeof RATE_LIMITS;
 

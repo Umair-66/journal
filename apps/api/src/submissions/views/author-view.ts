@@ -98,13 +98,13 @@ export class AuthorViewService {
 
   async build(s: SubmissionRow, missing: string[]): Promise<AuthorSubmissionView> {
     const section = await this.db.one<{ id: number; title: string }>(
-      'SELECT id, title FROM sections WHERE id = $1',
-      [s.section_id],
+      'SELECT id, title FROM sections WHERE id = $1 AND journal_id = $2',
+      [s.section_id, s.journal_id],
     );
     const { rows: contributors } = await this.db.query<ContributorView>(
       `SELECT given_name, family_name, email, affiliation, country, orcid, is_corresponding
-         FROM contributors WHERE submission_id = $1 ORDER BY sort_order`,
-      [s.id],
+         FROM contributors WHERE submission_id = $1 AND journal_id = $2 ORDER BY sort_order`,
+      [s.id, s.journal_id],
     );
     const { rows: decisions } = await this.db.query<{
       round_number: number;
@@ -114,9 +114,9 @@ export class AuthorViewService {
     }>(
       `SELECT r.round_number, d.decision, d.letter_to_author, d.decided_at
          FROM editorial_decisions d JOIN submission_rounds r ON r.id = d.round_id
-        WHERE d.submission_id = $1 AND d.decision <> 'send_to_review'
+        WHERE d.submission_id = $1 AND d.journal_id = $2 AND d.decision <> 'send_to_review'
         ORDER BY d.decided_at`,
-      [s.id],
+      [s.id, s.journal_id],
     );
     const { rows: reviews } = await this.db.query<{ round_number: number; n: string; author_comments: string; assignment_id: string }>(
       `SELECT r.round_number,
@@ -125,12 +125,12 @@ export class AuthorViewService {
          FROM review_reports rep
          JOIN review_assignments a ON a.id = rep.assignment_id
          JOIN submission_rounds r ON r.id = a.round_id
-        WHERE a.submission_id = $1
+        WHERE a.submission_id = $1 AND a.journal_id = $2
           AND EXISTS (SELECT 1 FROM editorial_decisions d
                        WHERE d.round_id = r.id
                          AND d.decision IN ('accept', 'minor_revision', 'major_revision', 'reject'))
         ORDER BY r.round_number, n`,
-      [s.id],
+      [s.id, s.journal_id],
     );
 
     const { rows: production } = await this.db.query<{
@@ -141,19 +141,19 @@ export class AuthorViewService {
       `SELECT p.public_id AS id, p.stage, p.version, f.public_id AS file_id, f.original_name AS file_name, p.uploaded_at,
               p.note, p.author_response, p.author_comment, p.editor_signed_off_at
          FROM production_rounds p JOIN submission_files f ON f.id = p.file_id
-        WHERE p.submission_id = $1 ORDER BY p.stage, p.version`,
-      [s.id],
+        WHERE p.submission_id = $1 AND p.journal_id = $2 ORDER BY p.stage, p.version`,
+      [s.id, s.journal_id],
     );
     const article = await this.db.one<{ doi: string | null; slug: string; published_at: Date | null }>(
-      'SELECT doi, slug, published_at FROM articles WHERE submission_id = $1',
-      [s.id],
+      'SELECT doi, slug, published_at FROM articles WHERE submission_id = $1 AND journal_id = $2',
+      [s.id, s.journal_id],
     );
-    const attachments = await this.releasedAttachments(s.id);
+    const attachments = await this.releasedAttachments(s.journal_id, s.id);
     const { rows: events } = await this.db.query<{ occurred_at: Date; action: string }>(
       `SELECT occurred_at, action FROM audit_events
-        WHERE subject_type = 'submission' AND subject_id = $1 AND action = ANY($2::text[])
+        WHERE journal_id = $3 AND subject_type = 'submission' AND subject_id = $1 AND action = ANY($2::text[])
         ORDER BY id`,
-      [s.id, Object.keys(TIMELINE_EVENTS)],
+      [s.id, Object.keys(TIMELINE_EVENTS), s.journal_id],
     );
     const timeline = events.map((e) => ({ at: e.occurred_at.toISOString(), event: TIMELINE_EVENTS[e.action]! }));
     if (article?.published_at && !events.some((e) => e.action === 'production.published_online_first')) {
@@ -183,7 +183,7 @@ export class AuthorViewService {
         biosafety_approval: s.biosafety_approval,
         ai_disclosure: s.ai_disclosure,
       },
-      files: (await this.files.list(s.id)).filter((f) => f.kind !== 'review_attachment').map(toFileView),
+      files: (await this.files.list(s.journal_id, s.id)).filter((f) => f.kind !== 'review_attachment').map(toFileView),
       missing,
       decisions: decisions.map((d) => ({
         round_number: d.round_number,
@@ -223,7 +223,7 @@ export class AuthorViewService {
   // of identifying properties, and from a round whose reviews are released
   // (it has a post-review decision). Named neutrally, numbered as the
   // comments are.
-  async releasedAttachments(submissionId: string): Promise<(ReleasedAttachment & { assignment_id: string })[]> {
+  async releasedAttachments(journalId: string, submissionId: string): Promise<(ReleasedAttachment & { assignment_id: string })[]> {
     const { rows } = await this.db.query<{
       assignment_id: string; file_id: string; public_id: string; original_name: string; round_number: number; n: string;
       forwarded: boolean; scrubbed: boolean;
@@ -236,12 +236,12 @@ export class AuthorViewService {
            JOIN review_assignments a ON a.id = rep.assignment_id
            JOIN submission_rounds r ON r.id = a.round_id
            LEFT JOIN submission_files f ON f.id = a.attachment_file_id
-          WHERE a.submission_id = $1
+          WHERE a.submission_id = $1 AND a.journal_id = $2
             AND EXISTS (SELECT 1 FROM editorial_decisions d
                          WHERE d.round_id = r.id
                            AND d.decision IN ('accept', 'minor_revision', 'major_revision', 'reject'))
        ) x WHERE x.file_id IS NOT NULL AND x.forwarded AND x.scrubbed`,
-      [submissionId],
+      [submissionId, journalId],
     );
     return rows.map((r) => {
       const extension = r.original_name.includes('.') ? r.original_name.split('.').pop()!.toLowerCase() : 'bin';

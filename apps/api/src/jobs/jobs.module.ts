@@ -13,6 +13,8 @@ import { ComplianceModule } from '../compliance/compliance.module';
 import { ComplianceService } from '../compliance/compliance.service';
 import { API_ENV } from '../config';
 import { DepositsService } from '../deposits/deposits.service';
+import { BillingModule } from '../platform/billing.module';
+import { BillingService } from '../platform/billing.service';
 import { IssueCountdownService } from './issue-countdown.service';
 import { RemindersService } from './reminders.service';
 
@@ -26,6 +28,10 @@ const HOUR = 60 * 60 * 1000;
 //                            resolution checks and preservation retries
 //   compliance       nightly every published article re-checked against the
 //                            full publish gate; alerts on drift
+//   billing          hourly  trials ended and failed payments past their
+//                            grace period suspend the journal (Phase 9)
+// Each job runs for every open journal (trial or active) in turn, and takes
+// the journal's id as a parameter (Phase 9).
 // Disabled with JOBS_ENABLED=false (tests, and machines without Redis).
 @Injectable()
 export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -40,16 +46,18 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
     private readonly countdown: IssueCountdownService,
     private readonly deposits: DepositsService,
     private readonly compliance: ComplianceService,
+    private readonly billing: BillingService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     if (!this.env.JOBS_ENABLED) return;
     this.connection = new IORedis(this.env.REDIS_URL, { maxRetriesPerRequest: null });
-    await this.schedule('reminders', 'hourly-sweep', HOUR, () => this.reminders.run(new Date()));
-    await this.schedule('issue-countdown', 'daily-check', 24 * HOUR, () => this.countdown.run(new Date()));
-    await this.schedule('deposits', 'deposit-sweep', 10 * 60 * 1000, () => this.deposits.runDue(new Date()));
-    await this.schedule('compliance', 'nightly-recheck', 24 * HOUR, () => this.compliance.nightly(new Date()));
-    this.logger.log('jobs started: reminders (hourly), issue countdown (daily), deposits (10 min), compliance (nightly)');
+    await this.schedule('reminders', 'hourly-sweep', HOUR, () => this.reminders.runAll(new Date()));
+    await this.schedule('issue-countdown', 'daily-check', 24 * HOUR, () => this.countdown.runAll(new Date()));
+    await this.schedule('deposits', 'deposit-sweep', 10 * 60 * 1000, () => this.deposits.runAllDue(new Date()));
+    await this.schedule('compliance', 'nightly-recheck', 24 * HOUR, () => this.compliance.nightlyAll(new Date()));
+    await this.schedule('billing', 'hourly-billing', HOUR, () => this.billing.sweep(new Date()));
+    this.logger.log('jobs started: reminders (hourly), issue countdown (daily), deposits (10 min), compliance (nightly), billing (hourly)');
   }
 
   private async schedule(name: string, id: string, every: number, run: () => Promise<unknown>) {
@@ -69,7 +77,7 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
 }
 
 @Module({
-  imports: [ComplianceModule],
+  imports: [ComplianceModule, BillingModule],
   providers: [RemindersService, IssueCountdownService, ReminderScheduler],
   exports: [RemindersService, IssueCountdownService],
 })

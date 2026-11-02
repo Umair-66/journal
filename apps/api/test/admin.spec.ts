@@ -278,7 +278,7 @@ describe('submissions', () => {
 
   it('will not make an author the handling editor', async () => {
     const w = await editorialWorld(t);
-    await t.db.query(`INSERT INTO user_roles (user_id, role) VALUES ($1, 'editor_in_chief')`, [w.author.id]);
+    await t.db.query(`INSERT INTO user_roles (journal_id, user_id, role) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'editor_in_chief')`, [w.author.id]);
     await admin.post(`/admin/submissions/${w.id}/reassign`).send({ handling_editor_id: w.author.id, justification: WHY }).expect(422);
   });
 

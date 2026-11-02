@@ -17,6 +17,7 @@ export class AdminAudit {
   ): Promise<void> {
     return this.audit.record(
       {
+        journalId: auth.journalId,
         actorId: auth.user.id,
         actorRole: actingRole(auth, ROLE_ADMIN_ROLES),
         action: e.action,

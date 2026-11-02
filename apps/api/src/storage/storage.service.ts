@@ -6,6 +6,12 @@ import { API_ENV } from '../config';
 
 export const OBJECT_STORAGE = Symbol('OBJECT_STORAGE');
 
+// Every object a journal stores lives under its own prefix (Phase 9):
+// journals/<journal_id>/submissions/…, journals/<journal_id>/galleys/…
+export function journalKey(journalId: string, path: string): string {
+  return `journals/${journalId}/${path.replace(/^\/+/, '')}`;
+}
+
 // Signed download URLs for private files live for 15 minutes.
 export const SIGNED_URL_TTL_SECONDS = 15 * 60;
 

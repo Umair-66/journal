@@ -6,6 +6,12 @@
 //     --password 'a long passphrase' --given Uzair --family Example \
 //     --orcid 0000-0002-1825-0097 --affiliation 'JBI' --country PK \
 //     --role journal_manager [--role section_editor --section agricultural-plant-sciences]
+//     [--journal jbi]
+//
+// Roles are held on one journal (Phase 9): --journal names it by slug, else
+// DEFAULT_JOURNAL, else jbi. platform_admin is held on no journal:
+//
+//   pnpm --filter @jbi/api user:create --email owner@example.org … --role platform_admin
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { orcidSchema, PASSWORD_MIN_LENGTH, roleNameSchema } from '@jbi/shared';
@@ -26,6 +32,7 @@ async function main(): Promise<void> {
       role: { type: 'string', multiple: true, default: [] },
       section: { type: 'string' },
       interests: { type: 'string' },
+      journal: { type: 'string' },
     },
   });
 
@@ -66,10 +73,15 @@ async function main(): Promise<void> {
       console.log(`created ${email} (${user.id})`);
     }
 
+    const slug = values.journal ?? (process.env.DEFAULT_JOURNAL || 'jbi');
+    const journal = (await client.query<{ id: string }>('SELECT id FROM journals WHERE slug = $1', [slug])).rows[0];
+    if (!journal && roles.some((r) => r !== 'platform_admin')) throw new Error(`No journal with slug "${slug}"`);
+
     let sectionId: number | null = null;
     if (values.section) {
-      const row = (await client.query<{ id: number }>('SELECT id FROM sections WHERE slug = $1', [values.section]))
-        .rows[0];
+      const row = (
+        await client.query<{ id: number }>('SELECT id FROM sections WHERE slug = $1 AND journal_id = $2', [values.section, journal?.id ?? null])
+      ).rows[0];
       if (!row) throw new Error(`No section with slug "${values.section}"`);
       sectionId = row.id;
     }
@@ -77,17 +89,18 @@ async function main(): Promise<void> {
     for (const role of roles) {
       const scope = role === 'section_editor' ? sectionId : null;
       if (role === 'section_editor' && scope === null) throw new Error('section_editor needs --section <slug>');
+      const journalId = role === 'platform_admin' ? null : journal!.id;
       const result = await client.query(
-        'INSERT INTO user_roles (user_id, role, section_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [user.id, role, scope],
+        'INSERT INTO user_roles (journal_id, user_id, role, section_id) VALUES ($4, $1, $2, $3) ON CONFLICT DO NOTHING',
+        [user.id, role, scope, journalId],
       );
       if (result.rowCount) {
         await client.query(
-          `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, payload)
-           VALUES (NULL, 'role.granted', 'user', $1, $2)`,
-          [user.id, JSON.stringify({ role, section_id: scope, via: 'cli' })],
+          `INSERT INTO audit_events (journal_id, actor_id, action, subject_type, subject_id, payload)
+           VALUES ($3, NULL, $4, 'user', $1, $2)`,
+          [user.id, JSON.stringify({ role, section_id: scope, via: 'cli' }), journalId, journalId ? 'role.granted' : 'platform.role_granted'],
         );
-        console.log(`granted ${role}${scope ? ` (section ${values.section})` : ''}`);
+        console.log(`granted ${role}${scope ? ` (section ${values.section})` : ''}${journalId ? ` on ${slug}` : ''}`);
       }
     }
     await client.query('COMMIT');

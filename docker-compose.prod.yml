@@ -4,8 +4,9 @@
 #
 # Caddy is the only service with published ports. It terminates TLS for
 # SITE_DOMAIN (web, /api, /oai) and FILES_DOMAIN (object storage: public
-# galleys, and signed links to private files). Every value comes from
-# .env.production on the server, which is never committed.
+# galleys, and signed links to private files), and — Phase 9 — on demand
+# for every journal's domain, each one approved by the api first. Every
+# value comes from .env.production on the server, which is never committed.
 
 name: jbi
 
@@ -29,6 +30,7 @@ services:
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN}
       FILES_DOMAIN: ${FILES_DOMAIN}
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro

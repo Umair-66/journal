@@ -279,7 +279,7 @@ describe('conflict of interest on assignment', () => {
   it('blocks an author of the manuscript, and anyone without the reviewer role', async () => {
     const w = await editorialWorld(t);
     await sendToReview(w.editorAgent, w.id);
-    await t.db.query(`INSERT INTO user_roles (user_id, role) VALUES ($1, 'reviewer')`, [w.author.id]);
+    await t.db.query(`INSERT INTO user_roles (journal_id, user_id, role) VALUES ((SELECT id FROM journals WHERE slug = 'jbi'), $1, 'reviewer')`, [w.author.id]);
     const self = await w.editorAgent
       .post(`/editorial/submissions/${w.id}/assignments`)
       .send({ reviewer_id: w.author.id })
@@ -425,19 +425,19 @@ describe('reminder scheduler', () => {
     const { w, r, row, reminders } = await setup();
     const at = (days: number) => new Date(row.invited_at.getTime() + days * DAY);
 
-    await reminders.run(at(1));
+    await reminders.run(t.jbi, at(1));
     expect(subjects(r.user.email).filter((s) => s.startsWith('Reminder'))).toHaveLength(0);
 
-    await reminders.run(at(5.5));
-    await reminders.run(at(5.6));
+    await reminders.run(t.jbi, at(5.5));
+    await reminders.run(t.jbi, at(5.6));
     expect(subjects(r.user.email).filter((s) => s.startsWith('Reminder: review invitation'))).toHaveLength(1);
 
-    await reminders.run(at(8));
-    await reminders.run(at(9));
+    await reminders.run(t.jbi, at(8));
+    await reminders.run(t.jbi, at(9));
     expect(subjects(r.user.email).filter((s) => s.startsWith('Overdue: please respond'))).toHaveLength(1);
 
-    await reminders.run(at(10.5));
-    await reminders.run(at(12));
+    await reminders.run(t.jbi, at(10.5));
+    await reminders.run(t.jbi, at(12));
     expect(subjects(w.editor.email).filter((s) => s.includes(w.reference) && s.includes('has not responded'))).toHaveLength(1);
     expect(await auditActions(t.db, w.id)).toEqual(
       expect.arrayContaining(['review.reminder_sent', 'review.escalated']),
@@ -451,19 +451,19 @@ describe('reminder scheduler', () => {
       .review_due;
     const at = (days: number) => new Date(due.getTime() + days * DAY);
 
-    await reminders.run(at(-10));
+    await reminders.run(t.jbi, at(-10));
     expect(subjects(r.user.email).filter((s) => s.includes('due soon'))).toHaveLength(0);
-    await reminders.run(at(-2));
-    await reminders.run(at(-1));
+    await reminders.run(t.jbi, at(-2));
+    await reminders.run(t.jbi, at(-1));
     expect(subjects(r.user.email).filter((s) => s.includes('due soon'))).toHaveLength(1);
 
     // The sweep is journal-wide; assert on this assignment only.
-    await reminders.run(at(1));
+    await reminders.run(t.jbi, at(1));
     expect((await r.agent.get(`/reviewer/assignments/${id}`)).body.status).toBe('overdue');
     expect(subjects(r.user.email).filter((s) => s.startsWith('Overdue: your review'))).toHaveLength(1);
 
-    await reminders.run(at(8));
-    await reminders.run(at(9));
+    await reminders.run(t.jbi, at(8));
+    await reminders.run(t.jbi, at(9));
     expect(subjects(w.editor.email).filter((s) => s.includes(w.reference) && s.includes('more than a week overdue'))).toHaveLength(1);
   });
 
@@ -471,7 +471,7 @@ describe('reminder scheduler', () => {
     const { w, r, id, row, reminders } = await setup();
     await w.editorAgent.post(`/editorial/assignments/${id}/cancel`).send({}).expect(204);
     const before = t.mail.to(r.user.email).length;
-    await reminders.run(new Date(row.invited_at.getTime() + 30 * DAY));
+    await reminders.run(t.jbi, new Date(row.invited_at.getTime() + 30 * DAY));
     expect(t.mail.to(r.user.email).length).toBe(before);
   });
 });

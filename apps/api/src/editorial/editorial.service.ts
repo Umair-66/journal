@@ -53,10 +53,10 @@ export class EditorialService {
     private readonly reviewers: ReviewersService,
   ) {}
 
-  async thresholds(q?: Queryable) {
+  async thresholds(journalId: string, q?: Queryable) {
     return {
-      total: await this.settings.number('similarity_total_max', 19, q),
-      maxSource: await this.settings.number('similarity_source_max', 5, q),
+      total: await this.settings.number(journalId, 'similarity_total_max', 19, q),
+      maxSource: await this.settings.number(journalId, 'similarity_source_max', 5, q),
     };
   }
 
@@ -78,13 +78,13 @@ export class EditorialService {
                 WHERE a.submission_id = s.id AND r.round_number = s.current_round
                   AND a.status = 'submitted') AS submitted_reviews
          FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE s.stage = ANY($1::submission_stage[])
+        WHERE s.journal_id = $7 AND s.stage = ANY($1::submission_stage[])
           AND ($2 OR s.section_id = ANY($3::int[]) OR s.handling_editor_id = $4)
           AND s.submitter_id <> $4
           AND NOT EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id
                            AND (c.user_id = $4 OR c.orcid = $5 OR c.email = $6))
         ORDER BY s.submitted_at`,
-      [stages, journalWide, editorSections(auth), auth.user.id, auth.user.orcid, auth.user.email],
+      [stages, journalWide, editorSections(auth), auth.user.id, auth.user.orcid, auth.user.email, auth.journalId],
     );
     return rows;
   }
@@ -102,8 +102,8 @@ export class EditorialService {
         `UPDATE submissions
             SET similarity_total = $2, similarity_max_source = $3, similarity_checked_at = now(),
                 stage = CASE WHEN stage IN ('submitted', 'with_editor') THEN 'screening'::submission_stage ELSE stage END
-          WHERE id = $1`,
-        [s.id, body.total, body.max_source],
+          WHERE id = $1 AND journal_id = $4`,
+        [s.id, body.total, body.max_source, auth.journalId],
       );
       await this.record(auth, s.id, 'screening.similarity_recorded', { ...body, round: s.current_round }, q);
     });
@@ -115,19 +115,20 @@ export class EditorialService {
       this.access.assertWritable(s);
       assertCanDeskReject(s.stage);
       await q.query(
-        `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
-         VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3, 'desk_reject', $4)`,
-        [s.id, s.current_round, auth.user.id, body.letter_to_author],
+        `INSERT INTO editorial_decisions (journal_id, submission_id, round_id, decided_by, decision, letter_to_author)
+         VALUES ($5, $1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2 AND journal_id = $5),
+                 $3, 'desk_reject', $4)`,
+        [s.id, s.current_round, auth.user.id, body.letter_to_author, auth.journalId],
       );
       await q.query(
         `UPDATE submissions SET stage = 'desk_rejected', closed_at = now(),
                 first_decision_at = coalesce(first_decision_at, now())
-          WHERE id = $1`,
-        [s.id],
+          WHERE id = $1 AND journal_id = $2`,
+        [s.id, auth.journalId],
       );
       await q.query(
-        `UPDATE submission_rounds SET closed_at = now() WHERE submission_id = $1 AND round_number = $2`,
-        [s.id, s.current_round],
+        `UPDATE submission_rounds SET closed_at = now() WHERE submission_id = $1 AND round_number = $2 AND journal_id = $3`,
+        [s.id, s.current_round, auth.journalId],
       );
       await this.record(auth, s.id, 'decision.desk_reject', {}, q);
       return s;
@@ -144,17 +145,18 @@ export class EditorialService {
         similarityTotal: s.similarity_total === null ? null : Number(s.similarity_total),
         similarityMaxSource: s.similarity_max_source === null ? null : Number(s.similarity_max_source),
         hasReleasableManuscript: await this.hasReleasableManuscript(s, q),
-        thresholds: await this.thresholds(q),
+        thresholds: await this.thresholds(auth.journalId, q),
       });
       await q.query(
-        `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author)
-         VALUES ($1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2), $3,
+        `INSERT INTO editorial_decisions (journal_id, submission_id, round_id, decided_by, decision, letter_to_author)
+         VALUES ($4, $1, (SELECT id FROM submission_rounds WHERE submission_id = $1 AND round_number = $2 AND journal_id = $4), $3,
                  'send_to_review', '')`,
-        [s.id, s.current_round, auth.user.id],
+        [s.id, s.current_round, auth.user.id, auth.journalId],
       );
       await q.query(
-        `UPDATE submissions SET stage = 'under_review', handling_editor_id = coalesce(handling_editor_id, $2) WHERE id = $1`,
-        [s.id, auth.user.id],
+        `UPDATE submissions SET stage = 'under_review', handling_editor_id = coalesce(handling_editor_id, $2)
+          WHERE id = $1 AND journal_id = $3`,
+        [s.id, auth.user.id, auth.journalId],
       );
       await this.record(auth, s.id, 'decision.send_to_review', {}, q);
     });
@@ -163,9 +165,9 @@ export class EditorialService {
   private async hasReleasableManuscript(s: SubmissionRow, q: Queryable): Promise<boolean> {
     const row = await this.db.one(
       `SELECT 1 FROM submission_files f JOIN submission_rounds r ON r.id = f.round_id
-        WHERE f.submission_id = $1 AND r.round_number = $2
+        WHERE f.submission_id = $1 AND f.journal_id = $3 AND r.round_number = $2
           AND f.kind IN ('manuscript_anonymised', 'revision', 'revised_clean') AND f.metadata_scrubbed_at IS NOT NULL`,
-      [s.id, s.current_round],
+      [s.id, s.current_round, s.journal_id],
       q,
     );
     return row !== undefined;
@@ -177,15 +179,15 @@ export class EditorialService {
     await this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q);
       this.access.assertWritable(s);
-      const file = await this.files.byPublicId(s.id, fileId, q);
+      const file = await this.files.byPublicId(auth.journalId, s.id, fileId, q);
       if (file.kind === 'title_page') throw new ConflictException('The title page is never released to reviewers');
       if (file.metadata_scrubbed_at) throw new ConflictException('This file is already cleared');
       await q.query(
         `UPDATE submission_files
             SET metadata_scrubbed_at = now(),
                 scrub_report = coalesce(scrub_report, '{}'::jsonb) || $2::jsonb
-          WHERE id = $1`,
-        [file.id, JSON.stringify({ cleared_by: auth.user.id, cleared_note: body.note, cleared_manually: true })],
+          WHERE id = $1 AND journal_id = $3`,
+        [file.id, JSON.stringify({ cleared_by: auth.user.id, cleared_note: body.note, cleared_manually: true }), auth.journalId],
       );
       await this.record(auth, s.id, 'file.cleared_for_review', { file_id: fileId, kind: file.kind, note: body.note }, q);
     });
@@ -193,7 +195,7 @@ export class EditorialService {
 
   async fileUrl(auth: AuthContext, id: string, fileId: string) {
     const s = await this.access.asEditor(auth, id);
-    return this.files.signedUrl(await this.files.byPublicId(s.id, fileId));
+    return this.files.signedUrl(await this.files.byPublicId(auth.journalId, s.id, fileId));
   }
 
   // ------------------------------------------------ handling editor
@@ -211,10 +213,10 @@ export class EditorialService {
       const editor = await this.db.one(
         `SELECT 1 FROM users u
           WHERE u.id = $1 AND u.is_active
-            AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id
+            AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.journal_id = $3
                          AND (r.role IN ('editor_in_chief', 'journal_manager')
                               OR (r.role = 'section_editor' AND r.section_id = $2)))`,
-        [editorId, s.section_id],
+        [editorId, s.section_id, auth.journalId],
         q,
       );
       if (!editor) {
@@ -222,11 +224,11 @@ export class EditorialService {
       }
       const author = await this.db.one(
         `SELECT 1 FROM submissions s, users u
-          WHERE s.id = $1 AND u.id = $2
+          WHERE s.id = $1 AND s.journal_id = $3 AND u.id = $2
             AND (s.submitter_id = u.id
                  OR EXISTS (SELECT 1 FROM contributors c WHERE c.submission_id = s.id
                              AND (c.user_id = u.id OR c.orcid = u.orcid OR c.email = u.email)))`,
-        [s.id, editorId],
+        [s.id, editorId, auth.journalId],
         q,
       );
       if (author) throw new UnprocessableEntityException('That editor is an author of this submission');
@@ -234,8 +236,8 @@ export class EditorialService {
         `UPDATE submissions
             SET handling_editor_id = $2,
                 stage = CASE WHEN stage = 'submitted' THEN 'with_editor'::submission_stage ELSE stage END
-          WHERE id = $1`,
-        [s.id, editorId],
+          WHERE id = $1 AND journal_id = $3`,
+        [s.id, editorId, auth.journalId],
       );
       await this.record(
         auth,
@@ -247,14 +249,16 @@ export class EditorialService {
       return { s, previous: s.handling_editor_id };
     });
     if (editorId !== auth.user.id && editorId !== previous) {
+      const link = await this.notify.link(auth.journalId, `/editorial/submissions/${s.id}`);
       await this.notify.user(
+        auth.journalId,
         editorId,
         'editor_notice',
         () => ({
           reference: s.reference ?? '',
           event: 'You are the handling editor',
           detail: s.title,
-          link: this.notify.link(`/editorial/submissions/${s.id}`),
+          link,
         }),
         { submissionId: s.id },
       );
@@ -270,20 +274,20 @@ export class EditorialService {
     return this.db.tx(async (q) => {
       const s = await this.access.asEditor(auth, id, q);
       const { rows } = await q.query<{ public_id: string }>(
-        'INSERT INTO submission_notes (submission_id, author_id, body) VALUES ($1, $2, $3) RETURNING public_id',
-        [s.id, auth.user.id, body.body],
+        'INSERT INTO submission_notes (journal_id, submission_id, author_id, body) VALUES ($4, $1, $2, $3) RETURNING public_id',
+        [s.id, auth.user.id, body.body, auth.journalId],
       );
       await this.record(auth, s.id, 'note.added', { note_id: rows[0]!.public_id }, q);
       return { id: rows[0]!.public_id };
     });
   }
 
-  async notes(submissionId: string) {
+  async notes(journalId: string, submissionId: string) {
     const { rows } = await this.db.query(
       `SELECT n.public_id AS id, n.body, n.created_at, u.given_name || ' ' || u.family_name AS author
          FROM submission_notes n JOIN users u ON u.id = n.author_id
-        WHERE n.submission_id = $1 ORDER BY n.created_at, n.id`,
-      [submissionId],
+        WHERE n.submission_id = $1 AND n.journal_id = $2 ORDER BY n.created_at, n.id`,
+      [submissionId, journalId],
     );
     return rows;
   }
@@ -299,13 +303,16 @@ export class EditorialService {
       if (!a.attachment_file_id) throw new NotFoundException('This review has no attachment');
       if (a.status !== 'submitted') throw new ConflictException('The report has not been submitted');
       if (a.attachment_forwarded_at) throw new ConflictException('The attachment has already been forwarded');
-      const file = await this.files.byId(a.attachment_file_id, q);
+      const file = await this.files.byId(auth.journalId, a.attachment_file_id, q);
       if (!file.metadata_scrubbed_at) {
         throw new UnprocessableEntityException(
           'The attachment may still carry the reviewer’s name (comments, tracked changes or PDF properties). Check it and clear it first.',
         );
       }
-      await q.query('UPDATE review_assignments SET attachment_forwarded_at = now() WHERE id = $1', [a.id]);
+      await q.query('UPDATE review_assignments SET attachment_forwarded_at = now() WHERE id = $1 AND journal_id = $2', [
+        a.id,
+        auth.journalId,
+      ]);
       await this.record(auth, a.submission_id, 'review.attachment_forwarded', { assignment_id: a.public_id, file_id: file.public_id }, q);
     });
   }
@@ -323,8 +330,8 @@ export class EditorialService {
         `SELECT r.id, r.opened_at,
                 (SELECT count(*)::int FROM review_assignments a
                   WHERE a.round_id = r.id AND a.status = 'submitted') AS reports
-           FROM submission_rounds r WHERE r.submission_id = $1 AND r.round_number = $2`,
-        [s.id, s.current_round],
+           FROM submission_rounds r WHERE r.submission_id = $1 AND r.round_number = $2 AND r.journal_id = $3`,
+        [s.id, s.current_round, auth.journalId],
         q,
       );
       assertCanDecide({
@@ -335,18 +342,18 @@ export class EditorialService {
           s.similarity_checked_at !== null && round !== undefined && s.similarity_checked_at >= round.opened_at,
         similarityTotal: s.similarity_total === null ? null : Number(s.similarity_total),
         similarityMaxSource: s.similarity_max_source === null ? null : Number(s.similarity_max_source),
-        thresholds: await this.thresholds(q),
-        requiredReports: await this.settings.number('required_reports', 2, q),
+        thresholds: await this.thresholds(auth.journalId, q),
+        requiredReports: await this.settings.number(auth.journalId, 'required_reports', 2, q),
       });
       // HEC: in-house articles at most 10% of the year's acceptances.
       if (body.decision === 'accept' && s.is_in_house) {
-        await this.publication.assertInHouseCap(await this.publication.journalYear(q), q);
+        await this.publication.assertInHouseCap(auth.journalId, await this.publication.journalYear(q), q);
       }
 
       await q.query(
-        `INSERT INTO editorial_decisions (submission_id, round_id, decided_by, decision, letter_to_author, internal_note)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [s.id, round!.id, auth.user.id, body.decision, body.letter_to_author, body.internal_note ?? null],
+        `INSERT INTO editorial_decisions (journal_id, submission_id, round_id, decided_by, decision, letter_to_author, internal_note)
+         VALUES ($7, $1, $2, $3, $4, $5, $6)`,
+        [s.id, round!.id, auth.user.id, body.decision, body.letter_to_author, body.internal_note ?? null, auth.journalId],
       );
       const stage = {
         accept: 'accepted',
@@ -360,14 +367,14 @@ export class EditorialService {
                 first_decision_at = coalesce(first_decision_at, now()),
                 accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE accepted_at END,
                 closed_at = CASE WHEN $2 = 'rejected' THEN now() ELSE closed_at END
-          WHERE id = $1`,
-        [s.id, stage],
+          WHERE id = $1 AND journal_id = $3`,
+        [s.id, stage, auth.journalId],
       );
-      await q.query('UPDATE submission_rounds SET closed_at = now() WHERE id = $1', [round!.id]);
+      await q.query('UPDATE submission_rounds SET closed_at = now() WHERE id = $1 AND journal_id = $2', [round!.id, auth.journalId]);
       const withdrawn = await q.query(
         `UPDATE review_assignments SET status = 'cancelled', closed_reason = 'Decision made before this review was submitted'
-          WHERE round_id = $1 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
-        [round!.id],
+          WHERE round_id = $1 AND journal_id = $2 AND status IN ('invited', 'accepted', 'in_progress', 'overdue')`,
+        [round!.id, auth.journalId],
       );
       await this.record(
         auth,
@@ -392,16 +399,17 @@ export class EditorialService {
   // admin portal reaches it through its own guard.
   async viewRow(s: SubmissionRow) {
     const [section, contributors, files, rounds, assignments, decisions, audit, notes, handlingEditor] = await Promise.all([
-      this.db.one('SELECT id, title FROM sections WHERE id = $1', [s.section_id]),
+      this.db.one('SELECT id, title FROM sections WHERE id = $1 AND journal_id = $2', [s.section_id, s.journal_id]),
       this.db.query(
         `SELECT given_name, family_name, email, affiliation, country, orcid, is_corresponding
-           FROM contributors WHERE submission_id = $1 ORDER BY sort_order`,
-        [s.id],
+           FROM contributors WHERE submission_id = $1 AND journal_id = $2 ORDER BY sort_order`,
+        [s.id, s.journal_id],
       ),
-      this.files.list(s.id),
+      this.files.list(s.journal_id, s.id),
       this.db.query(
-        `SELECT round_number, opened_at, closed_at FROM submission_rounds WHERE submission_id = $1 ORDER BY round_number`,
-        [s.id],
+        `SELECT round_number, opened_at, closed_at FROM submission_rounds
+          WHERE submission_id = $1 AND journal_id = $2 ORDER BY round_number`,
+        [s.id, s.journal_id],
       ),
       this.db.query(
         `SELECT a.public_id AS id, r.round_number, a.status, a.invited_at, a.responded_at, a.response_due,
@@ -418,9 +426,9 @@ export class EditorialService {
            JOIN users u ON u.id = a.reviewer_id
            LEFT JOIN review_reports rep ON rep.assignment_id = a.id
            LEFT JOIN submission_files af ON af.id = a.attachment_file_id
-          WHERE a.submission_id = $1
+          WHERE a.submission_id = $1 AND a.journal_id = $2
           ORDER BY r.round_number, a.invited_at, a.id`,
-        [s.id],
+        [s.id, s.journal_id],
       ),
       this.db.query(
         `SELECT r.round_number, d.decision, d.letter_to_author, d.internal_note, d.decided_at,
@@ -428,11 +436,11 @@ export class EditorialService {
            FROM editorial_decisions d
            JOIN submission_rounds r ON r.id = d.round_id
            JOIN users u ON u.id = d.decided_by
-          WHERE d.submission_id = $1 ORDER BY d.decided_at`,
-        [s.id],
+          WHERE d.submission_id = $1 AND d.journal_id = $2 ORDER BY d.decided_at`,
+        [s.id, s.journal_id],
       ),
-      this.auditTrail(s.id),
-      this.notes(s.id),
+      this.auditTrail(s.journal_id, s.id),
+      this.notes(s.journal_id, s.id),
       s.handling_editor_id
         ? this.db.one<{ id: string; name: string }>(
             `SELECT id, given_name || ' ' || family_name AS name FROM users WHERE id = $1`,
@@ -499,12 +507,12 @@ export class EditorialService {
       misconduct_flagged: s.misconduct_flagged_at !== null,
       misconduct_note: s.misconduct_note,
       templates: {
-        desk_reject: await this.templates.letter('letter_desk_reject', letterVars),
+        desk_reject: await this.templates.letter(s.journal_id, 'letter_desk_reject', letterVars),
         decisions: Object.fromEntries(
           await Promise.all(
             POST_REVIEW_DECISIONS.map(async (decision) => [
               decision,
-              await this.templates.letter(`letter_${decision}`, letterVars),
+              await this.templates.letter(s.journal_id, `letter_${decision}`, letterVars),
             ]),
           ),
         ),
@@ -512,14 +520,14 @@ export class EditorialService {
     };
   }
 
-  async auditTrail(submissionId: string) {
+  async auditTrail(journalId: string, submissionId: string) {
     const { rows } = await this.db.query(
       `SELECT e.occurred_at, e.action, e.actor_role, e.payload,
               coalesce(u.given_name || ' ' || u.family_name, 'system') AS actor
          FROM audit_events e LEFT JOIN users u ON u.id = e.actor_id
-        WHERE e.subject_type = 'submission' AND e.subject_id = $1
+        WHERE e.journal_id = $2 AND e.subject_type = 'submission' AND e.subject_id = $1
         ORDER BY e.id`,
-      [submissionId],
+      [submissionId, journalId],
     );
     return rows;
   }
@@ -527,10 +535,12 @@ export class EditorialService {
   // ---------------------------------------------------------- helpers
 
   async sendLetter(s: SubmissionRow, letter: string): Promise<void> {
+    const link = await this.notify.link(s.journal_id, `/submissions/${s.id}`);
     await this.notify.user(
+      s.journal_id,
       s.submitter_id,
       'decision_letter',
-      () => ({ reference: s.reference ?? '', title: s.title, letter, link: this.notify.link(`/submissions/${s.id}`) }),
+      () => ({ reference: s.reference ?? '', title: s.title, letter, link }),
       { submissionId: s.id },
     );
   }
@@ -538,6 +548,7 @@ export class EditorialService {
   record(auth: AuthContext, id: string, action: string, payload: Record<string, unknown>, q: Queryable) {
     return this.audit.record(
       {
+        journalId: auth.journalId,
         actorId: auth.user.id,
         actorRole: editorialRole(auth),
         action,

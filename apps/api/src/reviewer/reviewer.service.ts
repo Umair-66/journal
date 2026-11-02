@@ -35,12 +35,13 @@ export class ReviewerService {
     private readonly access: AccessService,
   ) {}
 
-  // Reviewer guard: a reviewer reaches only assignments made to them (403).
+  // Reviewer guard: a reviewer reaches only assignments made to them (403),
+  // and only on the assignment's own journal (404 elsewhere).
   async own(auth: AuthContext, publicId: string, q: Queryable = this.db, lock = false): Promise<AssignmentRow> {
     const a = await this.db.one<AssignmentRow>(
       `SELECT a.*, r.round_number FROM review_assignments a JOIN submission_rounds r ON r.id = a.round_id
-        WHERE a.public_id = $1${lock ? ' FOR UPDATE OF a' : ''}`,
-      [publicId],
+        WHERE a.public_id = $1 AND a.journal_id = $2${lock ? ' FOR UPDATE OF a' : ''}`,
+      [publicId, auth.journalId],
       q,
     );
     if (!a) throw new NotFoundException('No such review');
@@ -50,8 +51,8 @@ export class ReviewerService {
 
   private async assertWritable(a: AssignmentRow, q: Queryable): Promise<void> {
     const s = await this.db.one<{ frozen_at: Date | null; frozen_reason: string | null }>(
-      'SELECT frozen_at, frozen_reason FROM submissions WHERE id = $1',
-      [a.submission_id],
+      'SELECT frozen_at, frozen_reason FROM submissions WHERE id = $1 AND journal_id = $2',
+      [a.submission_id, a.journal_id],
       q,
     );
     if (s) this.access.assertWritable(s);
@@ -64,9 +65,9 @@ export class ReviewerService {
          FROM review_assignments a
          JOIN submission_rounds r ON r.id = a.round_id
          JOIN submissions s ON s.id = a.submission_id
-        WHERE a.reviewer_id = $1
+        WHERE a.reviewer_id = $1 AND a.journal_id = $2
         ORDER BY a.invited_at DESC`,
-      [auth.user.id],
+      [auth.user.id, auth.journalId],
     );
     return rows;
   }
@@ -79,21 +80,21 @@ export class ReviewerService {
   async buildView(a: AssignmentRow): Promise<ReviewerAssignmentView> {
     const s = await this.db.one<SubmissionRow & { section_title: string }>(
       `SELECT s.*, sec.title AS section_title FROM submissions s JOIN sections sec ON sec.id = s.section_id
-        WHERE s.id = $1`,
-      [a.submission_id],
+        WHERE s.id = $1 AND s.journal_id = $2`,
+      [a.submission_id, a.journal_id],
     );
     const report = await this.db.one<ReportSource>(
       `SELECT originality, design_soundness, statistics, conclusions, clarity, recommendation,
               author_comments, editor_comments, conflict_declared, conflict_detail, submitted_at
-         FROM review_reports WHERE assignment_id = $1`,
-      [a.id],
+         FROM review_reports WHERE assignment_id = $1 AND journal_id = $2`,
+      [a.id, a.journal_id],
     );
-    const attachment = a.attachment_file_id ? await this.files.byId(a.attachment_file_id) : null;
+    const attachment = a.attachment_file_id ? await this.files.byId(a.journal_id, a.attachment_file_id) : null;
     return toReviewerView({
       assignment: a,
       submission: s!,
       sectionTitle: s!.section_title,
-      files: await this.files.list(a.submission_id),
+      files: await this.files.list(a.journal_id, a.submission_id),
       report: report ?? null,
       attachment,
     });
@@ -110,7 +111,11 @@ export class ReviewerService {
       }
       if (a.attachment_file_id) throw new ConflictException('Remove the current attachment before adding another');
       const row = await this.files.uploadReviewAttachment(auth, a, file, q);
-      await q.query('UPDATE review_assignments SET attachment_file_id = $2 WHERE id = $1', [a.id, row.id]);
+      await q.query('UPDATE review_assignments SET attachment_file_id = $2 WHERE id = $1 AND journal_id = $3', [
+        a.id,
+        row.id,
+        auth.journalId,
+      ]);
     });
   }
 
@@ -122,11 +127,12 @@ export class ReviewerService {
       await this.assertWritable(a, q);
       if (!a.attachment_file_id) throw new NotFoundException('There is no attachment');
       if (!REVIEW_IN_PROGRESS.includes(a.status)) throw new ConflictException('The report is submitted; the attachment is part of it');
-      const file = await this.files.byId(a.attachment_file_id, q);
-      await q.query('UPDATE review_assignments SET attachment_file_id = NULL WHERE id = $1', [a.id]);
-      await q.query('DELETE FROM submission_files WHERE id = $1', [file.id]);
+      const file = await this.files.byId(auth.journalId, a.attachment_file_id, q);
+      await q.query('UPDATE review_assignments SET attachment_file_id = NULL WHERE id = $1 AND journal_id = $2', [a.id, auth.journalId]);
+      await q.query('DELETE FROM submission_files WHERE id = $1 AND journal_id = $2', [file.id, auth.journalId]);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: 'reviewer',
           action: 'review.attachment_removed',
@@ -150,17 +156,19 @@ export class ReviewerService {
           `UPDATE review_assignments
               SET status = 'accepted', responded_at = now(), review_due = now() + make_interval(days => $2),
                   reminders_sent = 0, last_reminder_at = NULL, escalated_at = NULL
-            WHERE id = $1`,
-          [a.id, await this.settings.number('review_period_days', REVIEW_PERIOD_DAYS, q)],
+            WHERE id = $1 AND journal_id = $3`,
+          [a.id, await this.settings.number(auth.journalId, 'review_period_days', REVIEW_PERIOD_DAYS, q), auth.journalId],
         );
       } else {
         await q.query(
-          `UPDATE review_assignments SET status = 'declined', responded_at = now(), decline_reason = $2 WHERE id = $1`,
-          [a.id, body.decline_reason ?? null],
+          `UPDATE review_assignments SET status = 'declined', responded_at = now(), decline_reason = $2
+            WHERE id = $1 AND journal_id = $3`,
+          [a.id, body.decline_reason ?? null, auth.journalId],
         );
       }
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: 'reviewer',
           action: body.accept ? 'review.accepted' : 'review.declined',
@@ -187,13 +195,17 @@ export class ReviewerService {
           a.status === 'submitted' ? 'Your report has already been submitted' : `This review is ${a.status}`,
         );
       }
-      const stage = await this.db.one<{ stage: string }>('SELECT stage FROM submissions WHERE id = $1', [a.submission_id], q);
+      const stage = await this.db.one<{ stage: string }>(
+        'SELECT stage FROM submissions WHERE id = $1 AND journal_id = $2',
+        [a.submission_id, auth.journalId],
+        q,
+      );
       if (stage?.stage !== 'under_review') throw new ConflictException('The manuscript is no longer under review');
       await q.query(
         `INSERT INTO review_reports
-           (assignment_id, author_comments, editor_comments, originality, design_soundness, statistics,
+           (journal_id, assignment_id, author_comments, editor_comments, originality, design_soundness, statistics,
             conclusions, clarity, recommendation, conflict_declared, conflict_detail)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         VALUES ($12, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           a.id,
           body.author_comments,
@@ -206,11 +218,16 @@ export class ReviewerService {
           body.recommendation,
           body.conflict_declared,
           body.conflict_detail ?? null,
+          auth.journalId,
         ],
       );
-      await q.query(`UPDATE review_assignments SET status = 'submitted', completed_at = now() WHERE id = $1`, [a.id]);
+      await q.query(`UPDATE review_assignments SET status = 'submitted', completed_at = now() WHERE id = $1 AND journal_id = $2`, [
+        a.id,
+        auth.journalId,
+      ]);
       await this.audit.record(
         {
+          journalId: auth.journalId,
           actorId: auth.user.id,
           actorRole: 'reviewer',
           action: 'review.submitted',
@@ -239,14 +256,18 @@ export class ReviewerService {
     if (!REVIEWER_CAN_DOWNLOAD.includes(a.status)) {
       throw new ForbiddenException('Files are available once you have accepted the invitation');
     }
-    const all = await this.files.list(a.submission_id);
+    const all = await this.files.list(auth.journalId, a.submission_id);
     const file = releasableFiles(all, a.round_number).find((f) => f.public_id === filePublicId);
     if (!file) throw new ForbiddenException('This file is not available to reviewers');
     if (a.status === 'accepted') {
-      await this.db.query(`UPDATE review_assignments SET status = 'in_progress' WHERE id = $1 AND status = 'accepted'`, [a.id]);
+      await this.db.query(
+        `UPDATE review_assignments SET status = 'in_progress' WHERE id = $1 AND journal_id = $2 AND status = 'accepted'`,
+        [a.id, auth.journalId],
+      );
     }
     const row = all.find((f) => f.public_id === filePublicId)!;
     await this.audit.record({
+      journalId: auth.journalId,
       actorId: auth.user.id,
       actorRole: 'reviewer',
       action: 'file.downloaded_by_reviewer',
@@ -259,15 +280,20 @@ export class ReviewerService {
   }
 
   async tellEditor(a: AssignmentRow, event: string, detail?: string): Promise<void> {
-    const s = await this.db.one<{ reference: string }>('SELECT reference FROM submissions WHERE id = $1', [a.submission_id]);
+    const s = await this.db.one<{ reference: string }>('SELECT reference FROM submissions WHERE id = $1 AND journal_id = $2', [
+      a.submission_id,
+      a.journal_id,
+    ]);
+    const link = await this.notify.link(a.journal_id, `/editorial/submissions/${a.submission_id}`);
     await this.notify.user(
+      a.journal_id,
       a.assigned_by,
       'editor_notice',
       () => ({
         reference: s?.reference ?? '',
         event,
         detail: detail ?? '',
-        link: this.notify.link(`/editorial/submissions/${a.submission_id}`),
+        link,
       }),
       { submissionId: a.submission_id, assignmentId: a.id },
     );

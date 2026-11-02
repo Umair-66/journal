@@ -19,10 +19,12 @@ import { API_ENV } from '../config';
 import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
 import { SettingsService } from '../settings/settings.service';
+import { JournalsService } from '../tenancy/tenancy';
 
 // Everything a reader can see. Only published content (published_at in the
 // past) and only public fields: author names, affiliations and ORCID iDs are
-// public once published; emails, ids and review data never are.
+// public once published; emails, ids and review data never are. Every read
+// is of one journal (Phase 9): the one the site is served for.
 
 // Suspended articles (Phase 1R) are out of public view until reinstated.
 const PUBLISHED = 'a.published_at IS NOT NULL AND a.published_at <= now() AND a.suspended_at IS NULL';
@@ -33,13 +35,13 @@ const SUMMARY_SELECT = `
   a.first_page, a.last_page, a.retracted_at IS NOT NULL AS retracted,
   coalesce((SELECT json_agg(json_build_object('given_name', c.given_name, 'family_name', c.family_name)
                             ORDER BY c.sort_order)
-              FROM contributors c WHERE c.submission_id = a.submission_id), '[]') AS authors`;
+              FROM contributors c WHERE c.submission_id = a.submission_id AND c.journal_id = a.journal_id), '[]') AS authors`;
 
 const SUMMARY_FROM = `
   FROM articles a
-  LEFT JOIN submissions s ON s.id = a.submission_id
-  LEFT JOIN sections sec ON sec.id = s.section_id
-  LEFT JOIN issues i ON i.id = a.issue_id AND i.status = 'published'`;
+  LEFT JOIN submissions s ON s.id = a.submission_id AND s.journal_id = a.journal_id
+  LEFT JOIN sections sec ON sec.id = s.section_id AND sec.journal_id = a.journal_id
+  LEFT JOIN issues i ON i.id = a.issue_id AND i.journal_id = a.journal_id AND i.status = 'published'`;
 
 interface SummaryRow extends Omit<PublicArticleSummary, 'published_at'> {
   published_at: Date;
@@ -71,25 +73,29 @@ export class PublicService {
     private readonly db: Database,
     private readonly settings: SettingsService,
     private readonly notify: NotifyService,
+    private readonly journals: JournalsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
   // The fees page exists unless an admin has hidden it (show_fees_page).
-  private async hidden(): Promise<string[]> {
-    return (await this.settings.flag('show_fees_page', true)) ? [] : [FEES_PAGE_SLUG];
+  private async hidden(journalId: string): Promise<string[]> {
+    return (await this.settings.flag(journalId, 'show_fees_page', true)) ? [] : [FEES_PAGE_SLUG];
   }
 
-  async site(): Promise<SiteInfo> {
-    const s = await this.settings.all();
+  async site(journalId: string): Promise<SiteInfo> {
+    const s = await this.settings.all(journalId);
+    const journal = await this.journals.byId(journalId);
     const str = (k: string) => String(s[k] ?? '');
     const { rows: policies } = await this.db.query<{ slug: string; title: string }>(
-      `SELECT slug, title FROM site_pages WHERE kind = 'policy' AND slug <> ALL($1::text[]) ORDER BY sort_order, slug`,
-      [await this.hidden()],
+      `SELECT slug, title FROM site_pages WHERE journal_id = $2 AND kind = 'policy' AND slug <> ALL($1::text[]) ORDER BY sort_order, slug`,
+      [await this.hidden(journalId), journalId],
     );
     const { rows: sections } = await this.db.query<SiteInfo['sections'][number]>(
-      'SELECT id, slug, title, scope, subtopics FROM sections ORDER BY sort_order, id',
+      'SELECT id, slug, title, scope, subtopics FROM sections WHERE journal_id = $1 ORDER BY sort_order, id',
+      [journalId],
     );
     return {
+      journal: { slug: journal.slug, name: journal.name, short_code: journal.short_code },
       issn_online: str('issn_online'),
       issn_print: str('issn_print'),
       publisher_name: str('publisher_name'),
@@ -109,21 +115,22 @@ export class PublicService {
     };
   }
 
-  async page(slug: string) {
+  async page(journalId: string, slug: string) {
     const row = await this.db.one<{ slug: string; kind: string; title: string; body_markdown: string; updated_at: Date }>(
-      'SELECT slug, kind, title, body_markdown, updated_at FROM site_pages WHERE slug = $1',
-      [slug],
+      'SELECT slug, kind, title, body_markdown, updated_at FROM site_pages WHERE slug = $1 AND journal_id = $2',
+      [slug, journalId],
     );
-    if (!row || (await this.hidden()).includes(slug)) throw new NotFoundException('No such page');
+    if (!row || (await this.hidden(journalId)).includes(slug)) throw new NotFoundException('No such page');
     return row;
   }
 
   // The public board (Phase 1R): what the admins keep in board_members, shown
   // members only, in their order. An allowlist; no email is stored at all.
-  async boardMembers(): Promise<PublicBoardMember[]> {
+  async boardMembers(journalId: string): Promise<PublicBoardMember[]> {
     const { rows } = await this.db.query<PublicBoardMember & { photo_key: string | null }>(
       `SELECT role_group, name, degrees, affiliation, country, orcid, expertise, bio, profile_url, photo_key
-         FROM board_members WHERE visible ORDER BY ord, name`,
+         FROM board_members WHERE journal_id = $1 AND visible ORDER BY ord, name`,
+      [journalId],
     );
     return rows.map((r) => ({
       role_group: r.role_group,
@@ -139,12 +146,12 @@ export class PublicService {
     }));
   }
 
-  async announcements(limit = 50): Promise<PublicAnnouncement[]> {
+  async announcements(journalId: string, limit = 50): Promise<PublicAnnouncement[]> {
     const { rows } = await this.db.query<PublicAnnouncement>(
       `SELECT id, title, body_markdown, published_on::text AS published_on FROM announcements
-        WHERE visible AND published_on <= current_date
+        WHERE journal_id = $2 AND visible AND published_on <= current_date
         ORDER BY published_on DESC, created_at DESC LIMIT $1`,
-      [limit],
+      [limit, journalId],
     );
     return rows;
   }
@@ -152,70 +159,72 @@ export class PublicService {
   // Stored for the admins' inbox, and sent to the editorial address once it
   // is a real one (it is a placeholder until set). The honeypot field must be
   // empty; a filled one is accepted silently and dropped.
-  async contact(body: z.output<typeof contactSchema>, ip: string | undefined): Promise<void> {
+  async contact(journalId: string, body: z.output<typeof contactSchema>, ip: string | undefined): Promise<void> {
     if (body.website) return;
     await this.db.query(
-      'INSERT INTO contact_messages (name, email, topic, message, ip_address) VALUES ($1, $2, $3, $4, $5)',
-      [body.name, body.email, body.topic, body.message, ip ?? null],
+      'INSERT INTO contact_messages (journal_id, name, email, topic, message, ip_address) VALUES ($6, $1, $2, $3, $4, $5)',
+      [body.name, body.email, body.topic, body.message, ip ?? null, journalId],
     );
-    const to = String(await this.settings.get('contact_email', ''));
+    const to = String(await this.settings.get(journalId, 'contact_email', ''));
     if (z.email().safeParse(to).success) {
-      await this.notify.email(to, 'contact_message', { name: body.name, email: body.email, topic: body.topic, message: body.message });
+      await this.notify.email(journalId, to, 'contact_message', { name: body.name, email: body.email, topic: body.topic, message: body.message });
     }
   }
 
   // The consented editorial-role users (D-104). The public board page now
   // renders board_members instead (Phase 1R, boardMembers); this stays until
   // Uzair retires it.
-  async board(): Promise<BoardMember[]> {
+  async board(journalId: string): Promise<BoardMember[]> {
     const { rows } = await this.db.query<BoardMember>(
       `SELECT u.given_name, u.family_name, u.degrees, u.affiliation, u.country, u.orcid, r.role, sec.title AS section
          FROM users u
-         JOIN user_roles r ON r.user_id = u.id AND r.role IN ('editor_in_chief', 'journal_manager', 'section_editor')
+         JOIN user_roles r ON r.user_id = u.id AND r.journal_id = $1 AND r.role IN ('editor_in_chief', 'journal_manager', 'section_editor')
          LEFT JOIN sections sec ON sec.id = r.section_id
         WHERE u.is_active AND u.board_listed_at IS NOT NULL
         ORDER BY CASE r.role WHEN 'editor_in_chief' THEN 0 WHEN 'journal_manager' THEN 1 ELSE 2 END,
                  sec.sort_order NULLS FIRST, u.family_name`,
+      [journalId],
     );
     return rows;
   }
 
-  async issues(): Promise<PublicIssueSummary[]> {
+  async issues(journalId: string): Promise<PublicIssueSummary[]> {
     const { rows } = await this.db.query<PublicIssueSummary & { published_at: Date }>(
       `SELECT i.volume, i.number, i.year, i.title, i.published_at,
               (SELECT count(*)::int FROM articles a WHERE a.issue_id = i.id AND ${PUBLISHED}) AS article_count
-         FROM issues i WHERE i.status = 'published'
+         FROM issues i WHERE i.journal_id = $1 AND i.status = 'published'
         ORDER BY i.volume DESC, i.number DESC`,
+      [journalId],
     );
     return rows.map((r) => ({ ...r, published_at: r.published_at.toISOString() }));
   }
 
-  async issue(volume: number, number: number): Promise<PublicIssue> {
+  async issue(journalId: string, volume: number, number: number): Promise<PublicIssue> {
     const issue = await this.db.one<{ id: number; volume: number; number: number; year: number; title: string | null; published_at: Date; doi: string | null }>(
       `SELECT id, volume, number, year, title, published_at, doi FROM issues
-        WHERE volume = $1 AND number = $2 AND status = 'published'`,
-      [volume, number],
+        WHERE journal_id = $3 AND volume = $1 AND number = $2 AND status = 'published'`,
+      [volume, number, journalId],
     );
     if (!issue) throw new NotFoundException('No such issue');
     const { rows } = await this.db.query<SummaryRow>(
       `SELECT ${SUMMARY_SELECT} ${SUMMARY_FROM}
-        WHERE a.issue_id = $1 AND ${PUBLISHED}
+        WHERE a.journal_id = $2 AND a.issue_id = $1 AND ${PUBLISHED}
         ORDER BY a.issue_position NULLS LAST, a.first_page NULLS LAST, a.published_at`,
-      [issue.id],
+      [issue.id, journalId],
     );
     const { id: _id, published_at, ...rest } = issue;
     return { ...rest, published_at: published_at.toISOString(), articles: rows.map(summary) };
   }
 
-  async recent(limit = 10): Promise<PublicArticleSummary[]> {
+  async recent(journalId: string, limit = 10): Promise<PublicArticleSummary[]> {
     const { rows } = await this.db.query<SummaryRow>(
-      `SELECT ${SUMMARY_SELECT} ${SUMMARY_FROM} WHERE ${PUBLISHED} ORDER BY a.published_at DESC LIMIT $1`,
-      [limit],
+      `SELECT ${SUMMARY_SELECT} ${SUMMARY_FROM} WHERE a.journal_id = $2 AND ${PUBLISHED} ORDER BY a.published_at DESC LIMIT $1`,
+      [limit, journalId],
     );
     return rows.map(summary);
   }
 
-  async article(slug: string): Promise<PublicArticle> {
+  async article(journalId: string, slug: string): Promise<PublicArticle> {
     const row = await this.db.one<
       SummaryRow & {
         id: string;
@@ -245,26 +254,26 @@ export class PublicService {
               s.conflict_statement, s.funding_statement, s.data_statement, s.ethics_approval,
               s.biosafety_approval, s.ai_disclosure
        ${SUMMARY_FROM}
-       WHERE a.slug = $1 AND ${PUBLISHED}`,
-      [slug],
+       WHERE a.journal_id = $2 AND a.slug = $1 AND ${PUBLISHED}`,
+      [slug, journalId],
     );
     if (!row) throw new NotFoundException('No such article');
 
     const { rows: authors } = await this.db.query<PublicArticle['authors'][number]>(
       `SELECT given_name, family_name, affiliation, orcid, is_corresponding
-         FROM contributors WHERE submission_id = $1 ORDER BY sort_order`,
-      [row.submission_id],
+         FROM contributors WHERE submission_id = $1 AND journal_id = $2 ORDER BY sort_order`,
+      [row.submission_id, journalId],
     );
     const { rows: notices } = await this.db.query<{ slug: string; kind: PublicArticle['kind']; title: string; doi: string | null; published_at: Date }>(
       `SELECT a.slug, a.kind, a.title, a.doi, a.published_at FROM articles a
-        WHERE a.related_article_id = $1 AND ${PUBLISHED} ORDER BY a.published_at`,
-      [row.id],
+        WHERE a.journal_id = $2 AND a.related_article_id = $1 AND ${PUBLISHED} ORDER BY a.published_at`,
+      [row.id, journalId],
     );
     const concerns = row.related_article_id
       ? await this.db.one<{ slug: string; title: string; doi: string | null }>(
           `SELECT a.slug, coalesce(a.title, s.title) AS title, a.doi
-             FROM articles a LEFT JOIN submissions s ON s.id = a.submission_id WHERE a.id = $1`,
-          [row.related_article_id],
+             FROM articles a LEFT JOIN submissions s ON s.id = a.submission_id WHERE a.id = $1 AND a.journal_id = $2`,
+          [row.related_article_id, journalId],
         )
       : undefined;
 
@@ -299,17 +308,17 @@ export class PublicService {
   // Postgres full-text search over title, abstract, keywords and author names
   // (articles.search_vector, refreshed on publication). websearch syntax:
   // quoted phrases, OR, and -exclusions work.
-  async search(q: string): Promise<PublicArticleSummary[]> {
+  async search(journalId: string, q: string): Promise<PublicArticleSummary[]> {
     const query = q.trim();
     if (query.length === 0) return [];
     if (query.length > 200) throw new BadRequestException('Search terms are too long');
     const { rows } = await this.db.query<SummaryRow>(
       `SELECT ${SUMMARY_SELECT} ${SUMMARY_FROM}
         CROSS JOIN LATERAL (SELECT websearch_to_tsquery('english', $1) || websearch_to_tsquery('simple', $1) AS query) q
-        WHERE ${PUBLISHED} AND a.search_vector @@ q.query
+        WHERE a.journal_id = $2 AND ${PUBLISHED} AND a.search_vector @@ q.query
         ORDER BY ts_rank(a.search_vector, q.query) DESC, a.published_at DESC
         LIMIT 50`,
-      [query],
+      [query, journalId],
     );
     return rows.map(summary);
   }
