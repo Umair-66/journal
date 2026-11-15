@@ -65,7 +65,9 @@ function deploy() {
   return { status: res.status, out: `${res.stdout}${res.stderr}`, calls: read('state/calls.log'), current: read('.deploy/current'), running: read('state/running'), head: read('state/head') };
 }
 
-describe('deploy/deploy.sh', () => {
+// Each run spawns dozens of stub processes (the health check retries 40
+// times when it never passes): slow on Windows, and under a loaded suite.
+describe('deploy/deploy.sh', { timeout: 180_000 }, () => {
   it('builds, migrates, starts and keeps a healthy release', () => {
     setUp({ healthy: TARGET.slice(0, 12) });
     const r = deploy();

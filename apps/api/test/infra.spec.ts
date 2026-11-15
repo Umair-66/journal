@@ -117,7 +117,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
     });
     afterAll(() => redis.disconnect());
 
-    it('registers all five jobs (reminders, issue countdown, deposits, compliance, billing) as BullMQ job schedulers', async () => {
+    it('registers all six jobs (reminders, issue countdown, deposits, compliance, billing, domains) as BullMQ job schedulers', async () => {
       const { ReminderScheduler, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
         ReminderScheduler: m.ReminderScheduler,
         RemindersService: (await import('../src/jobs/reminders.service')).RemindersService,
@@ -127,6 +127,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       const { DepositsService } = await import('../src/deposits/deposits.service');
       const { ComplianceService } = await import('../src/compliance/compliance.service');
       const { BillingService } = await import('../src/platform/billing.service');
+      const { PlatformService } = await import('../src/platform/platform.service');
       const moduleRef = await Test.createTestingModule({
         providers: [
           ReminderScheduler,
@@ -138,12 +139,14 @@ describe.skipIf(!enabled)('real infrastructure', () => {
           { provide: ComplianceService, useValue: { nightlyAll: async () => ({}) } },
           // Phase 9: the billing sweep.
           { provide: BillingService, useValue: { sweep: async () => ({ suspended: [] }) } },
+          // Deployment: journals' own domains re-checked with the domain provider.
+          { provide: PlatformService, useValue: { sweepDomains: async () => 0 } },
         ],
       }).compile();
       const scheduler = moduleRef.get(ReminderScheduler);
       await scheduler.onApplicationBootstrap();
       try {
-        for (const queue of ['reminders', 'issue-countdown', 'deposits', 'compliance', 'billing']) {
+        for (const queue of ['reminders', 'issue-countdown', 'deposits', 'compliance', 'billing', 'domains']) {
           const keys = await redis.keys(`bull:${queue}:*`);
           expect(keys.some((k) => k.includes('repeat')), queue).toBe(true);
         }
