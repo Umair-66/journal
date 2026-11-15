@@ -266,6 +266,8 @@ export function ReviewerSearch({ submission: s }: { submission: EditorSubmission
             <tr key={c.id} className="border-b border-stone align-top">
               <td className="px-2 py-1">
                 {c.given_name} {c.family_name}
+                {/* The email tells apart reviewers with the same name. */}
+                <div className="text-xs text-muted" data-testid="candidate-email">{c.email}</div>
                 <div className="text-xs text-muted">
                   {c.affiliation} {c.country && `(${c.country})`}
                 </div>

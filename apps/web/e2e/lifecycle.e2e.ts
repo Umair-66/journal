@@ -135,6 +135,9 @@ test('the section editor screens it and invites two reviewers', async () => {
   const reviewers = card(page, 'Reviewers');
   await reviewers.getByLabel('Interest or name').fill(INTEREST);
   await reviewers.getByRole('button', { name: 'Search' }).click();
+  // Regression (walk-through, 2026-11-15): each candidate shows an email, so
+  // two reviewers with the same name can be told apart.
+  await expect(reviewers.getByTestId('candidate-email').filter({ hasText: people.r1 })).toBeVisible();
   for (const name of ['First-Reviewer', 'Second-Reviewer']) {
     const row = reviewers.getByRole('row', { name: new RegExp(name) });
     await row.getByRole('button', { name: 'Invite' }).click();
