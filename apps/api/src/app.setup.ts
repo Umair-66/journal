@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { CSRF_HEADER, SESSION_COOKIE, type ApiEnv } from '@jbi/shared';
+import { webProxyHeaders } from './common/web-proxy';
 import { JournalsService, type TenantRequest } from './tenancy/tenancy';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -30,6 +31,9 @@ export function configureApp(app: INestApplication, env: ApiEnv): void {
     }),
   );
   express.use(cookieParser());
+  // The journal's host and the visitor's address, as the web app on Vercel
+  // vouches for them (common/web-proxy.ts). Before anything reads either.
+  express.use(webProxyHeaders(env.WEB_PROXY_SECRET));
   // Tenant resolution (Phase 9): req.journal from the Host, before anything
   // else reads the request. An unknown host is answered 404 here.
   express.use(app.get(JournalsService).middleware());

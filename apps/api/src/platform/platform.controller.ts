@@ -131,7 +131,7 @@ export class PlatformController {
   async domains(@Param('slug') slug: string) {
     const j = await this.platform.bySlug(slug);
     const domains = await this.platform.domains(j);
-    return domains.map((d) => ({ ...d, dns: this.platform.dnsInstructions(d.domain) }));
+    return domains;
   }
 
   @Post('journals/:slug/domains')
@@ -243,7 +243,7 @@ export class JournalOwnerController {
     private readonly billing: BillingService,
   ) {}
 
-  private actor(auth: AuthContext): Actor {
+  private actor(auth: AuthContext): Actor & { userId: string } {
     return { userId: auth.user.id, meta: auth.meta, role: 'journal_manager' };
   }
 
@@ -282,7 +282,7 @@ export class JournalOwnerController {
 
   @Get('domains')
   async domains(@CurrentJournal() journal: Journal) {
-    return (await this.platform.domains(journal)).map((d) => ({ ...d, dns: this.platform.dnsInstructions(d.domain) }));
+    return this.platform.domains(journal);
   }
 
   @Post('domains')

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { DomainView, InvoiceView, PlanView, PlatformJournal } from '@jbi/shared';
+import { DomainStatus } from '@/components/dns-records';
 import { AdminAction } from '@/components/admin-action';
 import { Badge, Card, formatDate, label, Table } from '@/components/ui';
 import { load } from '@/lib/server-api';
@@ -9,7 +10,7 @@ export const metadata: Metadata = { title: 'Journal' };
 
 type Params = Promise<{ slug: string }>;
 type Detail = PlatformJournal & { invoices: InvoiceView[]; domains: DomainView[] };
-type Domain = DomainView & { dns: { type: 'A'; name: string; value: string[]; note: string } };
+type Domain = DomainView;
 
 const money = (cents: number, currency = 'usd') =>
   new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
@@ -77,13 +78,7 @@ export default async function PlatformJournalPage({ params }: { params: Params }
         <ul className="space-y-3">
           {domains.map((d) => (
             <li key={d.domain} className="rounded border border-stone p-3 font-sans text-sm">
-              <p>
-                <strong>{d.domain}</strong> {d.primary && <Badge>primary</Badge>}{' '}
-                {d.check ? <Badge>{d.check.ok ? 'verified' : `resolves to ${d.check.resolved.join(', ') || 'nothing'}`}</Badge> : <Badge>not checked</Badge>}
-              </p>
-              <p className="text-muted">
-                {d.dns.type} {d.dns.name} → {d.dns.value.join(', ') || '—'}
-              </p>
+              <DomainStatus d={d} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <AdminAction label="Verify" path={`${base}/domains/${d.domain}/verify`} justification={false} />
                 {!d.primary && d.check?.ok && <AdminAction label="Make primary" path={`${base}/domains/${d.domain}/primary`} justification={false} />}

@@ -1,8 +1,17 @@
 import { resolve4 } from 'node:dns/promises';
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import {
   JOURNAL_STATUSES,
   type ApiEnv,
+  type DnsRecord,
   type DomainView,
   type JournalStatus,
   type PlatformDashboard,
@@ -18,14 +27,16 @@ import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
 import { JOURNAL_COLUMNS, JournalsService, type Journal } from '../tenancy/tenancy';
 import { BillingService } from './billing.service';
+import { DOMAIN_PROVIDER, DomainProviderError, type DnsResolver, type DomainProvider, type DomainState } from './domain-provider';
 
 // role: who acted, for the audit trail — the platform admin, or a journal's
 // own admin managing its domains.
-export type Actor = { userId: string; meta?: RequestMeta; role?: 'platform_admin' | 'journal_manager' };
+// The jobs act as no one (userId and role null).
+export type Actor = { userId: string | null; meta?: RequestMeta; role?: 'platform_admin' | 'journal_manager' | null };
 
 // How a domain's A record is looked up. A provider so tests answer it.
 export const DNS_RESOLVER = Symbol('DNS_RESOLVER');
-export type DnsResolver = (domain: string) => Promise<string[]>;
+export type { DnsResolver };
 export const systemResolver: DnsResolver = (domain) => resolve4(domain);
 
 // The platform owner's view of every journal (Phase 9): the journals, their
@@ -33,12 +44,14 @@ export const systemResolver: DnsResolver = (domain) => resolve4(domain);
 // the journal it concerns.
 @Injectable()
 export class PlatformService {
+  private readonly logger = new Logger(PlatformService.name);
+
   constructor(
     private readonly db: Database,
     private readonly journals: JournalsService,
     private readonly audit: AuditService,
     private readonly billing: BillingService,
-    @Inject(DNS_RESOLVER) private readonly resolve: DnsResolver,
+    @Inject(DOMAIN_PROVIDER) private readonly domainProvider: DomainProvider,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -132,38 +145,40 @@ export class PlatformService {
   }
 
   // ----------------------------------------------------------- domains
+  //
+  // A journal's own domains are attached through DOMAIN_PROVIDER: Vercel's
+  // project domains, or Caddy on this server (platform/domain-provider.ts).
+  // Each check keeps the records the journal's owner must create and why the
+  // domain is not ready; unverified domains are re-checked by the jobs.
 
   async domains(j: Journal): Promise<DomainView[]> {
-    const { rows } = await this.db.query<{ domain: string; checked_at: Date; ok: boolean; resolved: string[]; expected: string[] }>(
-      'SELECT domain, checked_at, ok, resolved, expected FROM domain_checks WHERE journal_id = $1',
+    const { rows } = await this.db.query<{
+      domain: string;
+      checked_at: Date;
+      ok: boolean;
+      resolved: string[];
+      expected: string[];
+      provider: 'caddy' | 'vercel';
+      records: DnsRecord[];
+      message: string | null;
+    }>(
+      'SELECT domain, checked_at, ok, resolved, expected, provider, records, message FROM domain_checks WHERE journal_id = $1',
       [j.id],
     );
     const checks = new Map(rows.map((r) => [r.domain, r]));
     return [j.primary_domain, ...j.extra_domains].map((domain, i) => {
       const c = checks.get(domain);
+      // Records from another provider's check (before a switch) no longer apply.
+      const records = c && c.provider === this.domainProvider.kind && c.records.length > 0 ? c.records : this.domainProvider.instructions(domain);
       return {
         domain,
         primary: i === 0,
-        check: c ? { checked_at: c.checked_at.toISOString(), ok: c.ok, resolved: c.resolved, expected: c.expected } : null,
+        check: c
+          ? { checked_at: c.checked_at.toISOString(), ok: c.ok, resolved: c.resolved, expected: c.expected, provider: c.provider, message: c.message }
+          : null,
+        dns: records,
       };
     });
-  }
-
-  // The DNS record the journal's owner must create, for the domain pages.
-  dnsInstructions(domain: string): { type: 'A'; name: string; value: string[]; note: string } {
-    return {
-      type: 'A',
-      name: domain,
-      value: this.serverIps(),
-      note:
-        this.serverIps().length > 0
-          ? `Create an A record for ${domain} pointing at ${this.serverIps().join(' and ')}. Once it resolves, the platform obtains its HTTPS certificate on the first visit.`
-          : 'The platform has no server address configured yet (SERVER_IPS); ask the platform administrator.',
-    };
-  }
-
-  private serverIps(): string[] {
-    return this.env.SERVER_IPS.split(',').map((s) => s.trim()).filter(Boolean);
   }
 
   async addDomain(j: Journal, domain: string, actor: Actor): Promise<void> {
@@ -185,8 +200,24 @@ export class PlatformService {
         if ((error as { code?: string }).code === '23505') throw new ConflictException('That domain belongs to another journal');
         throw error;
       }
-      await this.record(j.id, actor, 'platform.domain_added', { domain }, q);
+      await this.record(j.id, actor, 'platform.domain_added', { domain, provider: this.domainProvider.kind }, q);
     });
+    // Attached at the provider once the domain is the journal's. If the
+    // provider refuses it, the journal does not keep it.
+    let state: DomainState;
+    try {
+      state = await this.domainProvider.add(domain);
+    } catch (error) {
+      const reason = (error as Error).message;
+      await this.db.tx(async (q) => {
+        await q.query('UPDATE journals SET extra_domains = array_remove(extra_domains, $2) WHERE id = $1', [j.id, domain]);
+        await this.record(j.id, actor, 'platform.domain_refused', { domain, provider: this.domainProvider.kind, reason }, q);
+      });
+      throw httpError(error);
+    }
+    // Vercel's answer carries the records to create (its TXT challenge);
+    // Caddy's are the server addresses, shown without a check.
+    if (this.domainProvider.kind === 'vercel') await this.saveCheck(j.id, domain, state);
   }
 
   async removeDomain(j: Journal, domain: string, actor: Actor): Promise<void> {
@@ -202,6 +233,14 @@ export class PlatformService {
       await q.query('DELETE FROM domain_checks WHERE journal_id = $1 AND domain = $2', [j.id, domain]);
       await this.record(j.id, actor, 'platform.domain_removed', { domain }, q);
     });
+    // The journal no longer answers there whatever the provider says (the
+    // api refuses unknown hosts); a failed detach is recorded, not raised.
+    try {
+      await this.domainProvider.remove(domain);
+    } catch (error) {
+      this.logger.warn(`detaching ${domain} from ${this.domainProvider.kind} failed: ${(error as Error).message}`);
+      await this.record(j.id, actor, 'platform.domain_detach_failed', { domain, provider: this.domainProvider.kind, reason: (error as Error).message });
+    }
   }
 
   // Makes an extra domain the primary one (the one links and identifiers
@@ -225,27 +264,66 @@ export class PlatformService {
     });
   }
 
-  // Verified when the domain's A record resolves to one of this server's
-  // addresses. The result is kept, good or bad.
+  // Asks the provider whether the domain is ready (for Vercel: asks it to
+  // verify the TXT challenge, then reads its view of the domain's DNS). The
+  // result is kept, good or bad.
   async verifyDomain(j: Journal, domain: string, actor: Actor): Promise<DomainView> {
     if (j.primary_domain !== domain && !j.extra_domains.includes(domain)) throw new NotFoundException('The journal has no such domain');
-    const expected = this.serverIps();
-    let resolved: string[] = [];
+    let state: DomainState;
     try {
-      resolved = await this.resolve(domain);
-    } catch {
-      resolved = [];
+      state = await this.domainProvider.check(domain);
+    } catch (error) {
+      if (!(error instanceof DomainProviderError)) throw error;
+      state = { ok: false, records: this.domainProvider.instructions(domain), message: error.message, resolved: [], expected: [] };
     }
-    const ok = expected.length > 0 && resolved.length > 0 && resolved.every((ip) => expected.includes(ip));
     await this.db.tx(async (q) => {
-      await q.query(
-        `INSERT INTO domain_checks (journal_id, domain, checked_at, expected, resolved, ok) VALUES ($1, $2, now(), $3, $4, $5)
-         ON CONFLICT (journal_id, domain) DO UPDATE SET checked_at = now(), expected = $3, resolved = $4, ok = $5`,
-        [j.id, domain, expected, resolved, ok],
+      await this.saveCheck(j.id, domain, state, q);
+      await this.record(
+        j.id,
+        actor,
+        'platform.domain_checked',
+        { domain, ok: state.ok, provider: this.domainProvider.kind, resolved: state.resolved, expected: state.expected },
+        q,
       );
-      await this.record(j.id, actor, 'platform.domain_checked', { domain, ok, resolved, expected }, q);
     });
     return (await this.domains(await this.journals.byId(j.id))).find((d) => d.domain === domain)!;
+  }
+
+  // The jobs' sweep (every ten minutes): each own domain of an open journal
+  // that is not verified yet (last checked over five minutes ago), or was
+  // last checked over a day ago, is checked again, a few at a time. The
+  // platform's subdomains are the wildcard's and are left alone.
+  async sweepDomains(now: Date = new Date(), limit = 50): Promise<number> {
+    const { rows } = await this.db.query<{ journal_id: string; domain: string }>(
+      `SELECT j.id AS journal_id, d.domain
+         FROM journals j
+        CROSS JOIN LATERAL unnest(array_prepend(j.primary_domain, j.extra_domains)) AS d(domain)
+         LEFT JOIN domain_checks c ON c.journal_id = j.id AND c.domain = d.domain
+        WHERE j.status IN ('trial', 'active')
+          AND NOT (d.domain = $2 OR d.domain LIKE '%.' || $2)
+          AND (c.domain IS NULL OR (NOT c.ok AND c.checked_at < $1::timestamptz - interval '5 minutes') OR c.checked_at < $1::timestamptz - interval '1 day')
+        ORDER BY c.checked_at NULLS FIRST, d.domain
+        LIMIT $3`,
+      [now, this.env.PLATFORM_DOMAIN, limit],
+    );
+    for (const r of rows) {
+      try {
+        await this.verifyDomain(await this.journals.byId(r.journal_id), r.domain, { userId: null, role: null });
+      } catch (error) {
+        this.logger.warn(`domain check for ${r.domain} failed: ${(error as Error).message}`);
+      }
+    }
+    return rows.length;
+  }
+
+  private async saveCheck(journalId: string, domain: string, state: DomainState, q: Queryable = this.db): Promise<void> {
+    await q.query(
+      `INSERT INTO domain_checks (journal_id, domain, checked_at, expected, resolved, ok, provider, records, message)
+       VALUES ($1, $2, now(), $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (journal_id, domain) DO UPDATE
+         SET checked_at = now(), expected = $3, resolved = $4, ok = $5, provider = $6, records = $7, message = $8`,
+      [journalId, domain, state.expected, state.resolved, state.ok, this.domainProvider.kind, JSON.stringify(state.records), state.message],
+    );
   }
 
   // Caddy's on-demand TLS asks before obtaining a certificate: only for a
@@ -333,8 +411,16 @@ export class PlatformService {
 
   private record(journalId: string, actor: Actor, action: string, payload: Record<string, unknown>, q?: Queryable) {
     return this.audit.record(
-      { journalId, actorId: actor.userId, actorRole: actor.role ?? 'platform_admin', action, subjectType: 'journal', subjectId: journalId, payload, meta: actor.meta },
+      { journalId, actorId: actor.userId, actorRole: actor.role === undefined ? 'platform_admin' : actor.role, action, subjectType: 'journal', subjectId: journalId, payload, meta: actor.meta },
       q,
     );
   }
+}
+
+// A provider's refusal as the api answers it.
+function httpError(error: unknown): Error {
+  if (!(error instanceof DomainProviderError)) return error as Error;
+  if (error.status === 409) return new ConflictException(error.message);
+  if (error.status === 422) return new UnprocessableEntityException(error.message);
+  return new BadGatewayException(error.message);
 }

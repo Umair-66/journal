@@ -1,11 +1,13 @@
 import 'server-only';
 import { headers } from 'next/headers';
 import { webEnv } from './env';
+import { visitorHost, visitorIp } from './visitor';
 
 // Phase 9: the journal a server-rendered page is for, passed on to the api.
-// The visitor's host goes as X-Forwarded-Host (the api trusts one proxy
-// hop), and on the platform's host the journal the middleware found goes
-// as X-Journal.
+// The visitor's host goes as X-Forwarded-Host (enough locally, where the
+// api trusts its one proxy hop) and as X-JBI-Host with WEB_PROXY_SECRET
+// (in deployment, where Vercel and Caddy stand between); on the platform's
+// host the journal the middleware found goes as X-Journal.
 export async function tenantHeaders(): Promise<Record<string, string>> {
   let h: Headers;
   try {
@@ -14,8 +16,15 @@ export async function tenantHeaders(): Promise<Record<string, string>> {
     return {}; // outside a request (render tests)
   }
   const out: Record<string, string> = {};
-  const host = h.get('x-forwarded-host') ?? h.get('host');
-  if (host) out['x-forwarded-host'] = host.split(',')[0]!.trim();
+  const host = visitorHost(h);
+  if (host) {
+    out['x-forwarded-host'] = host;
+    out['x-jbi-host'] = host;
+  }
+  const ip = visitorIp(h);
+  if (ip) out['x-jbi-client-ip'] = ip;
+  const secret = process.env.WEB_PROXY_SECRET;
+  if (secret) out['x-jbi-proxy-secret'] = secret;
   const journal = h.get('x-journal');
   if (journal) out['x-journal'] = journal;
   return out;

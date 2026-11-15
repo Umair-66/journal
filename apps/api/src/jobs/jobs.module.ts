@@ -15,6 +15,7 @@ import { API_ENV } from '../config';
 import { DepositsService } from '../deposits/deposits.service';
 import { BillingModule } from '../platform/billing.module';
 import { BillingService } from '../platform/billing.service';
+import { PlatformService } from '../platform/platform.service';
 import { IssueCountdownService } from './issue-countdown.service';
 import { RemindersService } from './reminders.service';
 
@@ -30,6 +31,8 @@ const HOUR = 60 * 60 * 1000;
 //                            full publish gate; alerts on drift
 //   billing          hourly  trials ended and failed payments past their
 //                            grace period suspend the journal (Phase 9)
+//   domains          10 min  journals' own domains not yet verified are
+//                            checked again with the domain provider
 // Each job runs for every open journal (trial or active) in turn, and takes
 // the journal's id as a parameter (Phase 9).
 // Disabled with JOBS_ENABLED=false (tests, and machines without Redis).
@@ -47,6 +50,7 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
     private readonly deposits: DepositsService,
     private readonly compliance: ComplianceService,
     private readonly billing: BillingService,
+    private readonly platform: PlatformService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -57,7 +61,8 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
     await this.schedule('deposits', 'deposit-sweep', 10 * 60 * 1000, () => this.deposits.runAllDue(new Date()));
     await this.schedule('compliance', 'nightly-recheck', 24 * HOUR, () => this.compliance.nightlyAll(new Date()));
     await this.schedule('billing', 'hourly-billing', HOUR, () => this.billing.sweep(new Date()));
-    this.logger.log('jobs started: reminders (hourly), issue countdown (daily), deposits (10 min), compliance (nightly), billing (hourly)');
+    await this.schedule('domains', 'domain-sweep', 10 * 60 * 1000, () => this.platform.sweepDomains(new Date()));
+    this.logger.log('jobs started: reminders (hourly), issue countdown (daily), deposits (10 min), compliance (nightly), billing (hourly), domains (10 min)');
   }
 
   private async schedule(name: string, id: string, every: number, run: () => Promise<unknown>) {

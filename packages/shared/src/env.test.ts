@@ -35,8 +35,24 @@ describe('.env.example', () => {
 });
 
 describe('apiEnvSchema', () => {
+  it('refuses production without the web proxy secret, or with Vercel domains and no Vercel credentials', () => {
+    const base = { ...readEnvExample(), NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', CROSSREF_SANDBOX: 'false' };
+    const vercel = { VERCEL_TOKEN: 'tok', VERCEL_PROJECT_ID: 'prj_1' };
+    expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: '' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: 'short' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'vercel' }).success).toBe(false);
+    expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'caddy' }).success).toBe(true);
+    expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: 'x'.repeat(32) }).success).toBe(true);
+  });
+
+  it('takes a cookie domain only when it is a domain', () => {
+    expect(apiEnvSchema.parse({ ...readEnvExample(), COOKIE_DOMAIN: '.jbi-platform.example' }).COOKIE_DOMAIN).toBe('.jbi-platform.example');
+    expect(apiEnvSchema.parse({ ...readEnvExample(), COOKIE_DOMAIN: '' }).COOKIE_DOMAIN).toBeUndefined();
+    expect(apiEnvSchema.safeParse({ ...readEnvExample(), COOKIE_DOMAIN: 'https://x.example' }).success).toBe(false);
+  });
+
   it('refuses to run production with rate limits off, deposit checks skipped, or Crossref production outside production', () => {
-    const base = readEnvExample();
+    const base = { ...readEnvExample(), WEB_PROXY_SECRET: 'x'.repeat(32), VERCEL_TOKEN: 'tok', VERCEL_PROJECT_ID: 'prj_1' };
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', RATE_LIMIT_ENABLED: 'false' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'true' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, NODE_ENV: 'development', CROSSREF_SANDBOX: 'false' }).success).toBe(false);

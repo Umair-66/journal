@@ -47,7 +47,8 @@ const nextConfig = {
   // JavaScript, Googlebot included. Google Scholar reads citation_* tags from
   // <head> only, so every client gets blocking metadata in <head>.
   htmlLimitedBots: /.*/,
-  // Security headers on every page. HSTS is added by Caddy in deployment.
+  // Security headers on every page. HSTS without includeSubDomains: a
+  // journal's own domain may have subdomains this platform does not serve.
   async headers() {
     return [
       {
@@ -58,21 +59,17 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
           ...(process.env.NODE_ENV === 'production'
-            ? [{ key: 'Content-Security-Policy', value: contentSecurityPolicy(process.env.PUBLIC_FILES_URL) }]
+            ? [
+                { key: 'Content-Security-Policy', value: contentSecurityPolicy(process.env.PUBLIC_FILES_URL) },
+                { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+              ]
             : []),
         ],
       },
     ];
-  },
-  // The browser talks to the api through this origin, so the session cookie
-  // is first-party and the api never needs to be exposed separately.
-  async rewrites() {
-    return [
-      { source: '/api/:path*', destination: `${process.env.API_URL}/:path*` },
-      // OAI-PMH is served at agriome.org/oai, as harvesters expect.
-      { source: '/oai', destination: `${process.env.API_URL}/oai` },
-    ];
-  },
+  }
+  // The browser's /api/* and /oai are proxied to the api by middleware.ts
+  // (with the journal host and visitor address the api needs), not here.
 };
 
 export default nextConfig;

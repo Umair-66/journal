@@ -154,10 +154,30 @@ export interface InvoiceView {
   created_at: string;
 }
 
+// A DNS record a journal's owner must create for one of its domains:
+// routing (A or CNAME to the web app) or verification (a TXT record the
+// hosting provider asks for, proving the domain is the journal's).
+export interface DnsRecord {
+  type: 'A' | 'AAAA' | 'CNAME' | 'TXT';
+  name: string;
+  value: string;
+  purpose: 'routing' | 'verification';
+}
+
 export interface DomainView {
   domain: string;
   primary: boolean;
-  check: { checked_at: string; ok: boolean; resolved: string[]; expected: string[] } | null;
+  check: {
+    checked_at: string;
+    ok: boolean;
+    resolved: string[];
+    expected: string[];
+    provider: 'caddy' | 'vercel';
+    // Why the domain is not ready yet, or null.
+    message: string | null;
+  } | null;
+  // The records to create: from the last check, else the provider's defaults.
+  dns: DnsRecord[];
 }
 
 export interface PlatformDashboard {

@@ -24,12 +24,15 @@ async function createJournal(overrides: Record<string, unknown> = {}) {
 }
 
 beforeAll(async () => {
+  // The Caddy path (DOMAIN_PROVIDER=caddy); domains-vercel.spec.ts covers Vercel.
+  process.env.DOMAIN_PROVIDER = 'caddy';
   process.env.SERVER_IPS = '203.0.113.10';
   t = await createTestApp([[DNS_RESOLVER, async (d: string) => dns.get(d) ?? []]]);
   ({ agent: admin } = await loginAs(t, { roles: ['platform_admin'] }));
 });
 afterAll(async () => {
   delete process.env.SERVER_IPS;
+  delete process.env.DOMAIN_PROVIDER;
   await t.close();
 });
 
@@ -161,7 +164,7 @@ describe('domains', () => {
     const domain = `${slug()}.example.org`;
     await admin.post(`/platform/journals/${j.slug}/domains`).send({ domain: domain.toUpperCase() }).expect(204);
     const listed = (await admin.get(`/platform/journals/${j.slug}/domains`).expect(200)).body;
-    expect(listed[1]).toMatchObject({ domain, primary: false, check: null, dns: { type: 'A', name: domain, value: ['203.0.113.10'] } });
+    expect(listed[1]).toMatchObject({ domain, primary: false, check: null, dns: [{ type: 'A', name: domain, value: '203.0.113.10', purpose: 'routing' }] });
     // The journal now answers on it.
     expect((await t.http().get('/public/journal').set('Host', domain).expect(200)).body.slug).toBe(j.slug);
 

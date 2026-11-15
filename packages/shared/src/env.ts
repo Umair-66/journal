@@ -86,7 +86,40 @@ export const apiEnvSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_API_URL: z.url().default('https://api.stripe.com'),
+
+  // Deployment: the web app on Vercel, the api on a VPS behind Caddy.
+  // Shared with the web app. A request that presents it may name the
+  // visitor's host (X-JBI-Host) and address (X-JBI-Client-IP); any other
+  // request is resolved from the Host it was sent to. Required in production.
+  WEB_PROXY_SECRET: z.string().optional(),
+  // Who obtains a journal's own domain its certificate and routes it to the
+  // web app: Vercel (the domain is added to the Vercel project through its
+  // API) or Caddy on this server (on-demand TLS, the A record checked
+  // against SERVER_IPS).
+  DOMAIN_PROVIDER: z.enum(['caddy', 'vercel']).default('vercel'),
+  VERCEL_TOKEN: z.string().optional(),
+  VERCEL_PROJECT_ID: z.string().optional(),
+  VERCEL_TEAM_ID: z.string().optional(),
+  VERCEL_API_URL: z.url().default('https://api.vercel.com'),
+  // The session cookie. Lax is right while the browser reaches the api
+  // through each journal's own domain (the web app's /api proxy); None only
+  // for a browser that calls the api's host directly, cross-site.
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  // Optional parent domain for the cookie (e.g. .jbi-platform.example), so one
+  // sign-in covers the platform's subdomains. Applied only to requests whose
+  // host is under it; a journal's own domain always gets a host-only cookie.
+  COOKIE_DOMAIN: z
+    .string()
+    .regex(/^\.?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i, 'must be a domain, e.g. .jbi-platform.example')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 }).superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production' && (!env.WEB_PROXY_SECRET || env.WEB_PROXY_SECRET.length < 32)) {
+    ctx.addIssue({ code: 'custom', path: ['WEB_PROXY_SECRET'], message: 'production needs a shared secret of at least 32 characters with the web app' });
+  }
+  if (env.NODE_ENV === 'production' && env.DOMAIN_PROVIDER === 'vercel' && (!env.VERCEL_TOKEN || !env.VERCEL_PROJECT_ID)) {
+    ctx.addIssue({ code: 'custom', path: ['VERCEL_TOKEN'], message: 'DOMAIN_PROVIDER=vercel needs VERCEL_TOKEN and VERCEL_PROJECT_ID in production' });
+  }
   if (env.NODE_ENV !== 'production' && !env.CROSSREF_SANDBOX) {
     ctx.addIssue({ code: 'custom', path: ['CROSSREF_SANDBOX'], message: 'only the Crossref sandbox may be used outside production' });
   }
@@ -111,8 +144,12 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export const webEnvSchema = z.object({
   NEXT_PUBLIC_SITE_URL: z.url(),
-  // Server-side only: the web app's SSR calls the api over this URL.
+  // Server-side only: the web app's SSR calls the api over this URL, and
+  // the browser's /api/* and /oai are proxied to it (middleware.ts).
   API_URL: z.url(),
+  // The same value as the api's: lets the api trust the visitor's host and
+  // address the web app passes on. Required in production.
+  WEB_PROXY_SECRET: z.string().optional(),
 });
 
 export type WebEnv = z.infer<typeof webEnvSchema>;

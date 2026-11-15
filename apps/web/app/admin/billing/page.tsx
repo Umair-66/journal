@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { DomainView, InvoiceView, PlanView } from '@jbi/shared';
+import { DomainStatus } from '@/components/dns-records';
 import { AdminAction } from '@/components/admin-action';
 import { Alert, Badge, Card, formatDate, label, Table } from '@/components/ui';
 import { load } from '@/lib/server-api';
@@ -21,7 +22,7 @@ interface Billing {
   invoices: InvoiceView[];
 }
 
-type Domain = DomainView & { dns: { type: 'A'; name: string; value: string[]; note: string } };
+type Domain = DomainView;
 
 const money = (cents: number, currency = 'usd') =>
   new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
@@ -77,19 +78,13 @@ export default async function BillingPage() {
       <Card title="Domains">
         <p className="text-sm">
           The journal answers at each of these addresses; links, DOIs and harvesters use the primary one. To use your own domain, add it,
-          create the DNS record shown, then verify it. The certificate for HTTPS is issued automatically on the first visit.
+          create the DNS records shown at your domain’s DNS provider, then verify it. The platform checks again every few minutes, and the
+          HTTPS certificate is issued automatically once the records are in place.
         </p>
         <ul className="space-y-3">
           {domains.map((d) => (
             <li key={d.domain} className="rounded border border-stone p-3 font-sans text-sm" data-testid="domain">
-              <p>
-                <strong>{d.domain}</strong> {d.primary && <Badge>primary</Badge>}{' '}
-                {d.check ? <Badge>{d.check.ok ? 'verified' : 'not pointing here yet'}</Badge> : <Badge>not checked</Badge>}
-              </p>
-              <p className="text-muted">
-                DNS: {d.dns.type} record for {d.dns.name} → {d.dns.value.join(', ') || '—'}. {d.dns.note}
-              </p>
-              {d.check && !d.check.ok && <p className="text-muted">It resolves to {d.check.resolved.join(', ') || 'nothing'}.</p>}
+              <DomainStatus d={d} />
               <div className="mt-2 flex flex-wrap gap-2">
                 <AdminAction label="Verify" path={`/admin/domains/${d.domain}/verify`} justification={false} />
                 {!d.primary && d.check?.ok && <AdminAction label="Make primary" path={`/admin/domains/${d.domain}/primary`} justification={false} />}

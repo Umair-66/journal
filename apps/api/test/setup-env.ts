@@ -34,6 +34,17 @@ process.env.PLATFORM_DOMAIN = 'platform.test';
 process.env.PLATFORM_HOSTS = 'localhost,127.0.0.1';
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.STRIPE_WEBHOOK_SECRET;
+// Never Vercel's real api from a test: test/domains-vercel.spec.ts points
+// VERCEL_API_URL at a mock and sets its own token.
+delete process.env.VERCEL_TOKEN;
+delete process.env.VERCEL_PROJECT_ID;
+delete process.env.VERCEL_TEAM_ID;
+process.env.VERCEL_API_URL = 'http://127.0.0.1:9';
+// The deployment settings start off; the suites that test them set them.
+delete process.env.WEB_PROXY_SECRET;
+delete process.env.DOMAIN_PROVIDER;
+delete process.env.COOKIE_SAMESITE;
+delete process.env.COOKIE_DOMAIN;
 // Most suites publish without depositing; test/deposits.spec.ts and
 // test/compliance.spec.ts turn the deposit checks on.
 process.env.PUBLISH_GATE_SKIP_DEPOSITS = 'true';
