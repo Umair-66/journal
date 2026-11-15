@@ -77,6 +77,28 @@ describe('seed-beta and wipe-beta', () => {
   });
 });
 
+describe('wipe-beta and published test articles', () => {
+  // Regression (the manual walk-through, 2026-11-15): a test article's
+  // retraction notice has no submission of its own, so the wipe left it
+  // public, and left the issue it was in, empty, in the archive.
+  it('removes a test article’s notices and the issue it leaves empty', async () => {
+    const { createArticle, createIssue } = await import('./publishing-fixtures');
+    const issue = await createIssue(t.db, { status: 'published' });
+    const a = await createArticle(t.db, { issueId: issue.id });
+    await t.db.query('UPDATE submissions SET is_test = true WHERE id = $1', [a.submissionId]);
+    const { rows } = await t.db.query<{ id: string }>(
+      `INSERT INTO articles (journal_id, kind, related_article_id, title, notice_text, doi, slug, published_at)
+       VALUES ($1, 'retraction', $2, 'Retraction: test', 'Retracted.', $3, $4, now()) RETURNING id`,
+      [t.jbi, a.id, `${a.doi}.r`, `${a.slug}.r`],
+    );
+    const counts = await wipeBeta({ databaseUrl: DATABASE_URL, confirm: true, deleteFiles: async () => undefined });
+    expect(counts.notices).toBeGreaterThanOrEqual(1);
+    expect((await t.db.query('SELECT 1 FROM articles WHERE id = ANY($1::uuid[])', [[a.id, rows[0]!.id]])).rowCount).toBe(0);
+    expect((await t.db.query('SELECT 1 FROM issues WHERE id = $1', [issue.id])).rowCount).toBe(0);
+    await t.http().get(`/public/articles/${a.slug}.r`).expect(404);
+  });
+});
+
 describe('preflight', () => {
   it('finds each placeholder, and honours a preflight-allow line', () => {
     expect(scanText("const issn = '0000-0000';\nconst prefix = '10.XXXXX';\n[Publisher name], [Street address]", 'x.ts').map((f) => `${f.location} ${f.placeholder}`)).toEqual([

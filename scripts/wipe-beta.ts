@@ -1,7 +1,8 @@
 // Removes the beta's test data (scripts/seed-beta.ts): every submission and
 // user marked is_test, with everything that hangs off them — rounds, files
 // (and their stored objects), reviews, decisions, production rounds,
-// articles, deposits, alerts, sessions, roles.
+// articles and their notices, deposits, alerts, the issues they leave
+// empty, sessions, roles.
 //
 //   apps/api/node_modules/.bin/tsx scripts/wipe-beta.ts            # dry run: counts only
 //   apps/api/node_modules/.bin/tsx scripts/wipe-beta.ts --confirm  # delete
@@ -38,10 +39,18 @@ export async function wipeBeta(options: { databaseUrl: string; confirm: boolean;
     const del = async (label: string, sql: string) => {
       counts[label] = (await client.query(sql)).rowCount ?? 0;
     };
-    await del('compliance_alerts', `DELETE FROM compliance_alerts WHERE article_id IN ${arts}`);
-    await del('deposits', `DELETE FROM deposits WHERE article_id IN ${arts}`);
+    // A test article's notices (corrections, retractions) have no
+    // submission of their own: they go with the article, or they would stay
+    // public. So do the issues the test articles were in, once empty.
+    const notices = `(SELECT id FROM articles WHERE related_article_id IN ${arts} AND submission_id IS NULL)`;
+    const issues = (await client.query<{ id: number }>(`SELECT DISTINCT issue_id AS id FROM articles WHERE id IN ${arts} AND issue_id IS NOT NULL`)).rows.map((r) => r.id);
+    await del('compliance_alerts', `DELETE FROM compliance_alerts WHERE article_id IN ${arts} OR article_id IN ${notices}`);
+    await del('deposits', `DELETE FROM deposits WHERE article_id IN ${arts} OR article_id IN ${notices}`);
+    await del('notices', `DELETE FROM articles WHERE id IN ${notices}`);
     await client.query(`UPDATE articles SET related_article_id = NULL WHERE related_article_id IN ${arts}`);
     await del('articles', `DELETE FROM articles WHERE submission_id IN ${subs}`);
+    await del('issue_alerts', `DELETE FROM issue_alerts WHERE issue_id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.issue_id = issue_alerts.issue_id)`.replace('$1', `'{${issues.join(',')}}'`));
+    await del('issues', `DELETE FROM issues WHERE id = ANY('{${issues.join(',')}}'::int[]) AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.issue_id = issues.id)`);
     await del('production_rounds', `DELETE FROM production_rounds WHERE submission_id IN ${subs}`);
     await del('email_log', `DELETE FROM email_log WHERE submission_id IN ${subs} OR assignment_id IN (SELECT id FROM review_assignments WHERE submission_id IN ${subs})`);
     await del('review_reports', `DELETE FROM review_reports WHERE assignment_id IN (SELECT id FROM review_assignments WHERE submission_id IN ${subs})`);
