@@ -2009,3 +2009,51 @@ defaults below. Everything was decided autonomously, as instructed.
     and journals suspended for non-payment.
   - **Bootstrapping:** the first platform admin is made with
     `user:create --role platform_admin`.
+
+## Deployment: web app on Vercel, the rest on one VPS
+
+- **D-340 The browser talks only to the journal's own domain.**
+  - **Decision:** the web app's middleware proxies `/api/*` and `/oai` to
+    `API_URL` (`api.<platform domain>` on the VPS). There is no
+    `NEXT_PUBLIC_API_URL`.
+  - **Why:** the session cookie stays first-party on each journal's
+    domain, where server-side rendering on Vercel reads it. A cookie set on
+    the api's host would be invisible to SSR, would be shared by every
+    journal, and is blocked or partitioned as third-party by Safari and
+    Firefox on journals' own domains.
+- **D-341 The journal's host and the visitor's address cross two proxies.**
+  - **Mechanism:** Vercel → Caddy → api. Caddy replaces `X-Forwarded-*`
+    with its own view. The web app sends the journal's host and the
+    visitor's address as `X-JBI-Host` and `X-JBI-Client-IP` with
+    `WEB_PROXY_SECRET`. The api trusts them only when the secret matches
+    (constant-time; several accepted while rotating). Otherwise the
+    request is what Caddy says it is.
+  - **Production:** the api refuses to start without the secret.
+- **D-342 Journals' own domains go through Vercel's API**
+  (`DOMAIN_PROVIDER=vercel`, the default).
+  - **Adding:** adding a domain adds it to the Vercel project. A refusal
+    (another project holds it) removes it from the journal again.
+  - **Showing:** Vercel's TXT challenge and A/CNAME record are stored in
+    `domain_checks` (migration 019) and shown to the journal's admin.
+  - **Checking:** the worker re-checks unverified domains every 10 minutes.
+  - **Removing:** removing a domain detaches it.
+  - **Not added:** `<slug>.<platform domain>` addresses are the
+    wildcard's and are never added one by one.
+  - **Caddy:** Caddy's on-demand TLS remains behind `DOMAIN_PROVIDER=caddy`
+    (`deploy/self-hosted/`).
+- **D-343 Cookies and CORS stay ready for direct calls.**
+  - **Cookie:** `COOKIE_SAMESITE` (default `lax`; `none` forces `Secure`)
+    and `COOKIE_DOMAIN` (applied only to hosts under it).
+  - **CORS:** credentials, for the web origins, `*.<platform domain>` and
+    journals' own domains.
+  - **Direct calls:** a direct cross-origin call to the api's host is for
+    the journal its `Origin` names.
+  - **Not the production path.** The cross-origin tests keep it working.
+- **D-344 Releases.**
+  - **Image:** one image per commit (`jbi:<sha>`) runs the api (jobs off),
+    the worker (jobs on) and the migrations.
+  - **Releasing:** `deploy/deploy.sh` migrates, starts the new release,
+    and waits for `/health/ready` inside the container and through Caddy.
+  - **Rolling back:** on failure it starts the previous image without its
+    migrate step. Migrations are additive and are never rolled back.
+  - **CI:** CI runs it over SSH after every check passes on `main`.

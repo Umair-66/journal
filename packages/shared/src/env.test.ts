@@ -43,6 +43,9 @@ describe('apiEnvSchema', () => {
     expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'vercel' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'caddy' }).success).toBe(true);
     expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: 'x'.repeat(32) }).success).toBe(true);
+    // While rotating: the new and the old, each long enough.
+    expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: `${'n'.repeat(32)},${'o'.repeat(32)}` }).success).toBe(true);
+    expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: `${'n'.repeat(32)},short` }).success).toBe(false);
   });
 
   it('takes a cookie domain only when it is a domain', () => {

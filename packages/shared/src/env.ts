@@ -97,6 +97,7 @@ export const apiEnvSchema = z.object({
   // Shared with the web app. A request that presents it may name the
   // visitor's host (X-JBI-Host) and address (X-JBI-Client-IP); any other
   // request is resolved from the Host it was sent to. Required in production.
+  // Comma-separated while rotating: each one is accepted.
   WEB_PROXY_SECRET: z.string().optional(),
   // Who obtains a journal's own domain its certificate and routes it to the
   // web app: Vercel (the domain is added to the Vercel project through its
@@ -120,8 +121,13 @@ export const apiEnvSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
 }).superRefine((env, ctx) => {
-  if (env.NODE_ENV === 'production' && (!env.WEB_PROXY_SECRET || env.WEB_PROXY_SECRET.length < 32)) {
-    ctx.addIssue({ code: 'custom', path: ['WEB_PROXY_SECRET'], message: 'production needs a shared secret of at least 32 characters with the web app' });
+  const proxySecrets = (env.WEB_PROXY_SECRET ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (env.NODE_ENV === 'production' && (proxySecrets.length === 0 || proxySecrets.some((s) => s.length < 32))) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['WEB_PROXY_SECRET'],
+      message: 'production needs a shared secret of at least 32 characters with the web app (several, comma-separated, while rotating)',
+    });
   }
   if (env.NODE_ENV === 'production' && env.DOMAIN_PROVIDER === 'vercel' && (!env.VERCEL_TOKEN || !env.VERCEL_PROJECT_ID)) {
     ctx.addIssue({ code: 'custom', path: ['VERCEL_TOKEN'], message: 'DOMAIN_PROVIDER=vercel needs VERCEL_TOKEN and VERCEL_PROJECT_ID in production' });

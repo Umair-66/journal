@@ -7,11 +7,13 @@ import { createTestApp, type TestApp } from './helpers';
 // WEB_PROXY_SECRET (common/web-proxy.ts).
 
 const SECRET = 'w'.repeat(48);
+const OLD = 'o'.repeat(48);
 let t: TestApp;
 const saved = { ...process.env };
 
 beforeAll(async () => {
-  process.env.WEB_PROXY_SECRET = SECRET;
+  // Mid-rotation: the new secret and the old one are both accepted.
+  process.env.WEB_PROXY_SECRET = `${SECRET},${OLD}`;
   // As in deployment: Caddy's host for the api is a platform host.
   process.env.PLATFORM_HOSTS = 'localhost,127.0.0.1,api.platform.test';
   t = await createTestApp();
@@ -34,6 +36,12 @@ describe('the web app’s proxy headers', () => {
       .set('x-jbi-host', 'proxy-test.example.org')
       .expect(200);
     expect(res.body.slug).toBe('jbi');
+  });
+
+  it('accepts the old secret too while it is being rotated out', async () => {
+    const res = await viaCaddy(t.http().get('/public/journal')).set('x-jbi-proxy-secret', OLD).set('x-jbi-host', 'proxy-test.example.org').expect(200);
+    expect(res.body.slug).toBe('jbi');
+    await viaCaddy(t.http().get('/public/journal')).set('x-jbi-proxy-secret', OLD).set('x-jbi-host', 'nobody.example').expect(404);
   });
 
   it('with a wrong secret, or none, are ignored: the request is the api host’s', async () => {
