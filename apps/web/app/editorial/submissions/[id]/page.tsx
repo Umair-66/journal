@@ -16,7 +16,10 @@ import type { EditorSubmission } from './types';
 export const dynamic = 'force-dynamic';
 
 export default async function EditorSubmissionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const me = await requireUser();
+  // The HEC export carries every reviewer's identity: EiC and Journal
+  // Managers only, as the api enforces (403 for anyone else).
+  const canExport = me.roles.some((r) => r.role === 'editor_in_chief' || r.role === 'journal_manager');
   const { id } = await params;
   const s = await load<EditorSubmission>(`/editorial/submissions/${id}`);
   const screening = s.stage === 'submitted' || s.stage === 'with_editor' || s.stage === 'screening';
@@ -129,9 +132,11 @@ export default async function EditorSubmissionPage({ params }: { params: Promise
       </Card>
 
       <Card title="Audit log">
-        <p className="text-sm">
-          <a href={`/api/editorial/submissions/${s.id}/audit-export.pdf`}>Download reports and decisions as PDF (HEC export)</a>
-        </p>
+        {canExport && (
+          <p className="text-sm">
+            <a href={`/api/editorial/submissions/${s.id}/audit-export.pdf`}>Download reports and decisions as PDF (HEC export)</a>
+          </p>
+        )}
         <Table head={['When', 'Action', 'By', 'Detail']}>
           {s.audit.map((e, i) => (
             <tr key={i} className="border-b border-stone align-top">

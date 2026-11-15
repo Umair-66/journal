@@ -137,6 +137,17 @@ describe('editor', () => {
     expect(html).toContain('Invite a reviewer by email');
   });
 
+  // Regression (walk-through, 2026-11-15): the HEC export is the EiC's and
+  // Journal Managers' alone; a section editor was shown a link that answered 403.
+  it('shows the HEC export link to the Editor-in-Chief only', async () => {
+    const Page = (await import('../app/editorial/submissions/[id]/page')).default;
+    routes['/auth/me'] = { ...me, roles: [{ role: 'section_editor', section_id: 1 }] };
+    expect(renderToStaticMarkup(await Page({ params: Promise.resolve({ id }) }))).not.toContain('HEC export');
+    routes['/auth/me'] = { ...me, roles: [{ role: 'editor_in_chief', section_id: null }] };
+    expect(renderToStaticMarkup(await Page({ params: Promise.resolve({ id }) }))).toContain('HEC export');
+    routes['/auth/me'] = me;
+  });
+
   it('has a people search', async () => {
     const Page = (await import('../app/editorial/people/page')).default;
     const html = renderToStaticMarkup(await Page());
