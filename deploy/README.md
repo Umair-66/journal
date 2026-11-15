@@ -1,10 +1,19 @@
-# Deploying JBI to a VPS
+# Deploying JBI to a VPS: the self-hosted layout
+
+> **The default deployment is now the web app on Vercel and the rest on a VPS.**
+> Follow [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md) (with [VERCEL_ENV.md](VERCEL_ENV.md)
+> and [VPS_ENV.md](VPS_ENV.md)). This page describes the older layout, with
+> everything on one VPS and Caddy obtaining each journal domain's certificate
+> on demand. It is kept for `DOMAIN_PROVIDER=caddy`. For it, `.env.production`
+> also needs `DOMAIN_PROVIDER=caddy` and a `WEB_PROXY_SECRET` (the api requires
+> one in production), plus `NEXT_PUBLIC_SITE_URL` and `API_URL=http://api:4000`
+> for the web container.
 
 The same steps serve production (`agriome.org`) and the beta
 (`beta.agriome.org`); only `.env.production` differs. Production and beta
 are separate servers (DELIVERY_PLAN Phase 7).
 
-What runs: one Docker Compose project (`docker-compose.prod.yml`).
+What runs: one Docker Compose project (`deploy/self-hosted/docker-compose.yml`).
 
 - **Caddy** handles TLS, redirects HTTP to HTTPS and sends HSTS. It is the
   only service with published ports.
@@ -78,15 +87,15 @@ server before the first start:
 
 ```sh
 docker run --rm --env-file .env.production \
-  -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine \
+  -v "$PWD/deploy/self-hosted/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
 Then:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
-docker compose -f docker-compose.prod.yml --env-file .env.production ps
+docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production up -d --build
+docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production ps
 ```
 
 `migrate` runs every pending migration and exits; `api` starts after it
@@ -102,7 +111,7 @@ curl -s 'https://agriome.org/oai?verb=Identify' | head
 ## 5. The first Journal Manager
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env.production run --rm api \
+docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production run --rm api \
   apps/api/node_modules/.bin/tsx apps/api/src/scripts/create-user.ts \
   --email <address> --password '<long passphrase>' --given <given> --family <family> \
   --orcid <ORCID iD> --affiliation '<affiliation>' --country PK \
@@ -125,7 +134,7 @@ Then replace `DOI_PREFIX` in `.env.production` with the prefix Crossref
 assigned, and restart the api. Before go-live, run:
 
 ```sh
-docker compose -f docker-compose.prod.yml --env-file .env.production run --rm api \
+docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production run --rm api \
   apps/api/node_modules/.bin/tsx scripts/preflight.ts
 ```
 
@@ -160,7 +169,7 @@ VPS (Phase 8):
 3. Restore it:
 
    ```sh
-   docker compose -f docker-compose.prod.yml --env-file .env.production stop api web
+   docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production stop api web
    TOOLS_IN_DOCKER=1 DOCKER_NETWORK=jbi_default \
      DATABASE_URL=postgres://…@postgres:5432/<an empty database> S3_ENDPOINT=http://minio:9000 \
      bash scripts/restore.sh /path/to/jbi-<stamp>
@@ -176,7 +185,7 @@ scratch database.
 
 ```sh
 cd /srv/jbi && git pull
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production up -d --build
 ```
 
 Migrations run first, every time. They are additive (CLAUDE.md), so the old

@@ -145,6 +145,21 @@ export class JournalsService {
     return this.byDomain(h);
   }
 
+  // The journal whose site an Origin is: one of its domains (https only in
+  // production). Undefined for anything else, the platform's own included.
+  async byOrigin(origin: string | undefined): Promise<Journal | undefined> {
+    if (!origin) return undefined;
+    let url: URL;
+    try {
+      url = new URL(origin);
+    } catch {
+      return undefined;
+    }
+    if (this.env.NODE_ENV === 'production' && url.protocol !== 'https:') return undefined;
+    if (this.isPlatformHost(url.hostname)) return undefined;
+    return this.byDomain(url.hostname);
+  }
+
   // The base URL of a journal's site: its domain in production; elsewhere
   // WEB_URL, naming the journal by ?journal= unless it is the default one.
   link(journal: Pick<Journal, 'slug' | 'primary_domain'>, path: string): string {
@@ -172,7 +187,12 @@ export class JournalsService {
     return async (req: TenantRequest, res: Response, next: NextFunction) => {
       try {
         const selector = req.get('x-journal') ?? (typeof req.query?.journal === 'string' ? req.query.journal : undefined);
-        const journal = await this.resolve(req.hostname ?? '', selector);
+        const host = req.hostname ?? '';
+        // A browser calling the api's own host directly from a journal's
+        // page (cross-origin, CORS) is for the journal its Origin names:
+        // browsers set Origin, pages cannot.
+        const fromOrigin = !selector && this.isPlatformHost(host) ? await this.byOrigin(req.get('origin')) : undefined;
+        const journal = fromOrigin ?? (await this.resolve(host, selector));
         if (journal === undefined) {
           res.status(404).json({ statusCode: 404, message: 'No journal at this address', code: 'unknown_journal' });
           return;

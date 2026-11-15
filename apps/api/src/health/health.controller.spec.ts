@@ -5,17 +5,33 @@ import { createTestApp, type TestApp } from '../../test/helpers';
 
 describe('GET /health', () => {
   let t: TestApp;
+  const saved = { ...process.env };
 
   beforeAll(async () => {
+    // As in production: the api's own host is a platform host and names no
+    // journal (DEFAULT_JOURNAL empty), which is where deploy.sh asks.
+    process.env.DEFAULT_JOURNAL = '';
+    process.env.PLATFORM_HOSTS = 'localhost,127.0.0.1,api.platform.test';
     t = await createTestApp();
   });
 
   afterAll(async () => {
+    process.env = { ...saved };
     await t.close();
   });
 
   it('returns 200 without a session, with a body matching the shared schema', async () => {
     const response = await request(t.app.getHttpServer()).get('/health').expect(200);
     expect(healthResponseSchema.safeParse(response.body).success).toBe(true);
+  });
+
+  it('answers on the api’s own host, which names no journal', async () => {
+    await request(t.app.getHttpServer()).get('/health').set('Host', 'api.platform.test').expect(200);
+  });
+
+  it('is ready once the database answers with every migration this build has applied', async () => {
+    const res = await request(t.app.getHttpServer()).get('/health/ready').set('Host', 'api.platform.test').expect(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.migration).toBeGreaterThanOrEqual(19);
   });
 });

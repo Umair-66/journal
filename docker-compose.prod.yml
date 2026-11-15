@@ -1,12 +1,19 @@
-# Production (and staging/beta) stack for one VPS. See deploy/README.md.
+# Production stack for one VPS, with the web app on Vercel. See
+# deploy/DEPLOY_VERCEL.md (step by step) and deploy/VPS_ENV.md (every value).
 #
-#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   deploy/deploy.sh                 build, migrate, start, health check, roll back on failure
+#   docker compose -f docker-compose.prod.yml --env-file .env.production ps
 #
 # Caddy is the only service with published ports. It terminates TLS for
-# SITE_DOMAIN (web, /api, /oai) and FILES_DOMAIN (object storage: public
-# galleys, and signed links to private files), and — Phase 9 — on demand
-# for every journal's domain, each one approved by the api first. Every
-# value comes from .env.production on the server, which is never committed.
+# API_DOMAIN (the api, which Vercel's web app calls) and FILES_DOMAIN (object
+# storage: public galleys, anonymous; signed links to private files). The web
+# app is not here: Vercel serves it, and journals' own domains are attached
+# to the Vercel project by the api (DOMAIN_PROVIDER=vercel). Every value comes
+# from .env.production on the server, which is never committed.
+#
+# One image (Dockerfile), tagged with the git commit it was built from
+# (JBI_VERSION, set by deploy.sh), runs the api, the jobs worker and the
+# migration runner, so a rollback is starting the previous tag again.
 
 name: jbi
 
@@ -14,8 +21,6 @@ x-app: &app
   image: jbi:${JBI_VERSION:-latest}
   build:
     context: .
-    args:
-      NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
   env_file: .env.production
   restart: unless-stopped
 
@@ -28,9 +33,8 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      SITE_DOMAIN: ${SITE_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
       FILES_DOMAIN: ${FILES_DOMAIN}
-      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -44,8 +48,8 @@ services:
         aliases:
           - ${FILES_DOMAIN}
     depends_on:
-      - web
       - api
+      - minio
 
   migrate:
     <<: *app
@@ -56,9 +60,18 @@ services:
       postgres:
         condition: service_healthy
 
+  # The HTTP api. The scheduled jobs run in the worker, not here.
   api:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    environment:
+      JOBS_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -67,13 +80,27 @@ services:
       minio:
         condition: service_started
 
-  web:
+  # The same build with the BullMQ schedulers on (reminders, issue countdown,
+  # Crossref deposits, compliance, billing, domain checks). It listens on
+  # :4000 inside the network for its health check; Caddy never routes to it.
+  worker:
     <<: *app
-    working_dir: /repo/apps/web
-    # Keep-alive above Caddy's upstream idle timeout (KEEP_ALIVE_TIMEOUT_MS).
-    command: ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000", "--keepAliveTimeout", "125000"]
+    command: ["node", "apps/api/dist/main.js"]
+    environment:
+      JOBS_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     depends_on:
-      - api
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
 
   postgres:
     image: postgres:15-alpine

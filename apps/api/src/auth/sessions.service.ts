@@ -129,22 +129,31 @@ export class SessionsService {
     return rows;
   }
 
-  cookieOptions(): CookieOptions {
+  // SameSite from COOKIE_SAMESITE (Lax by default: the browser reaches the
+  // api through each journal's own domain). SameSite=None is only valid
+  // with Secure, so it always gets it. COOKIE_DOMAIN applies only to hosts
+  // under it: a journal's own domain always gets a host-only cookie.
+  cookieOptions(host?: string): CookieOptions {
+    const sameSite = this.env.COOKIE_SAMESITE;
+    const parent = this.env.COOKIE_DOMAIN?.replace(/^\./, '').toLowerCase();
+    const h = host?.toLowerCase();
+    const under = parent !== undefined && h !== undefined && (h === parent || h.endsWith(`.${parent}`));
     return {
       httpOnly: true,
-      secure: this.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: this.env.NODE_ENV === 'production' || sameSite === 'none',
+      sameSite,
       path: '/',
       maxAge: TTL_MS,
+      ...(under ? { domain: parent } : {}),
     };
   }
 
   setCookie(res: Response, token: string): void {
-    res.cookie(SESSION_COOKIE, token, this.cookieOptions());
+    res.cookie(SESSION_COOKIE, token, this.cookieOptions(res.req?.hostname));
   }
 
   clearCookie(res: Response): void {
-    const { maxAge: _maxAge, ...options } = this.cookieOptions();
+    const { maxAge: _maxAge, ...options } = this.cookieOptions(res.req?.hostname);
     res.clearCookie(SESSION_COOKIE, options);
   }
 }

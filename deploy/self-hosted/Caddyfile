@@ -1,0 +1,88 @@
+# Caddy for the journal platform. Automatic HTTPS from Let's Encrypt; plain
+# HTTP is redirected to HTTPS by Caddy itself (DOAJ rejects plain HTTP on
+# sight).
+#
+#   SITE_DOMAIN      JBI's domain (agriome.org), certificate obtained at start
+#   PLATFORM_DOMAIN  the platform's own domain: /platform, /start, and the
+#                    journals' default subdomains <slug>.PLATFORM_DOMAIN
+#   FILES_DOMAIN     object storage: public galleys and signed links
+#
+# Phase 9: any other domain a journal adds is served on demand. When a
+# browser first asks for it, Caddy asks the api whether the domain belongs
+# to a journal (GET /platform/tls/ask?domain=…, 200 or 404) and only then
+# obtains a certificate. A domain pointed here that no journal holds gets
+# no certificate, so nobody can make the server request certificates for
+# names of their choosing.
+
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://api:4000/platform/tls/ask
+	}
+}
+
+(security_headers) {
+	header {
+		# Two years, every subdomain. Add "preload" only once every subdomain
+		# is known to serve HTTPS, and submit to hstspreload.org then.
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# Every journal's site, whatever its domain: the web app, the api on the
+# same origin (so the session cookie stays first-party), and OAI-PMH. The
+# Host header passes through, and the api resolves the journal from it.
+(journal_site) {
+	import security_headers
+	encode zstd gzip
+
+	# Routed straight to the api (not through Next's rewrite) so the api sees
+	# the client's address for rate limiting.
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+	# OAI-PMH, where harvesters expect it: one repository per journal.
+	handle /oai {
+		reverse_proxy api:4000
+	}
+	# Next's image optimiser is not used; refuse its endpoint outright.
+	handle /_next/image* {
+		respond 404
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$SITE_DOMAIN:agriome.org} {
+	import journal_site
+}
+
+www.{$SITE_DOMAIN:agriome.org} {
+	redir https://{$SITE_DOMAIN:agriome.org}{uri} permanent
+}
+
+# Object storage: public galleys (anonymous, as Google Scholar requires) and
+# signed links to private files. MinIO checks every signature; the private
+# bucket refuses anonymous reads.
+{$FILES_DOMAIN:files.agriome.org} {
+	import security_headers
+	reverse_proxy minio:9000
+}
+
+# The platform's domain, its journals' subdomains, and every domain a
+# journal has added: certificates on demand, each approved by the api.
+https:// {
+	tls {
+		on_demand
+	}
+	import journal_site
+}

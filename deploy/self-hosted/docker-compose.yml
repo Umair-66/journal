@@ -1,0 +1,145 @@
+# The self-hosted layout: everything on one VPS, the web app included, and
+# Caddy obtaining every journal domain's certificate on demand. Superseded by
+# the Vercel layout (docker-compose.prod.yml at the repository root,
+# deploy/DEPLOY_VERCEL.md); kept for DOMAIN_PROVIDER=caddy. See deploy/README.md.
+#
+#   docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.production up -d --build
+#
+# .env.production must set DOMAIN_PROVIDER=caddy, and WEB_PROXY_SECRET (the
+# api requires it in production; here the web app calls the api directly).
+#
+# Caddy is the only service with published ports. It terminates TLS for
+# SITE_DOMAIN (web, /api, /oai) and FILES_DOMAIN (object storage: public
+# galleys, and signed links to private files), and — Phase 9 — on demand
+# for every journal's domain, each one approved by the api first. Every
+# value comes from .env.production on the server, which is never committed.
+
+name: jbi
+
+x-app: &app
+  image: jbi:${JBI_VERSION:-latest}
+  build:
+    context: ../..
+    args:
+      BUILD_FILTER: "@jbi/*"
+      NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+  env_file: ../../.env.production
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # The api reaches object storage at the same https URL browsers use,
+        # so signed links are valid for both; inside the network that name
+        # resolves to Caddy, not out to the internet and back.
+        aliases:
+          - ${FILES_DOMAIN}
+    depends_on:
+      - web
+      - api
+
+  migrate:
+    <<: *app
+    restart: "no"
+    working_dir: /repo/packages/db
+    command: ["node_modules/.bin/tsx", "src/cli.ts"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  web:
+    <<: *app
+    working_dir: /repo/apps/web
+    # Keep-alive above Caddy's upstream idle timeout (KEEP_ALIVE_TIMEOUT_MS).
+    command: ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000", "--keepAliveTimeout", "125000"]
+    depends_on:
+      - api
+
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    restart: "no"
+    depends_on:
+      - minio
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET_PRIVATE: ${S3_BUCKET_PRIVATE}
+      S3_BUCKET_PUBLIC: ${S3_BUCKET_PUBLIC}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $${S3_ACCESS_KEY_ID} $${S3_SECRET_ACCESS_KEY}; do sleep 1; done &&
+      mc mb --ignore-existing local/$${S3_BUCKET_PRIVATE} &&
+      mc mb --ignore-existing local/$${S3_BUCKET_PUBLIC} &&
+      mc anonymous set none local/$${S3_BUCKET_PRIVATE} &&
+      mc anonymous set download local/$${S3_BUCKET_PUBLIC}
+      "
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  redis-data:
+  minio-data:

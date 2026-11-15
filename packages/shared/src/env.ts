@@ -10,7 +10,13 @@ const booleanString = z
 export const apiEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(4000),
-  API_CORS_ORIGIN: z.url(),
+  // The web app's origins, comma-separated (the platform's URL, its www
+  // name, the Vercel production URL). Journals' own domains and
+  // <slug>.<PLATFORM_DOMAIN> are allowed besides, looked up per request.
+  API_CORS_ORIGIN: z
+    .string()
+    .min(1)
+    .refine((v) => v.split(',').every((o) => URL.canParse(o.trim())), { message: 'must be one or more URLs, comma-separated' }),
   // Public base URL of the web app; used to build links in emails.
   WEB_URL: z.url(),
   // 32 random bytes, base64. Encrypts TOTP secrets at rest (AES-256-GCM).
