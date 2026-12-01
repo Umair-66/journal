@@ -2,7 +2,7 @@
 # HTTP is redirected to HTTPS by Caddy itself (DOAJ rejects plain HTTP on
 # sight).
 #
-#   SITE_DOMAIN      JBI's domain (agriome.org), certificate obtained at start
+#   SITE_DOMAIN      JBI's domain (jbi.example), certificate obtained at start
 #   PLATFORM_DOMAIN  the platform's own domain: /platform, /start, and the
 #                    journals' default subdomains <slug>.PLATFORM_DOMAIN
 #   FILES_DOMAIN     object storage: public galleys and signed links
@@ -62,18 +62,18 @@
 	}
 }
 
-{$SITE_DOMAIN:agriome.org} {
+{$SITE_DOMAIN:jbi.example} {
 	import journal_site
 }
 
-www.{$SITE_DOMAIN:agriome.org} {
-	redir https://{$SITE_DOMAIN:agriome.org}{uri} permanent
+www.{$SITE_DOMAIN:jbi.example} {
+	redir https://{$SITE_DOMAIN:jbi.example}{uri} permanent
 }
 
 # Object storage: public galleys (anonymous, as Google Scholar requires) and
 # signed links to private files. MinIO checks every signature; the private
 # bucket refuses anonymous reads.
-{$FILES_DOMAIN:files.agriome.org} {
+{$FILES_DOMAIN:files.jbi.example} {
 	import security_headers
 	reverse_proxy minio:9000
 }

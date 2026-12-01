@@ -9,8 +9,8 @@
 > one in production), plus `NEXT_PUBLIC_SITE_URL` and `API_URL=http://api:4000`
 > for the web container.
 
-The same steps serve production (`agriome.org`) and the beta
-(`beta.agriome.org`); only `.env.production` differs. Production and beta
+The same steps serve production (`jbi.example`) and the beta
+(`beta.jbi.example`); only `.env.production` differs. Production and beta
 are separate servers (DELIVERY_PLAN Phase 7).
 
 What runs: one Docker Compose project (`deploy/self-hosted/docker-compose.yml`).
@@ -51,11 +51,11 @@ before starting. Caddy needs them to obtain certificates.
 
 | Name | Points to |
 | --- | --- |
-| `agriome.org` | the server |
-| `www.agriome.org` | the server (redirects to `agriome.org`) |
-| `files.agriome.org` | the server (galleys and signed file links) |
+| `jbi.example` | the server |
+| `www.jbi.example` | the server (redirects to `jbi.example`) |
+| `files.jbi.example` | the server (galleys and signed file links) |
 
-For beta, use `beta.agriome.org` and `files.beta.agriome.org`.
+For beta, use `beta.jbi.example` and `files.beta.jbi.example`.
 
 ## 3. Configuration
 
@@ -69,8 +69,8 @@ Fill in every `<…>` value in `.env.production`:
 
 - **Secrets:** generate each with the command written next to it. Never
   reuse a development value.
-- **Domains:** for beta, set `SITE_DOMAIN=beta.agriome.org`,
-  `FILES_DOMAIN=files.beta.agriome.org`, and the matching
+- **Domains:** for beta, set `SITE_DOMAIN=beta.jbi.example`,
+  `FILES_DOMAIN=files.beta.jbi.example`, and the matching
   `WEB_URL`/`API_CORS_ORIGIN`/`NEXT_PUBLIC_SITE_URL`/`S3_ENDPOINT`/`PUBLIC_FILES_URL`.
 - **Crossref:** production uses `CROSSREF_SANDBOX=false` and the production
   credentials. Beta uses `CROSSREF_SANDBOX=true` and sandbox credentials
@@ -102,10 +102,10 @@ docker compose -f deploy/self-hosted/docker-compose.yml --env-file .env.producti
 succeeds. Check:
 
 ```sh
-curl -sI http://agriome.org | head -3                  # 308 to https
-curl -sI https://agriome.org | grep -i strict-transport # HSTS
-curl -s https://agriome.org/api/health                  # {"status":"ok",...}
-curl -s 'https://agriome.org/oai?verb=Identify' | head
+curl -sI http://jbi.example | head -3                  # 308 to https
+curl -sI https://jbi.example | grep -i strict-transport # HSTS
+curl -s https://jbi.example/api/health                  # {"status":"ok",...}
+curl -s 'https://jbi.example/oai?verb=Identify' | head
 ```
 
 ## 5. The first Journal Manager

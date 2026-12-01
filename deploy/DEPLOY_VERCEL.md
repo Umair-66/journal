@@ -1,7 +1,7 @@
 # Deploying: web app on Vercel, everything else on one VPS
 
 Step by step, in order. `jbi-platform.example` stands for the platform's
-real domain, `203.0.113.10` for the VPS's IPv4 address, and `agriome.org`
+real domain, `203.0.113.10` for the VPS's IPv4 address, and `jbi.example`
 is JBI's own domain. Variables are explained in [VERCEL_ENV.md](VERCEL_ENV.md)
 (web app) and [VPS_ENV.md](VPS_ENV.md) (VPS).
 
@@ -22,7 +22,7 @@ first-party on each journal's domain, where server-side rendering reads it.
 
 - **Vercel:** a **Pro** team. Hobby is for non-commercial use, and it allows only 50 domains per project.
 - **VPS:** Ubuntu 24.04 LTS, 2 vCPU, 4 GB RAM, 80 GB disk, with a public IPv4 address.
-- **DNS:** access to the platform domain's DNS, and to `agriome.org`'s.
+- **DNS:** access to the platform domain's DNS, and to `jbi.example`'s.
 - **GitHub:** admin rights on the repository, to add secrets and an environment.
 
 ## 1. The VPS: first boot
@@ -111,7 +111,7 @@ Notes:
 - **The wildcard certificate.** Vercel needs DNS challenges for a wildcard. Either delegate `_acme-challenge` as in the table, keeping your DNS provider, or move the whole domain to Vercel's nameservers and create the `api` and `files` A records in Vercel DNS instead. Use one way or the other, not both.
 - **AAAA records.** If the VPS has IPv6, add AAAA records for `api` and `files` too.
 - **CAA records.** If the domain has them, they must allow `letsencrypt.org`, which both Caddy and Vercel use.
-- **`agriome.org`** (JBI's own domain) and every journal's own domain point at Vercel, not the VPS. Their exact records appear in each journal's admin page once the api has added them to Vercel (step 6).
+- **`jbi.example`** (JBI's own domain) and every journal's own domain point at Vercel, not the VPS. Their exact records appear in each journal's admin page once the api has added them to Vercel (step 6).
 
 ## 3. Vercel: import the project
 
@@ -193,13 +193,20 @@ docker compose -f docker-compose.prod.yml --env-file .env.production run --rm --
   --role platform_admin
 ```
 
-JBI's Journal Manager and Editor-in-Chief (the same command with `--journal jbi --role journal_manager --role editor_in_chief`) sign in at `https://agriome.org/login` once step 6 is done. Everyone else is invited from the admin portal.
+JBI's Journal Manager and Editor-in-Chief (the same command with `--journal jbi --role journal_manager --role editor_in_chief`) sign in at `https://jbi.example/login` once step 6 is done. Everyone else is invited from the admin portal.
 
-## 6. Journals' own domains (JBI's `agriome.org` first)
+## 6. Journals' own domains (JBI's `jbi.example` first)
 
 - **New domains.** When a journal's admin adds a domain (Admin → Plan and domains), the api adds it to the Vercel project. The page then shows the records to create: a **TXT** record proving the domain is theirs, when Vercel asks for one, and an **A** record (apex) or **CNAME** (subdomain) pointing it at Vercel. The worker checks every 10 minutes until Vercel reports it verified and routed. **Verify** checks at once.
-- **JBI's `agriome.org`.** It is already JBI's primary domain in the database. The worker's first domain check adds it to Vercel by itself, within 10 minutes of the first deploy. To see its records sooner, sign in as the platform admin, open **Platform → Journals → jbi → Domains** and press **Verify**. Then create the records at `agriome.org`'s DNS provider: typically A `@` → `76.76.21.21` and CNAME `www` → the project's CNAME. Add `www.agriome.org` the same way if readers use it.
-- **Until DNS is moved.** `agriome.org` keeps serving whatever it serves now until its A record points at Vercel.
+- **JBI's `jbi.example`.** The first migration (`018_multi_journal.sql`) seeds JBI with a primary domain. That is not necessarily the one you will use.
+  1. Sign in as the platform admin and open **Platform → Journals → jbi → Domains**.
+  2. **Add a domain**, giving JBI's real domain (`jbi.example` here). The api adds it to the Vercel project.
+  3. Create the records the page shows at the domain's DNS provider. Typically these are A `@` → `76.76.21.21` and CNAME `www` → the project's CNAME, plus a TXT record if Vercel asks for one.
+  4. Press **Verify**, or wait: the worker checks every 10 minutes.
+  5. Once it shows **verified**, use **Make primary**, then **Remove** the seeded domain.
+
+  Add `www.jbi.example` the same way if readers use it. Until then, the worker also tries the seeded domain with Vercel. That is harmless: it stays unverified and shows Vercel's reason.
+- **Until DNS is moved.** `jbi.example` keeps serving whatever it serves now until its A record points at Vercel.
 
 ## 7. GitHub Actions: deploy on every push to main
 
@@ -239,22 +246,22 @@ D=jbi-platform.example
 curl -sI http://api.$D/health | head -1                   # 308 → https
 curl -s  https://api.$D/health/ready                       # {"status":"ok",…,"migration":19}
 curl -sI https://api.$D/health | grep -i strict-transport  # HSTS
-curl -s -o /dev/null -w '%{http_code}\n' https://api.$D/public/journal -H 'X-JBI-Host: agriome.org'
+curl -s -o /dev/null -w '%{http_code}\n' https://api.$D/public/journal -H 'X-JBI-Host: jbi.example'
 #   → 404: without the secret the api ignores X-JBI-Host (and names no journal on its own host)
 
 # The web app on Vercel, and its proxy to the api
 curl -s  https://$D/api/health                             # {"status":"ok",…} through Vercel
 curl -sI https://$D/ | grep -iE 'strict-transport|content-security'
-curl -s  https://agriome.org/api/public/journal            # {"slug":"jbi",…}
-curl -s 'https://agriome.org/oai?verb=Identify' | head -5  # OAI-PMH through the proxy
-curl -s  https://agriome.org/articles/<published slug> | grep -c 'name="citation_'   # >0: SSR tags in the HTML
+curl -s  https://jbi.example/api/public/journal            # {"slug":"jbi",…}
+curl -s 'https://jbi.example/oai?verb=Identify' | head -5  # OAI-PMH through the proxy
+curl -s  https://jbi.example/articles/<published slug> | grep -c 'name="citation_'   # >0: SSR tags in the HTML
 
 # A journal's default subdomain (the wildcard)
 curl -s  https://<slug>.$D/api/public/journal              # that journal, not JBI
 
 # CORS: journals' domains allowed with credentials, others not
 curl -s -o /dev/null -D - -X OPTIONS https://api.$D/auth/login \
-  -H 'Origin: https://agriome.org' -H 'Access-Control-Request-Method: POST' | grep -i access-control-allow
+  -H 'Origin: https://jbi.example' -H 'Access-Control-Request-Method: POST' | grep -i access-control-allow
 curl -s -o /dev/null -D - -X OPTIONS https://api.$D/auth/login \
   -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' | grep -ci access-control-allow-origin   # 0
 
@@ -269,7 +276,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production logs worker
 ```
 
 In the browser:
-- sign in at `https://agriome.org/login` and complete two-factor authentication;
+- sign in at `https://jbi.example/login` and complete two-factor authentication;
 - open a submission's file;
 - check that `/admin/billing` lists the domains with their state.
 
