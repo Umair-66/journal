@@ -23,3 +23,6 @@ playwright-report/
 
 # deploy/deploy.sh state on the server
 .deploy/
+
+# Screenshots and state from the browser walk-through (apps/web/walk; TOTP secrets in state.json)
+test-screenshots/
