@@ -37,6 +37,43 @@ export function contentSecurityPolicy(publicFilesUrl) {
   ].join('; ');
 }
 
+// A production deployment on Vercel (VERCEL_ENV=production) must have every
+// variable deploy/VERCEL_ENV.md lists. Without them the build still passes
+// and every page fails at request time — without WEB_PROXY_SECRET the api
+// cannot tell which journal is asked for. Failing the build instead keeps
+// the previous deployment live. Local and CI builds are not Vercel's and
+// are not checked.
+export function vercelEnvProblems(env) {
+  const problems = [];
+  const url = (name, { https = true } = {}) => {
+    const value = env[name];
+    if (!value) return problems.push(`${name} is not set`);
+    let parsed;
+    try {
+      parsed = new URL(value);
+    } catch {
+      return problems.push(`${name} is not a URL: ${value}`);
+    }
+    if (https && parsed.protocol !== 'https:') problems.push(`${name} must be https: ${value}`);
+    if (/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(parsed.hostname)) problems.push(`${name} points at this machine: ${value}`);
+  };
+  url('API_URL');
+  url('NEXT_PUBLIC_SITE_URL');
+  url('PUBLIC_FILES_URL');
+  if (!env.PLATFORM_DOMAIN || env.PLATFORM_DOMAIN === 'localhost') problems.push('PLATFORM_DOMAIN is not set to the platform’s domain');
+  const secret = env.WEB_PROXY_SECRET ?? '';
+  if (secret.length < 32) problems.push('WEB_PROXY_SECRET is not set, or shorter than 32 characters (the same value as on the VPS)');
+  if (secret.includes(',')) problems.push('WEB_PROXY_SECRET holds a list: the web app sends one secret (only the api takes several while rotating)');
+  return problems;
+}
+
+if (process.env.VERCEL_ENV === 'production') {
+  const problems = vercelEnvProblems(process.env);
+  if (problems.length) {
+    throw new Error(`The Vercel production environment is incomplete (deploy/VERCEL_ENV.md):\n  - ${problems.join('\n  - ')}`);
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,

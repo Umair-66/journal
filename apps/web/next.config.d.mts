@@ -2,5 +2,6 @@
 import type { NextConfig } from 'next';
 
 export function contentSecurityPolicy(publicFilesUrl: string | undefined): string;
+export function vercelEnvProblems(env: Record<string, string | undefined>): string[];
 declare const nextConfig: NextConfig;
 export default nextConfig;

@@ -19,6 +19,14 @@ with the real one.
 
 Vercel sets `NODE_ENV=production` itself. Do not set it.
 
+**A production build checks these variables.** It fails, naming each problem, when any of `API_URL`, `NEXT_PUBLIC_SITE_URL`, `PUBLIC_FILES_URL`, `PLATFORM_DOMAIN` or `WEB_PROXY_SECRET` is:
+- missing;
+- not https;
+- pointing at `localhost`;
+- too short (`WEB_PROXY_SECRET`, under 32 characters).
+
+The previous deployment stays live (`vercelEnvProblems` in `apps/web/next.config.mjs`).
+
 ## What the web app does *not* need
 
 - **`NEXT_PUBLIC_API_URL`:** there isn't one. The browser never calls the api's host. It calls `/api/*` on the journal's own domain, and the middleware proxies the call. So the session cookie is first-party on each journal's domain, and server-side rendering, which runs on that domain, can read it.
