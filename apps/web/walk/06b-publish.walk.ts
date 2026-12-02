@@ -96,11 +96,11 @@ test('publication', async ({ browser }) => {
 
   await step(F, 'OAI-PMH returns it', reader, async () => {
     const { slug } = state<{ slug: string }>();
-    const xml = await (await fetch(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${slug}`)).text();
+    const xml = await (await fetch(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${slug}`)).text();
     if (!xml.includes('Stomatal conductance of chickpea')) throw new Error(xml.slice(0, 300));
     const list = await (await fetch(`${WEB}/oai?verb=ListIdentifiers&metadataPrefix=oai_dc`)).text();
     if (!list.includes(slug)) throw new Error('not in ListIdentifiers');
-    await reader.goto(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${slug}`);
+    await reader.goto(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${slug}`);
   });
 
   await step(F, 'the DOAJ export includes it', admin, async () => {

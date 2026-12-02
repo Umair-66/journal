@@ -122,7 +122,7 @@ test('platform', async () => {
     if (page?.status() !== 404) throw new Error(`JBI article on the third journal: ${page?.status()}`);
     const api = await byHost(DOMAIN, `/public/articles/${jbiArticle}`);
     if (api.status !== 404) throw new Error(`api by Host: ${api.status}`);
-    const own = await byHost('agriome.org', `/public/articles/${jbiArticle}`);
+    const own = await byHost('jbi.example', `/public/articles/${jbiArticle}`);
     if (own.status !== 200) throw new Error(`control: JBI's own host answers ${own.status}`);
     const search = await byHost(DOMAIN, '/public/search?q=chickpea');
     if (JSON.parse(search.body).length) throw new Error('search finds JBI articles');

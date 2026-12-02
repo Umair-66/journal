@@ -47,12 +47,12 @@ describe('the schema', () => {
     expect(rows.filter((r) => r.has && r.nullable).map((r) => r.table_name).sort()).toEqual(['audit_events', 'user_roles']);
   });
 
-  it('seeds JBI as the first journal, active, on agriome.org', async () => {
+  it('seeds JBI as the first journal, active, on jbi.example', async () => {
     const jbi = await t.db.one<{ slug: string; short_code: string; primary_domain: string; status: string; name: string }>(
       `SELECT slug, short_code, primary_domain, status, name FROM journals WHERE id = $1`,
       [t.jbi],
     );
-    expect(jbi).toEqual({ slug: 'jbi', short_code: 'JBI', primary_domain: 'agriome.org', status: 'active', name: 'Journal of Bioscience Integration' });
+    expect(jbi).toEqual({ slug: 'jbi', short_code: 'JBI', primary_domain: 'jbi.example', status: 'active', name: 'Journal of Bioscience Integration' });
   });
 
   it('refuses a row that points into another journal (composite foreign keys)', async () => {
@@ -71,7 +71,7 @@ describe('the schema', () => {
   });
 
   it('keeps a domain on one journal only', async () => {
-    await expect(t.db.query('UPDATE journals SET extra_domains = ARRAY[$2] WHERE id = $1', [other.id, 'agriome.org'])).rejects.toThrow(/another journal/);
+    await expect(t.db.query('UPDATE journals SET extra_domains = ARRAY[$2] WHERE id = $1', [other.id, 'jbi.example'])).rejects.toThrow(/another journal/);
   });
 
   it('keeps audit_events append-only, journal column included', async () => {
@@ -81,7 +81,7 @@ describe('the schema', () => {
 
 describe('tenant resolution by Host', () => {
   it('serves a journal on its own domain', async () => {
-    const res = await t.http().get('/public/journal').set('Host', 'agriome.org').expect(200);
+    const res = await t.http().get('/public/journal').set('Host', 'jbi.example').expect(200);
     expect(res.body).toMatchObject({ slug: 'jbi', status: 'active' });
     const b = await t.http().get('/public/journal').set('Host', other.domain).expect(200);
     expect(b.body.slug).toBe(other.slug);
@@ -103,7 +103,7 @@ describe('tenant resolution by Host', () => {
   });
 
   it('ignores X-Journal on a journal’s own domain', async () => {
-    const res = await t.http().get('/public/journal').set('Host', 'agriome.org').set('x-journal', other.slug).expect(200);
+    const res = await t.http().get('/public/journal').set('Host', 'jbi.example').set('x-journal', other.slug).expect(200);
     expect(res.body.slug).toBe('jbi');
   });
 });
@@ -115,10 +115,10 @@ describe('isolation between journals', () => {
     await t.http().get(`/public/articles/${a.slug}`).set('x-journal', other.slug).expect(404);
     expect((await t.http().get('/public/issues').set('x-journal', other.slug).expect(200)).body).toEqual([]);
     expect((await t.http().get('/public/search?q=isolation').set('x-journal', other.slug).expect(200)).body).toEqual([]);
-    const oai = await t.http().get(`/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${a.slug}`).set('x-journal', other.slug).expect(200);
+    const oai = await t.http().get(`/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${a.slug}`).set('x-journal', other.slug).expect(200);
     expect(oai.text).toContain('idDoesNotExist');
-    const own = await t.http().get(`/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${a.slug}`).expect(200);
-    expect(own.text).toContain(`<identifier>oai:agriome.org:${a.slug}</identifier>`);
+    const own = await t.http().get(`/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${a.slug}`).expect(200);
+    expect(own.text).toContain(`<identifier>oai:jbi.example:${a.slug}</identifier>`);
   });
 
   it('runs a separate OAI repository per journal, named for its domain', async () => {
@@ -251,7 +251,7 @@ describe('each journal’s own identity', () => {
   it('takes a sender address only at one of the journal’s own domains', async () => {
     const { agent } = await loginAs(t, { roles: ['journal_manager'] });
     await agent.put('/admin/config/settings/mail_from').send({ value: 'editor@elsewhere.example', justification: 'Testing the sender.' }).expect(400);
-    await agent.put('/admin/config/settings/mail_from').send({ value: 'editor@agriome.org', justification: 'Testing the sender.' }).expect(204);
+    await agent.put('/admin/config/settings/mail_from').send({ value: 'editor@jbi.example', justification: 'Testing the sender.' }).expect(204);
     await agent.put('/admin/config/settings/mail_from').send({ value: '', justification: 'Back to the platform default.' }).expect(204);
   });
 

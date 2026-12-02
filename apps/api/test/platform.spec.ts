@@ -182,13 +182,13 @@ describe('domains', () => {
 
   it('refuses a domain another journal holds, and the platform’s own', async () => {
     const j = await createJournal();
-    await admin.post(`/platform/journals/${j.slug}/domains`).send({ domain: 'agriome.org' }).expect(409);
+    await admin.post(`/platform/journals/${j.slug}/domains`).send({ domain: 'jbi.example' }).expect(409);
     await admin.post(`/platform/journals/${j.slug}/domains`).send({ domain: 'evil.platform.test' }).expect(422);
     await admin.post(`/platform/journals/${j.slug}/domains`).send({ domain: 'not a domain' }).expect(400);
   });
 
   it('lets Caddy issue certificates for journals’ domains and the platform’s, nothing else', async () => {
-    await t.http().get('/platform/tls/ask?domain=agriome.org').expect(200);
+    await t.http().get('/platform/tls/ask?domain=jbi.example').expect(200);
     await t.http().get('/platform/tls/ask?domain=platform.test').expect(200);
     await t.http().get('/platform/tls/ask?domain=random.example').expect(404);
     await t.http().get('/platform/tls/ask').expect(404);

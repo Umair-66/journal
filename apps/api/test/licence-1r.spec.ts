@@ -67,14 +67,14 @@ describe('where the licence appears', () => {
     const a = await createArticle(t.db, { licence: '' });
     const res = await t.http().get(`/public/articles/${a.slug}`).expect(200);
     expect(res.body.licence).toBe('');
-    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:agriome.org:${a.slug}` }).expect(200);
+    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:jbi.example:${a.slug}` }).expect(200);
     expect(oai.text).toContain('<dc:title>');
     expect(oai.text).not.toContain('dc:rights');
   });
 
   it('gives a CC BY article its licence URL in OAI-PMH', async () => {
     const a = await createArticle(t.db, { licence: 'CC BY 4.0' });
-    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:agriome.org:${a.slug}` }).expect(200);
+    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:jbi.example:${a.slug}` }).expect(200);
     expect(oai.text).toContain('<dc:rights>https://creativecommons.org/licenses/by/4.0/</dc:rights>');
   });
 });

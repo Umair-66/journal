@@ -284,6 +284,6 @@ test('retraction: the original stays online, marked; the notice has its own DOI;
   await expect(page.getByText(notice.doi).first()).toBeVisible();
   await expect(page.locator(`a[href="/articles/${published.slug}"]`).first()).toBeVisible();
 
-  const oai = await (await fetch(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${published.slug}`)).text();
+  const oai = await (await fetch(`${WEB}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${published.slug}`)).text();
   expect(oai).toContain('status="deleted"');
 });

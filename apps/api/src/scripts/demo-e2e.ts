@@ -235,7 +235,7 @@ async function main() {
   });
   const original = await author.get<{ retracted_at: string | null; notices: { slug: string }[] }>(`/public/articles/${withDoi.article.slug}`);
   if (!original.retracted_at || original.notices[0]?.slug !== notice.slug) throw new Error('retraction not linked');
-  const oai = await (await fetch(`${API}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${withDoi.article.slug}`)).text();
+  const oai = await (await fetch(`${API}/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${withDoi.article.slug}`)).text();
   if (!oai.includes('status="deleted"')) throw new Error('OAI record not deleted');
   log(`retracted: notice ${notice.doi} published and linked; original still online with retracted_at set; OAI reports it deleted`);
 

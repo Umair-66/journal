@@ -13,7 +13,9 @@ import { el, text } from './xml';
 //
 // One repository per journal (Phase 9), at <journal domain>/oai: its
 // records, its sets (its sections), and identifiers oai:<journal domain>:<slug>.
-// JBI's domain is agriome.org, so its identifiers are unchanged.
+// Identifiers follow the journal's primary domain (JBI's is the placeholder
+// jbi.example until its real domain is made primary, migration 020), so set
+// the real domain before harvesters first see the repository.
 
 export const PAGE_SIZE = 100;
 const OAI_DC = {

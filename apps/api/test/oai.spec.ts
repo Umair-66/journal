@@ -103,7 +103,7 @@ describe('Identify', () => {
     expect(doc.Identify.earliestDatestamp).toMatch(/Z$/);
     // The contact email is still a placeholder, which OAI-PMH rejects.
     expect(doc.Identify.adminEmail).toBe('noreply@jbi.example');
-    expect(doc.Identify.description['oai-identifier'].repositoryIdentifier).toBe('agriome.org');
+    expect(doc.Identify.description['oai-identifier'].repositoryIdentifier).toBe('jbi.example');
   });
 });
 
@@ -127,8 +127,8 @@ describe('ListMetadataFormats', () => {
   });
 
   it('for one record, or idDoesNotExist', async () => {
-    expect((await oai(`verb=ListMetadataFormats&identifier=oai:agriome.org:${articles[0]!.slug}`)).doc.ListMetadataFormats).toBeDefined();
-    expect(errorCode((await oai('verb=ListMetadataFormats&identifier=oai:agriome.org:nope')).doc)).toBe('idDoesNotExist');
+    expect((await oai(`verb=ListMetadataFormats&identifier=oai:jbi.example:${articles[0]!.slug}`)).doc.ListMetadataFormats).toBeDefined();
+    expect(errorCode((await oai('verb=ListMetadataFormats&identifier=oai:jbi.example:nope')).doc)).toBe('idDoesNotExist');
   });
 });
 
@@ -150,11 +150,11 @@ describe('ListIdentifiers', () => {
     const { doc } = await oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${set}`);
     const headers = doc.ListIdentifiers.header as Doc[];
     expect(headers.map((h) => h.identifier)).toEqual([
-      `oai:agriome.org:${articles[0]!.slug}`,
-      `oai:agriome.org:${articles[1]!.slug}`,
-      `oai:agriome.org:${articles[2]!.slug}`,
-      `oai:agriome.org:${retracted.slug}`,
-      `oai:agriome.org:${notice.slug}`,
+      `oai:jbi.example:${articles[0]!.slug}`,
+      `oai:jbi.example:${articles[1]!.slug}`,
+      `oai:jbi.example:${articles[2]!.slug}`,
+      `oai:jbi.example:${retracted.slug}`,
+      `oai:jbi.example:${notice.slug}`,
     ]);
     const deleted = headers.find((h) => h.identifier.endsWith(retracted.slug))!;
     expect(deleted['@status']).toBe('deleted');
@@ -165,13 +165,13 @@ describe('ListIdentifiers', () => {
   it('filters by from and until, at day or second granularity', async () => {
     const day = await oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${set}&from=2020-02-01&until=2020-03-15`);
     expect((day.doc.ListIdentifiers.header as Doc[]).map((h) => h.identifier)).toEqual([
-      `oai:agriome.org:${articles[1]!.slug}`,
-      `oai:agriome.org:${articles[2]!.slug}`,
+      `oai:jbi.example:${articles[1]!.slug}`,
+      `oai:jbi.example:${articles[2]!.slug}`,
     ]);
     const second = await oai(`verb=ListIdentifiers&metadataPrefix=oai_dc&set=${set}&from=2020-03-15T10:00:01Z`);
     expect((second.doc.ListIdentifiers.header as Doc[]).map((h) => h.identifier)).toEqual([
-      `oai:agriome.org:${retracted.slug}`,
-      `oai:agriome.org:${notice.slug}`,
+      `oai:jbi.example:${retracted.slug}`,
+      `oai:jbi.example:${notice.slug}`,
     ]);
   });
 
@@ -251,20 +251,20 @@ describe('ListRecords', () => {
 
 describe('GetRecord', () => {
   it('returns one record', async () => {
-    const { doc } = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${articles[1]!.slug}`);
+    const { doc } = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${articles[1]!.slug}`);
     expect(doc.GetRecord.record[0].metadata['oai_dc:dc']['dc:title']).toBe('Second wheat paper');
   });
 
   it('returns a deleted record as a header only', async () => {
-    const { doc } = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:${retracted.slug}`);
+    const { doc } = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:${retracted.slug}`);
     expect(doc.GetRecord.record[0].header[0]['@status']).toBe('deleted');
     expect(doc.GetRecord.record[0].metadata).toBeUndefined();
   });
 
   it('answers idDoesNotExist, badArgument and cannotDisseminateFormat', async () => {
-    expect(errorCode((await oai('verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:agriome.org:nope')).doc)).toBe('idDoesNotExist');
+    expect(errorCode((await oai('verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:jbi.example:nope')).doc)).toBe('idDoesNotExist');
     expect(errorCode((await oai('verb=GetRecord&metadataPrefix=oai_dc&identifier=oai:other.org:x')).doc)).toBe('idDoesNotExist');
     expect(errorCode((await oai('verb=GetRecord&metadataPrefix=oai_dc')).doc)).toBe('badArgument');
-    expect(errorCode((await oai(`verb=GetRecord&metadataPrefix=mods&identifier=oai:agriome.org:${articles[0]!.slug}`)).doc)).toBe('cannotDisseminateFormat');
+    expect(errorCode((await oai(`verb=GetRecord&metadataPrefix=mods&identifier=oai:jbi.example:${articles[0]!.slug}`)).doc)).toBe('cannotDisseminateFormat');
   });
 });

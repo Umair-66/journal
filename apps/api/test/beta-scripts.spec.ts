@@ -122,4 +122,9 @@ describe('preflight', () => {
     const found = (await scanDatabase(DATABASE_URL)).map((f) => `${f.location} ${f.placeholder}`);
     expect(found).toEqual(expect.arrayContaining(['journal_settings:issn_online 0000-0000', 'journal_settings:publisher_name [Publisher', 'journal_settings:publisher_street [Street']));
   });
+
+  it('finds JBI still on its placeholder domain (migration 020) until the real one is primary', async () => {
+    const found = (await scanDatabase(DATABASE_URL)).map((f) => `${f.location} ${f.placeholder}`);
+    expect(found).toContain('journals.primary_domain:jbi jbi.example');
+  });
 });

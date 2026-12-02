@@ -18,6 +18,8 @@ import { parseArgs } from 'node:util';
 
 const ROOT = resolve(__dirname, '..');
 export const PLACEHOLDERS = ['0000-0000', '10.XXXXX', '[Publisher', '[Street'] as const;
+// Names that can never be a journal's real address (RFC 2606, RFC 6761).
+export const RESERVED_DOMAIN = /(^|\.)(example|test|invalid|localhost)$/;
 const SOURCE_DIRS = ['apps/api/src', 'apps/web/app', 'apps/web/components', 'apps/web/lib', 'packages/shared/src'];
 const SKIP = /(\.test\.|\.spec\.|[\\/]scripts[\\/]demo-e2e\.ts$)/;
 
@@ -79,6 +81,15 @@ export async function scanDatabase(url: string): Promise<Finding[]> {
       const { rows } = await db.query<{ loc: string; text: string }>(`SELECT loc, text FROM (${sql}) s WHERE text LIKE ANY($1)`, [like]);
       for (const r of rows) for (const p of PLACEHOLDERS) if (r.text.includes(p)) out.push({ where: 'database', location: `${table}:${r.loc}`, placeholder: p });
     }
+    // An open journal still on a reserved name (migration 020 seeds JBI on
+    // jbi.example until its real domain is set): links, DOIs' resource URLs
+    // and OAI identifiers would carry it.
+    const { rows: domains } = await db.query<{ slug: string; domain: string }>(
+      `SELECT slug, primary_domain AS domain FROM journals
+        WHERE status IN ('trial', 'active') AND primary_domain ~ $1`,
+      [RESERVED_DOMAIN.source],
+    );
+    for (const d of domains) out.push({ where: 'database', location: `journals.primary_domain:${d.slug}`, placeholder: d.domain });
     return out;
   } finally {
     await db.end();

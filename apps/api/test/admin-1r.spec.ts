@@ -281,7 +281,7 @@ describe('article suspension', () => {
     await t.http().get(`/public/articles/${a.slug}`).expect(404);
     const search = await t.http().get('/public/search').query({ q: 'Suspendable' }).expect(200);
     expect(search.body).toEqual([]);
-    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:agriome.org:${a.slug}` }).expect(200);
+    const oai = await t.http().get('/oai').query({ verb: 'GetRecord', metadataPrefix: 'oai_dc', identifier: `oai:jbi.example:${a.slug}` }).expect(200);
     expect(oai.text).toContain('status="deleted"');
 
     await admin.post(`/admin/articles/${a.id}/unsuspend`).send({ justification: WHY }).expect(204);

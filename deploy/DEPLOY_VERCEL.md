@@ -198,15 +198,16 @@ JBI's Journal Manager and Editor-in-Chief (the same command with `--journal jbi 
 ## 6. Journals' own domains (JBI's `jbi.example` first)
 
 - **New domains.** When a journal's admin adds a domain (Admin → Plan and domains), the api adds it to the Vercel project. The page then shows the records to create: a **TXT** record proving the domain is theirs, when Vercel asks for one, and an **A** record (apex) or **CNAME** (subdomain) pointing it at Vercel. The worker checks every 10 minutes until Vercel reports it verified and routed. **Verify** checks at once.
-- **JBI's `jbi.example`.** The first migration (`018_multi_journal.sql`) seeds JBI with a primary domain. That is not necessarily the one you will use.
+- **JBI's real domain.** The migrations seed JBI on **`jbi.example`**, a reserved name that never resolves (migration 020). Elsewhere in this guide, `jbi.example` stands for JBI's real domain.
   1. Sign in as the platform admin and open **Platform → Journals → jbi → Domains**.
-  2. **Add a domain**, giving JBI's real domain (`jbi.example` here). The api adds it to the Vercel project.
+  2. **Add a domain**, giving JBI's real domain. The api adds it to the Vercel project.
   3. Create the records the page shows at the domain's DNS provider. Typically these are A `@` → `76.76.21.21` and CNAME `www` → the project's CNAME, plus a TXT record if Vercel asks for one.
   4. Press **Verify**, or wait: the worker checks every 10 minutes.
-  5. Once it shows **verified**, use **Make primary**, then **Remove** the seeded domain.
+  5. Once it shows **verified**, use **Make primary**, then **Remove** `jbi.example`.
 
-  Add `www.jbi.example` the same way if readers use it. Until then, the worker also tries the seeded domain with Vercel. That is harmless: it stays unverified and shows Vercel's reason.
-- **Until DNS is moved.** `jbi.example` keeps serving whatever it serves now until its A record points at Vercel.
+  Add the `www.` name the same way if readers use it. Until then, the worker also tries `jbi.example` with Vercel; it stays unverified, which is harmless.
+- **Do this before go-live.** Links, DOIs' resource URLs and OAI identifiers (`oai:<domain>:<slug>`) all follow the primary domain. `scripts/preflight.ts` fails while an open journal's primary domain is still a reserved name.
+- **Until DNS is moved.** The real domain keeps serving whatever it serves now until its A record points at Vercel.
 
 ## 7. GitHub Actions: deploy on every push to main
 
