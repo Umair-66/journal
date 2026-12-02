@@ -242,7 +242,7 @@ describe('each journal’s own identity', () => {
     const owner = (await t.db.one<{ email: string }>('SELECT u.email FROM journals j JOIN users u ON u.id = j.owner_user_id WHERE j.id = $1', [other.id]))!;
     const welcome = t.mail.to(owner.email).at(-1)!;
     expect(welcome.subject).toBe('Journal of Tenancy Tests is ready to set up');
-    expect(welcome.raw).toMatch(/^From: "?Journal of Tenancy Tests"? <noreply@agriome\.org>/m);
+    expect(welcome.raw).toMatch(/^From: "?Journal of Tenancy Tests"? <noreply@jbi\.example>/m);
     expect(welcome.text).toContain(`journal=${other.slug}`);
     const logged = await t.db.one<{ journal_id: string }>(`SELECT journal_id FROM email_log WHERE to_email = $1 ORDER BY created_at DESC LIMIT 1`, [owner.email]);
     expect(logged!.journal_id).toBe(other.id);

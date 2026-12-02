@@ -43,7 +43,7 @@ export interface OutboundMail {
 }
 
 // Every message leaves from the journal's mail_from setting, else MAIL_FROM
-// (noreply@agriome.org), under the journal's name (Phase 9), and carries no
+// (noreply@jbi.example), under the journal's name (Phase 9), and carries no
 // Reply-To, Sender or CC. A reply-to exposing an editor or reviewer would break
 // double-blind review (REQUIREMENTS.md §4).
 @Injectable()

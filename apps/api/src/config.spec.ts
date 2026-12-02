@@ -16,7 +16,7 @@ const valid = {
   PUBLIC_FILES_URL: 'http://localhost:9000/jbi-public',
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
-  MAIL_FROM: 'noreply@agriome.org',
+  MAIL_FROM: 'noreply@jbi.example',
 };
 
 describe('parseApiEnv', () => {

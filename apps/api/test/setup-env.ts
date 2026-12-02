@@ -20,13 +20,15 @@ const defaults: Record<string, string> = {
   PUBLIC_FILES_URL: 'http://files.test/jbi-public',
   SMTP_HOST: 'localhost',
   SMTP_PORT: '1025',
-  MAIL_FROM: 'noreply@agriome.org',
+  MAIL_FROM: 'noreply@jbi.example',
   MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
 };
 for (const [key, value] of Object.entries(defaults)) process.env[key] ??= value;
 
 process.env.NODE_ENV = 'test';
 process.env.JOBS_ENABLED = 'false';
+// The sender the suite asserts, whatever a developer's .env says.
+process.env.MAIL_FROM = 'noreply@jbi.example';
 // Phase 9: the test client calls 127.0.0.1, a platform host; requests that
 // name no journal are JBI's, as they were before there were others.
 process.env.DEFAULT_JOURNAL = 'jbi';

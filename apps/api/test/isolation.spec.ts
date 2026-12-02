@@ -393,12 +393,12 @@ describe('Phase 1R: notes and review attachments', () => {
 });
 
 describe('email headers', () => {
-  it('sends every message from noreply@agriome.org with no Reply-To, Sender or copies', async () => {
+  it('sends every message from noreply@jbi.example with no Reply-To, Sender or copies', async () => {
     await scenario();
     expect(t.mail.sent.length).toBeGreaterThan(10);
     for (const message of t.mail.sent) {
       const headers = message.raw.split(/\r?\n\r?\n/)[0]!;
-      expect(headers).toMatch(/^From: Journal of Bioscience Integration <noreply@agriome\.org>$/m);
+      expect(headers).toMatch(/^From: Journal of Bioscience Integration <noreply@jbi\.example>$/m);
       expect(headers).not.toMatch(/^Reply-To:/im);
       expect(headers).not.toMatch(/^Sender:/im);
       expect(headers).not.toMatch(/^(Cc|Bcc):/im);

@@ -12,7 +12,7 @@ const batch: CrossrefBatch = {
   batchId: 'jbi-6f1c1d1e-2b0a-4a4e-9d55-1f6a2b7c8d90',
   timestamp: new Date('2026-10-28T10:00:00Z'),
   depositorName: 'JBI',
-  depositorEmail: 'noreply@agriome.org',
+  depositorEmail: 'noreply@jbi.example',
   registrant: '[Publisher name]',
   journalTitle: 'Journal of Bioscience Integration',
   issnOnline: '0000-0000',

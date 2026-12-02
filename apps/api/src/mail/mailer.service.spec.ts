@@ -32,7 +32,7 @@ function transport(failures: unknown[]): MailTransport & { calls: number } {
   return t;
 }
 
-const env = { MAIL_FROM: 'noreply@agriome.org' } as ApiEnv;
+const env = { MAIL_FROM: 'noreply@jbi.example' } as ApiEnv;
 const mail = { template: 'review_invitation', to: 'r@example.org', subject: 'Invitation', text: 'Body' };
 const greeting = Object.assign(new Error('Greeting never received'), { code: 'ETIMEDOUT' });
 
@@ -77,7 +77,7 @@ describe('MailerService.send', () => {
     const { db } = fakeDb();
     const seen: Record<string, unknown>[] = [];
     await new MailerService(env, { sendMail: async (m) => (seen.push(m as Record<string, unknown>), { messageId: 'x' }) }, db).send(JOURNAL, mail);
-    expect(seen[0]).toMatchObject({ from: { address: 'noreply@agriome.org' } });
+    expect(seen[0]).toMatchObject({ from: { address: 'noreply@jbi.example' } });
     expect(seen[0]).not.toHaveProperty('replyTo');
   });
 
@@ -94,9 +94,9 @@ describe('MailerService.send', () => {
   });
 
   it('falls back to MAIL_FROM for a missing or malformed setting', () => {
-    expect(fromAddress(null, 'noreply@agriome.org')).toBe('noreply@agriome.org');
-    expect(fromAddress('Someone <a@b.org>', 'noreply@agriome.org')).toBe('noreply@agriome.org');
-    expect(fromAddress(42, 'noreply@agriome.org')).toBe('noreply@agriome.org');
-    expect(fromAddress('desk@journal.example', 'noreply@agriome.org')).toBe('desk@journal.example');
+    expect(fromAddress(null, 'noreply@jbi.example')).toBe('noreply@jbi.example');
+    expect(fromAddress('Someone <a@b.org>', 'noreply@jbi.example')).toBe('noreply@jbi.example');
+    expect(fromAddress(42, 'noreply@jbi.example')).toBe('noreply@jbi.example');
+    expect(fromAddress('desk@journal.example', 'noreply@jbi.example')).toBe('desk@journal.example');
   });
 });

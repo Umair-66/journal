@@ -102,7 +102,7 @@ describe('Identify', () => {
     });
     expect(doc.Identify.earliestDatestamp).toMatch(/Z$/);
     // The contact email is still a placeholder, which OAI-PMH rejects.
-    expect(doc.Identify.adminEmail).toBe('noreply@agriome.org');
+    expect(doc.Identify.adminEmail).toBe('noreply@jbi.example');
     expect(doc.Identify.description['oai-identifier'].repositoryIdentifier).toBe('agriome.org');
   });
 });

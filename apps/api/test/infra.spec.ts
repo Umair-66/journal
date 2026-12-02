@@ -88,7 +88,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
   });
 
   describe('Mailpit', () => {
-    it('delivers over SMTP from noreply@agriome.org with no Reply-To', async () => {
+    it('delivers over SMTP from noreply@jbi.example with no Reply-To', async () => {
       const subject = `infra-test ${randomUUID()}`;
       const transport = nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: false });
       await transport.sendMail({
@@ -105,7 +105,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
         string,
         string[]
       >;
-      expect(headers.From).toEqual(['Journal of Bioscience Integration <noreply@agriome.org>']);
+      expect(headers.From).toEqual(['Journal of Bioscience Integration <noreply@jbi.example>']);
       expect(headers['Reply-To']).toBeUndefined();
     });
   });
