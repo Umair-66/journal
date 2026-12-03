@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { middleware } from '../middleware';
+import { middleware, platformHosts } from '../middleware';
 
 // The tenant middleware as it runs on Vercel: the host comes from
 // X-Forwarded-Host, /api/* and /oai are proxied to API_URL with the
@@ -83,6 +83,24 @@ describe('the platform’s own hosts', () => {
     expect(rewrite).toBe('https://api.jbi-platform.example/public/journal?journal=soil');
     expect(forwarded('x-journal')).toBe('soil');
     expect(res.cookies.get('jbi_journal')?.value).toBe('soil');
+  });
+
+  it('falls back to the project’s own vercel.app addresses when PLATFORM_HOSTS leaves them out', () => {
+    const hosts = platformHosts({
+      PLATFORM_DOMAIN: 'jbi-platform.example',
+      VERCEL_PROJECT_PRODUCTION_URL: 'journal-three-khaki.vercel.app',
+      VERCEL_URL: 'journal-k30me7912-umair-f2ea.vercel.app',
+    });
+    expect(hosts.has('journal-three-khaki.vercel.app')).toBe(true);
+    expect(hosts.has('journal-k30me7912-umair-f2ea.vercel.app')).toBe(true);
+    expect(hosts.has('jbi-platform.example')).toBe(true);
+    // Not set (local, CI): nothing extra.
+    expect([...platformHosts({ PLATFORM_DOMAIN: 'localhost' })].sort()).toEqual(['127.0.0.1', 'localhost']);
+
+    process.env.PLATFORM_HOSTS = '';
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'journal-three-khaki.vercel.app';
+    const { forwarded } = run('https://journal-three-khaki.vercel.app/login?journal=jbi', { host: 'journal-three-khaki.vercel.app' });
+    expect(forwarded('x-journal')).toBe('jbi');
   });
 
   it('treats PLATFORM_HOSTS (the vercel.app URL) as the platform too', () => {

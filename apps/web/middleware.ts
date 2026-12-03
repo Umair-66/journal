@@ -23,10 +23,20 @@ const SLUG = /^[a-z][a-z0-9-]{1,40}$/;
 // Headers only this middleware may set; whatever the browser sent is dropped.
 const PROXY_HEADERS = ['x-jbi-host', 'x-jbi-client-ip', 'x-jbi-proxy-secret'];
 
-function platformHosts(): Set<string> {
+// The hosts that are the platform rather than one journal: PLATFORM_DOMAIN,
+// PLATFORM_HOSTS (comma-separated), and on Vercel the project's own
+// addresses even when PLATFORM_HOSTS leaves them out: its production
+// *.vercel.app name (VERCEL_PROJECT_PRODUCTION_URL) and this deployment's
+// (VERCEL_URL). Vercel sets both itself.
+export function platformHosts(env: Record<string, string | undefined> = process.env): Set<string> {
   return new Set(
-    [process.env.PLATFORM_DOMAIN ?? 'localhost', ...(process.env.PLATFORM_HOSTS ?? 'localhost,127.0.0.1').split(',')]
-      .map((h) => h.trim().toLowerCase())
+    [
+      env.PLATFORM_DOMAIN ?? 'localhost',
+      ...(env.PLATFORM_HOSTS ?? 'localhost,127.0.0.1').split(','),
+      env.VERCEL_PROJECT_PRODUCTION_URL ?? '',
+      env.VERCEL_URL ?? '',
+    ]
+      .map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, ''))
       .filter(Boolean),
   );
 }

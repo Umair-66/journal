@@ -122,8 +122,7 @@ Notes:
    - install: `cd ../.. && pnpm install --frozen-lockfile` (the whole workspace, from the root lockfile);
    - build: `cd ../.. && pnpm --filter @jbi/web... build` (`@jbi/shared` first, then the web app);
    - output: `.next`, server-rendered. There is no static export: Google Scholar reads the `citation_*` tags from the server's HTML.
-   - Builds that are not production are skipped (`ignoreCommand`).
-5. **Environment Variables**, for Production (see [VERCEL_ENV.md](VERCEL_ENV.md)):
+5. **Environment Variables**, for **Production only**, so previews cannot reach the production api (see [VERCEL_ENV.md](VERCEL_ENV.md)):
 
    ```
    API_URL=https://api.jbi-platform.example

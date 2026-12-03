@@ -3,6 +3,5 @@
   "framework": "nextjs",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "buildCommand": "cd ../.. && pnpm --filter @jbi/web... build",
-  "outputDirectory": ".next",
-  "ignoreCommand": "[ \"$VERCEL_ENV\" != \"production\" ]"
+  "outputDirectory": ".next"
 }

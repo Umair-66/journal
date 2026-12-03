@@ -14,10 +14,12 @@ describe('the Vercel build', () => {
     expect(vercel.buildCommand).toBe('cd ../.. && pnpm --filter @jbi/web... build');
   });
 
-  // Exit 0 skips the build: only production builds, so a preview can never
-  // reach the production api with production's variables.
-  it('skips preview builds', () => {
-    expect(vercel.ignoreCommand).toBe('[ "$VERCEL_ENV" != "production" ]');
+  // An Ignored Build Step meant to skip previews skipped production builds
+  // too on Vercel (every deployment canceled). Previews are kept away from
+  // the production api by its variables being set for Production only
+  // (deploy/VERCEL_ENV.md), not by skipping builds.
+  it('has no Ignored Build Step', () => {
+    expect(vercel.ignoreCommand).toBeUndefined();
   });
 
   // Google Scholar reads citation_* tags from server-rendered HTML; a static
