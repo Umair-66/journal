@@ -4,7 +4,7 @@ import type { PublicArticle, SiteInfo } from '@jbi/shared';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: async () => ({ toString: () => '' }) }));
-vi.mock('next/font/google', () => ({ Literata: () => ({ variable: 'font-a' }), IBM_Plex_Sans: () => ({ variable: 'font-b' }) }));
+vi.mock('next/font/local', () => ({ default: (o: { variable: string }) => ({ variable: o.variable.replace(/^--/, '') }) }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh() {}, push() {} }),

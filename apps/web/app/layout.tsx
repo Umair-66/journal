@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Sans, Literata } from 'next/font/google';
+import localFont from 'next/font/local';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
@@ -9,10 +9,22 @@ import { currentPath, journalHere } from '@/lib/tenant';
 import './globals.css';
 
 // The prototype's type (Phase 1R.1): Literata for headings and body, IBM Plex
-// Sans for interface, labels and tables. Self-hosted by next/font; no request
-// to Google at runtime.
-const literata = Literata({ subsets: ['latin'], weight: ['400', '600'], variable: '--font-literata', display: 'swap' });
-const plex = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-plex', display: 'swap' });
+// Sans for interface, labels and tables. Both are variable fonts, the latin
+// subset, kept in public/fonts/ (with their OFL licences) and served from this
+// site: the build never fetches from Google (Google-hosted fonts broke the
+// Vercel build), and readers' browsers never call Google either.
+const literata = localFont({
+  src: [{ path: '../public/fonts/literata-latin-variable.woff2', weight: '400 600', style: 'normal' }],
+  variable: '--font-literata',
+  display: 'swap',
+  fallback: ['Georgia', 'Times New Roman', 'serif'],
+});
+const plex = localFont({
+  src: [{ path: '../public/fonts/ibm-plex-sans-latin-variable.woff2', weight: '400 600', style: 'normal' }],
+  variable: '--font-plex',
+  display: 'swap',
+  fallback: ['system-ui', 'Segoe UI', 'sans-serif'],
+});
 
 // Phase 9: the title is the journal's own; on the platform's own pages, the
 // platform's.
