@@ -60,12 +60,13 @@ services:
       postgres:
         condition: service_healthy
 
-  # The HTTP api. The scheduled jobs run in the worker, not here.
+  # The HTTP api. The scheduled jobs run in the worker, not here
+  # (RUN_WORKER_IN_PROCESS=false; on Render's free tier the api runs them).
   api:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
     environment:
-      JOBS_ENABLED: "false"
+      RUN_WORKER_IN_PROCESS: "false"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health/ready"]
       interval: 10s
@@ -87,7 +88,7 @@ services:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
     environment:
-      JOBS_ENABLED: "true"
+      RUN_WORKER_IN_PROCESS: "true"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health/ready"]
       interval: 30s

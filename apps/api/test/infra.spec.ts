@@ -131,7 +131,7 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       const moduleRef = await Test.createTestingModule({
         providers: [
           ReminderScheduler,
-          { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true } },
+          { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true, RUN_WORKER_IN_PROCESS: true } },
           { provide: RemindersService, useValue: { runAll: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
           { provide: IssueCountdownService, useValue: { runAll: async () => [] } },
           // Phase 4 added these two jobs; this opt-in test had not been run since.

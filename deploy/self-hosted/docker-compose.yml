@@ -66,6 +66,9 @@ services:
   api:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
+    # The only api process here: it runs the job workers too.
+    environment:
+      RUN_WORKER_IN_PROCESS: "true"
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -26,6 +26,8 @@ describe('parseApiEnv', () => {
     expect(env.SMTP_PORT).toBe(1025);
     expect(env.S3_FORCE_PATH_STYLE).toBe(true);
     expect(env.JOBS_ENABLED).toBe(true);
+    // An api process runs no jobs unless told to (one worker per deployment).
+    expect(env.RUN_WORKER_IN_PROCESS).toBe(false);
   });
 
   it('rejects an MFA key that is not 32 bytes', () => {

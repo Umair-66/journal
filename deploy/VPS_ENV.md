@@ -104,5 +104,6 @@ shows them. The web app's variables are in `VERCEL_ENV.md`.
 | `NODE_ENV` | `production` | Turns on the production checks above, Secure cookies, and links on journals' own domains. |
 | `API_PORT` | `4000` | Inside the container. Caddy proxies to it. |
 | `MFA_ENCRYPTION_KEY` | 32 random bytes, base64 | Encrypts TOTP secrets at rest. **Never change it once staff have enrolled**: their authenticators would stop working. Keep a copy offline. |
-| `JOBS_ENABLED` | `true` | `docker-compose.prod.yml` overrides it per service: `false` for `api`, `true` for `worker`. One worker is enough. More do no harm: BullMQ runs each schedule once. |
+| `JOBS_ENABLED` | `true` | The master switch for the scheduled jobs (`false` only in tests). |
+| `RUN_WORKER_IN_PROCESS` | *(set by compose)* | Whether this process runs the job workers. `docker-compose.prod.yml` sets it per service: `false` for `api`, `true` for `worker`. One worker is enough. More do no harm: BullMQ runs each schedule once. |
 | `RATE_LIMIT_ENABLED` | `true` | Cannot be `false` in production. |

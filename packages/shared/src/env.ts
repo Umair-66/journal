@@ -27,6 +27,12 @@ export const apiEnvSchema = z.object({
     }),
   // Runs the BullMQ reminder scheduler. Needs Redis. Off in tests.
   JOBS_ENABLED: booleanString.default(true),
+  // Whether this process runs the BullMQ workers and their schedules. One
+  // process should: the worker container in the self-hosted layout
+  // (docker-compose.prod.yml), or the api itself where the host allows one
+  // service only (Render's free tier, deploy/DEPLOY_FREE.md). Off by
+  // default, so an api process never runs jobs unless told to.
+  RUN_WORKER_IN_PROCESS: booleanString.default(false),
   // Per-address limits on sign-in, registration and uploads. Off only in
   // tests; refused in production.
   RATE_LIMIT_ENABLED: booleanString.default(true),

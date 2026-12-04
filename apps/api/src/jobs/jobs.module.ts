@@ -35,7 +35,14 @@ const HOUR = 60 * 60 * 1000;
 //                            checked again with the domain provider
 // Each job runs for every open journal (trial or active) in turn, and takes
 // the journal's id as a parameter (Phase 9).
-// Disabled with JOBS_ENABLED=false (tests, and machines without Redis).
+// They run only in a process started with RUN_WORKER_IN_PROCESS=true: the
+// worker container in the self-hosted layout, or the api itself on a host
+// that allows one service (Render's free tier). JOBS_ENABLED=false turns
+// them off everywhere (tests, and machines without Redis).
+export function runsJobs(env: Pick<ApiEnv, 'JOBS_ENABLED' | 'RUN_WORKER_IN_PROCESS'>): boolean {
+  return env.JOBS_ENABLED && env.RUN_WORKER_IN_PROCESS;
+}
+
 @Injectable()
 export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(ReminderScheduler.name);
@@ -54,7 +61,10 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    if (!this.env.JOBS_ENABLED) return;
+    if (!runsJobs(this.env)) {
+      if (this.env.JOBS_ENABLED) this.logger.log('jobs are not run in this process (RUN_WORKER_IN_PROCESS=false)');
+      return;
+    }
     this.connection = new IORedis(this.env.REDIS_URL, { maxRetriesPerRequest: null });
     await this.schedule('reminders', 'hourly-sweep', HOUR, () => this.reminders.runAll(new Date()));
     await this.schedule('issue-countdown', 'daily-check', 24 * HOUR, () => this.countdown.runAll(new Date()));
