@@ -22,9 +22,23 @@ export interface ObjectStorage {
   signedGetUrl(bucket: string, key: string, downloadName: string): Promise<string>;
 }
 
+// The public address of an object in the public bucket: PUBLIC_FILES_URL is
+// the bucket's base as readers reach it, which differs by provider:
+//   MinIO behind Caddy   https://files.<domain>/jbi-public
+//   Supabase Storage     https://<ref>.supabase.co/storage/v1/object/public/jbi-public
+// Each key segment is escaped; the key's slashes stay.
+export function publicFileUrl(base: string, key: string): string {
+  const path = key.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+  return `${base.replace(/\/+$/, '')}/${path}`;
+}
+
 export class S3Storage implements ObjectStorage {
   private readonly client: S3Client;
 
+  // Any S3-compatible store: AWS, MinIO (self-hosted), Supabase Storage's S3
+  // endpoint (https://<ref>.storage.supabase.co/storage/v1/s3, region the
+  // project's, path-style addressing). Signed links are SigV4 query-string
+  // URLs against that same endpoint.
   constructor(env: ApiEnv) {
     this.client = new S3Client({
       endpoint: env.S3_ENDPOINT,
@@ -34,6 +48,11 @@ export class S3Storage implements ObjectStorage {
         accessKeyId: env.S3_ACCESS_KEY_ID,
         secretAccessKey: env.S3_SECRET_ACCESS_KEY,
       },
+      // The SDK otherwise adds CRC32 checksums (and streaming trailers) to
+      // every upload, which S3-compatible stores other than AWS reject or
+      // mishandle. Only when an operation requires one.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
   }
 

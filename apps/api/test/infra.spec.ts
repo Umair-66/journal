@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseApiEnv } from '../src/config';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { S3Storage, SIGNED_URL_TTL_SECONDS } from '../src/storage/storage.service';
+import { publicFileUrl, S3Storage, SIGNED_URL_TTL_SECONDS } from '../src/storage/storage.service';
 
 // Opt-in: runs against the real docker-compose services (MinIO, Mailpit,
 // Redis). `INFRA_TESTS=1 pnpm --filter @jbi/api test test/infra.spec.ts`.
@@ -24,6 +24,40 @@ describe.skipIf(!enabled)('real infrastructure', () => {
 
   describe('MinIO', () => {
     const storage = new S3Storage(env);
+
+    // The free deployment names its storage the way Supabase does
+    // (S3_ACCESS_KEY, S3_SECRET_KEY, S3_PRIVATE_BUCKET, S3_PUBLIC_BUCKET) and
+    // reaches it path-style; the same client works against MinIO so.
+    it('works configured by the providers’ names, path-style, and publishes to an anonymous public URL', async () => {
+      const {
+        S3_ACCESS_KEY_ID: _a,
+        S3_SECRET_ACCESS_KEY: _b,
+        S3_BUCKET_PRIVATE: _c,
+        S3_BUCKET_PUBLIC: _d,
+        ...rest
+      } = process.env;
+      const aliased = parseApiEnv({
+        ...rest,
+        S3_ACCESS_KEY: process.env.INFRA_S3_ACCESS_KEY_ID ?? 'jbi',
+        S3_SECRET_KEY: process.env.INFRA_S3_SECRET_ACCESS_KEY ?? 'jbi-dev-secret',
+        S3_PRIVATE_BUCKET: env.S3_BUCKET_PRIVATE,
+        S3_PUBLIC_BUCKET: env.S3_BUCKET_PUBLIC,
+        S3_FORCE_PATH_STYLE: 'true',
+        PUBLIC_FILES_URL: `${env.S3_ENDPOINT}/${env.S3_BUCKET_PUBLIC}/`,
+      });
+      const s3 = new S3Storage(aliased);
+      const key = `infra-test/${randomUUID()}/galley.pdf`;
+      await s3.put(aliased.S3_BUCKET_PUBLIC, key, Buffer.from('%PDF-1.7 galley'), 'application/pdf');
+      const url = publicFileUrl(aliased.PUBLIC_FILES_URL, key);
+      expect(url).toBe(`${env.S3_ENDPOINT}/${env.S3_BUCKET_PUBLIC}/${key}`);
+      const res = await fetch(url);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('%PDF-1.7 galley');
+      // The private bucket, through the same aliased client: signed only.
+      await s3.put(aliased.S3_BUCKET_PRIVATE, key, Buffer.from('private'), 'text/plain');
+      expect((await fetch(await s3.signedGetUrl(aliased.S3_BUCKET_PRIVATE, key, 'x.txt'))).status).toBe(200);
+      expect((await fetch(publicFileUrl(`${env.S3_ENDPOINT}/${aliased.S3_BUCKET_PRIVATE}`, key))).status).toBe(403);
+    });
 
     it('stores a private object and serves it only through a signed URL', async () => {
       const key = `infra-test/${randomUUID()}.txt`;

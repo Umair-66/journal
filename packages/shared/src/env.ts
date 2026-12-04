@@ -160,6 +160,28 @@ export const apiEnvSchema = z.object({
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
+// Other names hosting providers and their guides use for the same settings
+// (Render, Supabase Storage, Brevo: deploy/DEPLOY_FREE.md). An alias fills
+// its variable only when the variable itself is unset or empty, so the
+// names in .env.example always win.
+export const ENV_ALIASES: Readonly<Record<string, string>> = {
+  S3_ACCESS_KEY: 'S3_ACCESS_KEY_ID',
+  S3_SECRET_KEY: 'S3_SECRET_ACCESS_KEY',
+  S3_PRIVATE_BUCKET: 'S3_BUCKET_PRIVATE',
+  S3_PUBLIC_BUCKET: 'S3_BUCKET_PUBLIC',
+  SMTP_PASS: 'SMTP_PASSWORD',
+  // Render (and most platforms) say which port to listen on in PORT.
+  PORT: 'API_PORT',
+};
+
+export function withEnvAliases(source: Record<string, string | undefined>): Record<string, string | undefined> {
+  const out = { ...source };
+  for (const [alias, name] of Object.entries(ENV_ALIASES)) {
+    if ((out[name] === undefined || out[name] === '') && out[alias] !== undefined && out[alias] !== '') out[name] = out[alias];
+  }
+  return out;
+}
+
 export const webEnvSchema = z.object({
   NEXT_PUBLIC_SITE_URL: z.url(),
   // Server-side only: the web app's SSR calls the api over this URL, and

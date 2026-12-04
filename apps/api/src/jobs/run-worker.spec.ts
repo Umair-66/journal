@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ReminderScheduler, runsJobs } from './jobs.module';
 
 // RUN_WORKER_IN_PROCESS: one process per deployment runs the BullMQ workers.
+// (vi.mock is hoisted above the import.)
 const queues: string[] = [];
 vi.mock('ioredis', () => ({ default: class { disconnect() {} } }));
 vi.mock('bullmq', () => ({
@@ -17,7 +19,6 @@ vi.mock('bullmq', () => ({
   },
 }));
 
-const { ReminderScheduler, runsJobs } = await import('./jobs.module');
 
 const service = { runAll: async () => 0, runAllDue: async () => 0, nightlyAll: async () => 0, sweep: async () => 0, sweepDomains: async () => 0 };
 const scheduler = (env: object) =>

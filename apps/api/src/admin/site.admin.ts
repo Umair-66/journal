@@ -38,7 +38,7 @@ import { RateLimit } from '../common/rate-limit';
 import { ZodPipe } from '../common/zod.pipe';
 import { API_ENV } from '../config';
 import { Database, type Queryable } from '../db/database';
-import { journalKey, OBJECT_STORAGE, type ObjectStorage } from '../storage/storage.service';
+import { journalKey, OBJECT_STORAGE, publicFileUrl, type ObjectStorage } from '../storage/storage.service';
 import type { UploadedFile as Upload } from '../submissions/files.service';
 import { AdminAudit } from './admin-audit';
 
@@ -88,7 +88,7 @@ export class AdminSiteService {
   // ------------------------------------------------------------ board
 
   photoUrl(key: string | null): string | null {
-    return key ? `${this.env.PUBLIC_FILES_URL}/${key}` : null;
+    return key ? publicFileUrl(this.env.PUBLIC_FILES_URL, key) : null;
   }
 
   async board(journalId: string) {

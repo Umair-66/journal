@@ -20,6 +20,7 @@ import { Database } from '../db/database';
 import { NotifyService } from '../mail/notify.service';
 import { SettingsService } from '../settings/settings.service';
 import { JournalsService } from '../tenancy/tenancy';
+import { publicFileUrl } from '../storage/storage.service';
 
 // Everything a reader can see. Only published content (published_at in the
 // past) and only public fields: author names, affiliations and ORCID iDs are
@@ -142,7 +143,7 @@ export class PublicService {
       expertise: r.expertise,
       bio: r.bio,
       profile_url: r.profile_url,
-      photo_url: r.photo_key ? `${this.env.PUBLIC_FILES_URL}/${r.photo_key}` : null,
+      photo_url: r.photo_key ? publicFileUrl(this.env.PUBLIC_FILES_URL, r.photo_key) : null,
     }));
   }
 
@@ -287,7 +288,7 @@ export class PublicService {
       year: row.year,
       received_at: row.received_at?.toISOString() ?? null,
       accepted_at: row.accepted_at?.toISOString() ?? null,
-      galley_url: row.galley_key ? `${this.env.PUBLIC_FILES_URL}/${row.galley_key}` : null,
+      galley_url: row.galley_key ? publicFileUrl(this.env.PUBLIC_FILES_URL, row.galley_key) : null,
       declarations: row.submission_id
         ? {
             conflict_statement: row.conflict_statement,

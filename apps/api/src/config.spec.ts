@@ -19,6 +19,35 @@ const valid = {
   MAIL_FROM: 'noreply@jbi.example',
 };
 
+describe('parseApiEnv with the providers’ own names (Render, Supabase Storage, Brevo)', () => {
+  const { S3_ACCESS_KEY_ID: _a, S3_SECRET_ACCESS_KEY: _b, S3_BUCKET_PRIVATE: _c, S3_BUCKET_PUBLIC: _d, ...rest } = valid;
+
+  it('takes S3_ACCESS_KEY, S3_SECRET_KEY, S3_PRIVATE_BUCKET, S3_PUBLIC_BUCKET, SMTP_PASS and PORT', () => {
+    const env = parseApiEnv({
+      ...rest,
+      S3_ACCESS_KEY: 'sb-key',
+      S3_SECRET_KEY: 'sb-secret',
+      S3_PRIVATE_BUCKET: 'private-files',
+      S3_PUBLIC_BUCKET: 'public-files',
+      SMTP_USER: 'relay-login@example.org',
+      SMTP_PASS: 'smtp-key',
+      PORT: '10000',
+    });
+    expect(env).toMatchObject({
+      S3_ACCESS_KEY_ID: 'sb-key',
+      S3_SECRET_ACCESS_KEY: 'sb-secret',
+      S3_BUCKET_PRIVATE: 'private-files',
+      S3_BUCKET_PUBLIC: 'public-files',
+      SMTP_PASSWORD: 'smtp-key',
+      API_PORT: 10000,
+    });
+  });
+
+  it('lets the documented name win over its alias', () => {
+    expect(parseApiEnv({ ...valid, S3_ACCESS_KEY: 'other', API_PORT: '4000', PORT: '10000' })).toMatchObject({ S3_ACCESS_KEY_ID: 'key', API_PORT: 4000 });
+  });
+});
+
 describe('parseApiEnv', () => {
   it('applies defaults', () => {
     const env = parseApiEnv(valid);

@@ -5,6 +5,7 @@ import { Database, type Queryable } from '../db/database';
 import { SettingsService } from '../settings/settings.service';
 import { JournalsService } from '../tenancy/tenancy';
 import { inHouseCapGate, publishGate, type PublishFacts } from '../workflow/gates';
+import { publicFileUrl } from '../storage/storage.service';
 
 export interface ArticleRow {
   id: string;
@@ -67,7 +68,7 @@ export class PublicationService {
   }
 
   galleyUrl(key: string): string {
-    return `${this.env.PUBLIC_FILES_URL}/${key}`;
+    return publicFileUrl(this.env.PUBLIC_FILES_URL, key);
   }
 
   // Google Scholar fetches citation_pdf_url anonymously and gives up on a
