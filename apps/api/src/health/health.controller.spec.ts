@@ -29,6 +29,17 @@ describe('GET /health', () => {
     await request(t.app.getHttpServer()).get('/health').set('Host', 'api.platform.test').expect(200);
   });
 
+  // Render asks its health check on the service's onrender.com name (or
+  // localhost:<PORT>), which is no journal's and need not be a platform host.
+  it('answers on any host, while every other route there is 404', async () => {
+    for (const host of ['jbi-api.onrender.com', 'localhost:10000']) {
+      await request(t.app.getHttpServer()).get('/health').set('Host', host).expect(200);
+      await request(t.app.getHttpServer()).get('/health/ready').set('Host', host).expect(200);
+    }
+    const other = await request(t.app.getHttpServer()).get('/public/journal').set('Host', 'jbi-api.onrender.com').expect(404);
+    expect(other.body.code).toBe('unknown_journal');
+  });
+
   it('is ready once the database answers with every migration this build has applied', async () => {
     const res = await request(t.app.getHttpServer()).get('/health/ready').set('Host', 'api.platform.test').expect(200);
     expect(res.body.status).toBe('ok');

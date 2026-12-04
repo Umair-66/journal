@@ -87,8 +87,10 @@ describe('tenant resolution by Host', () => {
     expect(b.body.slug).toBe(other.slug);
   });
 
+  // Every route but the health checks, which hosting platforms ask on names
+  // of their own (src/health/health.controller.spec.ts).
   it('answers 404 on an unknown host, on every route', async () => {
-    for (const path of ['/public/site', '/auth/me', '/health', '/oai?verb=Identify', '/platform/public/plans']) {
+    for (const path of ['/public/site', '/auth/me', '/oai?verb=Identify', '/platform/public/plans']) {
       const res = await t.http().get(path).set('Host', 'unknown-journal.example');
       expect(res.status, path).toBe(404);
       expect(res.body.code).toBe('unknown_journal');

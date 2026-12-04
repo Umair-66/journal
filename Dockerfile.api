@@ -1,0 +1,43 @@
+# The api alone, for a host that runs one container from a Dockerfile:
+# Render's free tier (render.yaml, deploy/DEPLOY_FREE.md). On start it runs
+# the database migrations, then the api; with RUN_WORKER_IN_PROCESS=true the
+# api runs the scheduled jobs too. Postgres, Redis, object storage and mail
+# are hosted services, named by the environment.
+#
+# The self-hosted layout (Caddy, MinIO, a separate worker) builds from the
+# root Dockerfile with docker-compose.prod.yml instead.
+#
+#   docker build -f Dockerfile.api -t jbi-api .
+
+FROM node:22-alpine AS build
+RUN corepack enable && corepack prepare pnpm@10.34.6 --activate
+WORKDIR /repo
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc* ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+COPY packages/db/package.json packages/db/
+# Only the api, the migration runner and what they depend on. Dev
+# dependencies stay: the migration runner runs through tsx.
+RUN pnpm install --frozen-lockfile --filter "@jbi/api..." --filter "@jbi/db..."
+COPY tsconfig.base.json ./
+COPY packages/shared packages/shared
+COPY packages/db packages/db
+COPY apps/api apps/api
+RUN pnpm --filter "@jbi/api..." build
+
+FROM node:22-alpine
+RUN apk add --no-cache tini
+WORKDIR /repo
+COPY --from=build --chown=node:node /repo /repo
+ENV NODE_ENV=production
+# Render's free instance has 512 MB: keep the heap well inside it, so the
+# process collects garbage instead of being killed.
+ENV NODE_OPTIONS=--max-old-space-size=384
+USER node
+EXPOSE 10000
+ENTRYPOINT ["/sbin/tini", "--"]
+# Migrations first (additive, idempotent, under an advisory lock); the api
+# only starts if they succeed, so a failed migration fails the deploy and the
+# previous release keeps serving.
+CMD ["sh", "-c", "cd /repo/packages/db && node_modules/.bin/tsx src/cli.ts && cd /repo && exec node apps/api/dist/main.js"]

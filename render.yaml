@@ -1,0 +1,93 @@
+# Render Blueprint: the api on Render's free tier (deploy/DEPLOY_FREE.md).
+# One web service, built from Dockerfile.api; it migrates the database on
+# start and runs the scheduled jobs in the same process.
+#
+# Every value is entered in the Render dashboard when the Blueprint is
+# created (sync: false): none is kept here. deploy/DEPLOY_FREE.md says what
+# each is and where to get it. The self-hosted layout is
+# docker-compose.prod.yml.
+
+services:
+  - type: web
+    name: jbi-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.api
+    dockerContext: .
+    branch: main
+    autoDeployTrigger: commit
+    healthCheckPath: /health
+    envVars:
+      # The process
+      - key: NODE_ENV
+        sync: false
+      - key: RUN_WORKER_IN_PROCESS
+        sync: false
+      # Database (Supabase Postgres, session pooler)
+      - key: DATABASE_URL
+        sync: false
+      # Redis (Upstash, rediss://)
+      - key: REDIS_URL
+        sync: false
+      # Object storage (Supabase Storage, S3 protocol)
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_PRIVATE_BUCKET
+        sync: false
+      - key: S3_PUBLIC_BUCKET
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        sync: false
+      - key: PUBLIC_FILES_URL
+        sync: false
+      # Email (Brevo SMTP relay)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Secrets
+      - key: MFA_ENCRYPTION_KEY
+        sync: false
+      - key: WEB_PROXY_SECRET
+        sync: false
+      # The web app on Vercel, and the platform
+      - key: WEB_URL
+        sync: false
+      - key: API_CORS_ORIGIN
+        sync: false
+      - key: PLATFORM_DOMAIN
+        sync: false
+      - key: PLATFORM_HOSTS
+        sync: false
+      - key: DEFAULT_JOURNAL
+        sync: false
+      - key: COOKIE_SAMESITE
+        sync: false
+      - key: DOMAIN_PROVIDER
+        sync: false
+      # Crossref (sandbox until the DOI prefix is assigned)
+      - key: DOI_PREFIX
+        sync: false
+      - key: CROSSREF_SANDBOX
+        sync: false
+      - key: CROSSREF_USERNAME
+        sync: false
+      - key: CROSSREF_PASSWORD
+        sync: false
+      - key: CROSSREF_DEPOSITOR_EMAIL
+        sync: false

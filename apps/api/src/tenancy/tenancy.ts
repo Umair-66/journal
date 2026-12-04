@@ -50,6 +50,9 @@ export interface Journal {
 
 export type TenantRequest = Request & { journal?: Journal; journalUnknownHost?: boolean };
 
+// /health and /health/ready (health.controller.ts): answered on any host.
+const HEALTH_PATH = /^\/health(\/ready)?\/?$/;
+
 export const JOURNAL_COLUMNS = `id, slug, name, short_code, primary_domain, extra_domains, status, plan,
   owner_user_id, created_at, trial_ends_at, suspended_reason, suspended_at, cancelled_at,
   billing_interval, stripe_customer_id, stripe_subscription_id, payment_failed_at`;
@@ -182,9 +185,13 @@ export class JournalsService {
   }
 
   // Express middleware: attaches req.journal before Nest's guards run. An
-  // unknown host gets 404 here, for every route.
+  // unknown host gets 404 here, for every route but the health checks: a
+  // hosting platform asks those on whatever name it likes (Render: the
+  // service's onrender.com name, sometimes localhost:<PORT>), and they name
+  // no journal anyway.
   middleware() {
     return async (req: TenantRequest, res: Response, next: NextFunction) => {
+      if (HEALTH_PATH.test(req.path)) return next();
       try {
         const selector = req.get('x-journal') ?? (typeof req.query?.journal === 'string' ? req.query.journal : undefined);
         const host = req.hostname ?? '';
