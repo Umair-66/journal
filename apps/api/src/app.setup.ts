@@ -49,10 +49,12 @@ export function configureApp(app: INestApplication, env: ApiEnv): void {
   //      API_CORS_ORIGIN) or one of the request's journal's own domains —
   //      each journal's site calls the api through its own domain (Phase 9),
   //      or, cross-origin, the api's host from that domain;
-  //   2. a browser that marks the request cross-site (Sec-Fetch-Site) is
-  //      refused whatever its Origin says — unless the Origin is one of the
-  //      journal's own domains, which calling the api's host directly is
-  //      cross-site by nature;
+  //   2. a browser that marks the request cross-site (Sec-Fetch-Site) must
+  //      name an Origin that passed layer 1. The web app and the api are
+  //      different sites wherever they are hosted apart (*.vercel.app and
+  //      *.onrender.com on the free path; a journal's own domain and
+  //      api.<platform domain>), and browsers set Origin themselves: a page
+  //      cannot claim another's;
   //   3. a browser request that carries the session cookie must also carry
   //      the X-JBI-CSRF header, which only the web app's own script sets
   //      (another site cannot add a custom header without a CORS preflight,
@@ -81,9 +83,8 @@ export function configureApp(app: INestApplication, env: ApiEnv): void {
     const browser = origin !== undefined || site !== undefined;
     const refuse = (message: string) => res.status(403).json({ statusCode: 403, message, code: 'csrf' });
     if (origin && !originAllowed(origin, req as TenantRequest)) return refuse('Cross-origin request refused');
-    // The web app's own origins are same-site with the api; only a journal's
-    // own domain may be cross-site (validated against the journal above).
-    if (site === 'cross-site' && (!origin || allowed.has(origin))) return refuse('Cross-site request refused');
+    // Cross-site, only with an Origin already validated above.
+    if (site === 'cross-site' && !origin) return refuse('Cross-site request refused');
     if (browser && req.cookies?.[SESSION_COOKIE] && req.get(CSRF_HEADER) !== '1') return refuse('Missing CSRF header');
     next();
   });

@@ -50,9 +50,15 @@ describe('CSRF on state-changing routes', () => {
     expect(res.body.code).toBe('csrf');
   });
 
-  it('refuses a request the browser marks cross-site, whatever its Origin says (403)', async () => {
+  // The web app and the api are different sites when hosted apart (Vercel
+  // and Render), so cross-site is allowed only with an Origin on the list.
+  it('refuses a request the browser marks cross-site unless its Origin is the web app’s (403)', async () => {
     const agent = await signedIn();
-    await agent.post('/auth/logout').set('Origin', 'http://localhost:3000').set('Sec-Fetch-Site', 'cross-site').set(CSRF_HEADER, '1').expect(403);
+    await agent.post('/auth/logout').set('Sec-Fetch-Site', 'cross-site').set(CSRF_HEADER, '1').expect(403);
+    await agent.post('/auth/logout').set('Origin', 'https://evil.example').set('Sec-Fetch-Site', 'cross-site').set(CSRF_HEADER, '1').expect(403);
+    // And the web app's own origin, cross-site, still needs the CSRF header.
+    await agent.post('/auth/logout').set('Origin', 'http://localhost:3000').set('Sec-Fetch-Site', 'cross-site').expect(403);
+    await agent.post('/auth/logout').set('Origin', 'http://localhost:3000').set('Sec-Fetch-Site', 'cross-site').set(CSRF_HEADER, '1').expect(204);
   });
 
   it('refuses a browser request with a session but without the CSRF header (403)', async () => {
