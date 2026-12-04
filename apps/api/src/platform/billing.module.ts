@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Global, Logger, Module } from '@nestjs/common';
 import type { ApiEnv } from '@jbi/shared';
 import { API_ENV } from '../config';
 import { BillingService } from './billing.service';
@@ -25,7 +25,12 @@ import { HttpStripeClient, STRIPE_CLIENT } from './stripe';
     {
       provide: DOMAIN_PROVIDER,
       inject: [API_ENV, DNS_RESOLVER, FETCH],
-      useFactory: (env: ApiEnv, resolve: DnsResolver, fetchFn: Fetch) => domainProviderFor(env, resolve, fetchFn),
+      useFactory: (env: ApiEnv, resolve: DnsResolver, fetchFn: Fetch) => {
+        if (env.NODE_ENV === 'production' && env.DOMAIN_PROVIDER === 'vercel' && !env.VERCEL_TOKEN) {
+          new Logger('Domains').warn('VERCEL_TOKEN is not set: journals’ own domains are recorded but not attached to the Vercel project');
+        }
+        return domainProviderFor(env, resolve, fetchFn);
+      },
     },
   ],
   exports: [BillingService, PlatformService, ProvisionService],

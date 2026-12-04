@@ -231,6 +231,8 @@ In GitHub, go to **Settings → Environments → New environment** and name it `
 
 If the repository is not at `/srv/jbi`, set the variable `VPS_PATH` there too.
 
+Then turn the deploy on: **Settings → Secrets and variables → Actions → Variables → New repository variable**, with `DEPLOY_TO_VPS` set to `true`. Without it the deploy job is skipped, which is right for the free layout (`DEPLOY_FREE.md`), where Render deploys the api.
+
 From then on, every push to `main` runs typecheck, lint, the full test suite, the web build, the migration dry-run and the restore drill. When all of them pass, CI runs `deploy/deploy.sh <commit>` on the VPS over SSH. Vercel builds and deploys the web app from the same push by itself.
 
 **The order matters.** Vercel goes live within minutes of the push. The api follows after CI, about 10 to 15 minutes later. During that gap, the new web app talks to the old api. Make api changes backward-compatible (add before you remove), or land the api change in an earlier push than the web change that uses it. To make the web app wait for the api instead, do both of these:

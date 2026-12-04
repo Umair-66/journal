@@ -135,8 +135,12 @@ export const apiEnvSchema = z.object({
       message: 'production needs a shared secret of at least 32 characters with the web app (several, comma-separated, while rotating)',
     });
   }
-  if (env.NODE_ENV === 'production' && env.DOMAIN_PROVIDER === 'vercel' && (!env.VERCEL_TOKEN || !env.VERCEL_PROJECT_ID)) {
-    ctx.addIssue({ code: 'custom', path: ['VERCEL_TOKEN'], message: 'DOMAIN_PROVIDER=vercel needs VERCEL_TOKEN and VERCEL_PROJECT_ID in production' });
+  // DOMAIN_PROVIDER=vercel without VERCEL_TOKEN and VERCEL_PROJECT_ID is
+  // allowed: journals' own domains are then recorded but not attached, the
+  // admin page says so, and the api warns at start (billing.module.ts). The
+  // free deployment runs so until it has domains of its own.
+  if (env.VERCEL_TOKEN && !env.VERCEL_PROJECT_ID) {
+    ctx.addIssue({ code: 'custom', path: ['VERCEL_PROJECT_ID'], message: 'VERCEL_TOKEN needs VERCEL_PROJECT_ID (the project the domains are added to)' });
   }
   if (env.NODE_ENV !== 'production' && !env.CROSSREF_SANDBOX) {
     ctx.addIssue({ code: 'custom', path: ['CROSSREF_SANDBOX'], message: 'only the Crossref sandbox may be used outside production' });

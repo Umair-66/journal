@@ -35,12 +35,14 @@ describe('.env.example', () => {
 });
 
 describe('apiEnvSchema', () => {
-  it('refuses production without the web proxy secret, or with Vercel domains and no Vercel credentials', () => {
+  it('refuses production without the web proxy secret; runs Vercel domains without credentials (recorded, not attached)', () => {
     const base = { ...readEnvExample(), NODE_ENV: 'production', PUBLISH_GATE_SKIP_DEPOSITS: 'false', CROSSREF_SANDBOX: 'false' };
     const vercel = { VERCEL_TOKEN: 'tok', VERCEL_PROJECT_ID: 'prj_1' };
     expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: '' }).success).toBe(false);
     expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: 'short' }).success).toBe(false);
-    expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'vercel' }).success).toBe(false);
+    // The free deployment: no domains of its own yet, no Vercel token.
+    expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'vercel' }).success).toBe(true);
+    expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), VERCEL_TOKEN: 'tok' }).success).toBe(false); // no project
     expect(apiEnvSchema.safeParse({ ...base, WEB_PROXY_SECRET: 'x'.repeat(32), DOMAIN_PROVIDER: 'caddy' }).success).toBe(true);
     expect(apiEnvSchema.safeParse({ ...base, ...vercel, WEB_PROXY_SECRET: 'x'.repeat(32) }).success).toBe(true);
     // While rotating: the new and the old, each long enough.
