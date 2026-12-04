@@ -18,6 +18,7 @@ import { BillingService } from '../platform/billing.service';
 import { PlatformService } from '../platform/platform.service';
 import { IssueCountdownService } from './issue-countdown.service';
 import { RemindersService } from './reminders.service';
+import { redisOptions, WORKER_TUNING } from './redis';
 
 const HOUR = 60 * 60 * 1000;
 
@@ -65,7 +66,7 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
       if (this.env.JOBS_ENABLED) this.logger.log('jobs are not run in this process (RUN_WORKER_IN_PROCESS=false)');
       return;
     }
-    this.connection = new IORedis(this.env.REDIS_URL, { maxRetriesPerRequest: null });
+    this.connection = new IORedis(this.env.REDIS_URL, redisOptions(this.env.REDIS_URL));
     await this.schedule('reminders', 'hourly-sweep', HOUR, () => this.reminders.runAll(new Date()));
     await this.schedule('issue-countdown', 'daily-check', 24 * HOUR, () => this.countdown.runAll(new Date()));
     await this.schedule('deposits', 'deposit-sweep', 10 * 60 * 1000, () => this.deposits.runAllDue(new Date()));
@@ -78,7 +79,7 @@ export class ReminderScheduler implements OnApplicationBootstrap, OnApplicationS
   private async schedule(name: string, id: string, every: number, run: () => Promise<unknown>) {
     const queue = new Queue(name, { connection: this.connection! });
     await queue.upsertJobScheduler(id, { every }, { name: id });
-    const worker = new Worker(name, run, { connection: this.connection! });
+    const worker = new Worker(name, run, { connection: this.connection!, ...WORKER_TUNING });
     worker.on('failed', (_job, error) => this.logger.error(`${name} failed: ${error.message}`));
     this.queues.push(queue);
     this.workers.push(worker);
