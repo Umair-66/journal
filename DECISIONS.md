@@ -2057,3 +2057,41 @@ defaults below. Everything was decided autonomously, as instructed.
   - **Rolling back:** on failure it starts the previous image without its
     migrate step. Migrations are additive and are never rolled back.
   - **CI:** CI runs it over SSH after every check passes on `main`.
+
+## Deployment on free tiers (Render, Supabase, Upstash, Brevo)
+
+- **D-350 One process may run the jobs.** `RUN_WORKER_IN_PROCESS`
+  (default false) starts the BullMQ workers in that process.
+  - **Self-hosted:** compose sets it per service: api false, worker true.
+  - **Render's free tier:** it allows one service, so the api sets it true.
+  - **Master switch:** `JOBS_ENABLED` stays (off in tests).
+- **D-351 Any S3-compatible store.** The S3 client works with Supabase
+  Storage's S3 endpoint (path prefix, region, path-style) as well as MinIO.
+  - **Checksums:** sent only when an operation requires one. The SDK's
+    default CRC32 headers break non-AWS stores.
+  - **Public URLs:** built by `publicFileUrl` from any `PUBLIC_FILES_URL`
+    base.
+  - **Names:** the providers' own variable names are accepted as aliases
+    (`S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PRIVATE_BUCKET`,
+    `S3_PUBLIC_BUCKET`, `SMTP_PASS`, `PORT`).
+- **D-352 Hosted Redis.** `rediss://` connects with TLS, verified against
+  the host name.
+  - **Polling:** workers wait 60 s between empty polls and check for
+    stalled jobs every 5 minutes. That is about 300K commands a month idle,
+    inside Upstash's free 500K.
+- **D-353 Mail through Brevo on port 2525.** Render's free tier blocks
+  outbound SMTP on 25, 465 and 587. In production a non-TLS connection
+  must upgrade with STARTTLS before logging in.
+- **D-354 Health checks answer on any host.** Render asks them on the
+  service's own name; every other route still needs a known host.
+- **D-355 Cross-site from a listed Origin is allowed.** `*.vercel.app` and
+  `*.onrender.com` are different sites, so a browser marks even the web
+  app's calls cross-site.
+  - **Refused:** cross-site is refused only without an Origin. An Origin
+    must still be listed, or be a journal's own domain.
+  - **Unchanged:** signed-in writes still need the CSRF header.
+- **D-356 Vercel domain credentials are optional.** Without them,
+  journals' own domains are recorded but not attached, and the api warns
+  at start.
+- **D-357 Opt-in VPS deploys.** The CI VPS deploy runs only with the
+  repository variable `DEPLOY_TO_VPS=true`.

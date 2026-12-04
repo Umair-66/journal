@@ -1,0 +1,229 @@
+# Deploying for free: Vercel + Render + Supabase + Upstash + Brevo
+
+The whole platform, with no server of your own:
+
+| Part | Where | Free tier |
+|---|---|---|
+| Web app (Next.js) | **Vercel**, already set up (`journal-three-khaki.vercel.app`) | Hobby |
+| Api, migrations and scheduled jobs | **Render**, one web service from `Dockerfile.api` | Free instance |
+| Postgres | **Supabase** | Free project |
+| Object storage (manuscripts, galleys) | **Supabase Storage**, through its S3 protocol | Free project, 1 GB |
+| Redis (job schedules) | **Upstash** | Free database |
+| Email | **Brevo** SMTP relay | 300 messages a day |
+
+No DNS is needed yet. The site runs at `https://journal-three-khaki.vercel.app`, and the api at `https://jbi-api.onrender.com` (or whatever name Render gives the service).
+
+The self-hosted alternative is everything on one VPS: Caddy, MinIO, a separate worker, `docker-compose.prod.yml`. It is in [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md). [Moving to a VPS](#moving-to-a-vps) at the end says what changes.
+
+```
+browser ── https ──▶ Vercel  (journal-three-khaki.vercel.app)
+                       │  /api/*, /oai, server-side rendering
+                       ▼
+                     Render  (jbi-api.onrender.com: api + jobs, migrates on start)
+                       ├──▶ Supabase Postgres   (session pooler, TLS)
+                       ├──▶ Supabase Storage    (S3 protocol; public bucket served by Supabase)
+                       ├──▶ Upstash Redis       (rediss://)
+                       └──▶ Brevo SMTP relay    (port 2525, STARTTLS)
+```
+
+## 1. Supabase: database and storage
+
+1. On [supabase.com](https://supabase.com), create a **New project**:
+   - choose a strong **database password** and keep it;
+   - set **Region** to *Southeast Asia (Singapore)*, next to Render's Singapore region.
+2. **The database URL.**
+   - Open **Connect** (top bar) → **Connection string** → **Session pooler** (not "Direct connection"). The direct connection is IPv6-only on the free plan, and Render cannot reach IPv6.
+   - Copy it. It looks like `postgresql://postgres.<ref>:[YOUR-PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`.
+   - Put your password in, and add `?sslmode=require&uselibpqcompat=true` at the end. This is `DATABASE_URL`.
+
+   > `uselibpqcompat=true` gives `sslmode=require` its standard meaning: the connection is encrypted, but the certificate is not checked against a CA. Without it, node-postgres checks the certificate, Supabase's chain fails the check, and the api cannot connect.
+3. **Storage buckets.** Under **Storage → New bucket**, create:
+   - `jbi-private`, with **Public bucket** off (manuscripts and review files);
+   - `jbi-public`, with **Public bucket** on (galleys and board photos, which Google Scholar must read without signing in).
+4. **S3 access.** Under **Project Settings → Storage → S3 Connection**:
+   - copy the **Endpoint** (`https://<ref>.storage.supabase.co/storage/v1/s3`) and the **Region** (`ap-southeast-1`);
+   - under **S3 Access Keys → New access key**, copy the **Access key ID** and the **Secret access key**. The secret is shown once.
+5. **The public bucket's address:** `https://<ref>.supabase.co/storage/v1/object/public/jbi-public`. This is `PUBLIC_FILES_URL`. `<ref>` is the project's reference, the subdomain in the project's URL.
+
+## 2. Upstash: Redis
+
+1. On [upstash.com](https://upstash.com), go to **Redis → Create database**:
+   - Region **ap-southeast-1 (Singapore)**;
+   - TLS on (the default);
+   - free plan.
+2. On the database page, under **Connect** (the "Redis" / ioredis tab, not "REST"), copy the URL that starts with `rediss://default:…@….upstash.io:6379`. This is `REDIS_URL`.
+
+## 3. Brevo: email
+
+1. On [brevo.com](https://www.brevo.com), go to **Senders, domains & dedicated IPs → Senders → Add a sender**. Use the address mail should come from, and confirm it from the email Brevo sends. This is `MAIL_FROM`. A sender on your own domain is delivered far better than a Gmail address. When the domain exists, verify it under **Domains** (SPF, DKIM).
+2. Go to **SMTP & API → SMTP**:
+   - **SMTP login** is the login shown there (it ends in `@smtp-brevo.com`). This is `SMTP_USER`.
+   - **Generate a new SMTP key**. This is `SMTP_PASS`. It is not the API key.
+3. **Port: 2525.** Render's free instances block outbound SMTP on ports 25, 465 and 587. Brevo also listens on 2525 and offers STARTTLS there, and the api requires STARTTLS in production. (This was checked against `smtp-relay.brevo.com:2525`: it upgrades to TLS, then asks for the login.)
+
+## 4. Render: the api
+
+1. On [render.com](https://render.com), sign in with GitHub and choose **New → Web Service**.
+2. **Source:** connect the GitHub repository **Umair-66/journal**, branch `main`.
+3. **Settings:**
+   - **Language / Runtime:** Docker.
+   - **Root Directory:** leave empty.
+   - **Dockerfile Path:** `./Dockerfile.api`.
+   - **Docker Build Context Directory:** `.`
+   - **Instance Type:** **Free**.
+   - **Region:** **Singapore**. It cannot be changed later.
+   - **Advanced → Health Check Path:** `/health`.
+4. **Environment variables:** add every one in the table below.
+5. **Deploy Web Service.**
+   - The image builds in a few minutes.
+   - On start the container runs every database migration (the first run creates the whole schema and JBI's journal), then starts the api with the scheduled jobs.
+   - The logs show `20 migration file(s)… applied`, then `jobs started: …`, then `api listening`.
+   - The service's address is shown at the top, for example `https://jbi-api.onrender.com`.
+
+(Instead of steps 1–4 you can use **New → Blueprint**. It reads `render.yaml` from the repository, which sets the same service and asks for each value.)
+
+Every push to `main` then redeploys the api by itself. A deploy whose migrations fail never starts, and the previous one keeps serving.
+
+### Render environment variables
+
+Generate the secrets on your machine. `WEB_PROXY_SECRET` must be the value **already in Vercel**; to see it, open Vercel → Project → Settings → Environment Variables → `WEB_PROXY_SECRET` → reveal.
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # MFA_ENCRYPTION_KEY
+```
+
+| Variable | Value | Where it comes from |
+|---|---|---|
+| `NODE_ENV` | `production` | |
+| `RUN_WORKER_IN_PROCESS` | `true` | One service on the free plan: the api runs the scheduled jobs itself. |
+| `DATABASE_URL` | `postgresql://postgres.<ref>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true` | Supabase, step 1.2 |
+| `REDIS_URL` | `rediss://default:<password>@<name>.upstash.io:6379` | Upstash, step 2 |
+| `S3_ENDPOINT` | `https://<ref>.storage.supabase.co/storage/v1/s3` | Supabase, step 1.4 |
+| `S3_REGION` | `ap-southeast-1` | Supabase, step 1.4 |
+| `S3_ACCESS_KEY` | access key ID | Supabase, step 1.4 |
+| `S3_SECRET_KEY` | secret access key | Supabase, step 1.4 |
+| `S3_PRIVATE_BUCKET` | `jbi-private` | Supabase, step 1.3 |
+| `S3_PUBLIC_BUCKET` | `jbi-public` | Supabase, step 1.3 |
+| `S3_FORCE_PATH_STYLE` | `true` | Supabase's S3 endpoint is path-style. |
+| `PUBLIC_FILES_URL` | `https://<ref>.supabase.co/storage/v1/object/public/jbi-public` | Supabase, step 1.5 |
+| `SMTP_HOST` | `smtp-relay.brevo.com` | |
+| `SMTP_PORT` | `2525` | Not 587: Render free blocks it. |
+| `SMTP_SECURE` | `false` | STARTTLS on 2525; the api requires it. |
+| `SMTP_USER` | SMTP login (`…@smtp-brevo.com`) | Brevo, step 3.2 |
+| `SMTP_PASS` | SMTP key | Brevo, step 3.2 |
+| `MAIL_FROM` | the verified sender | Brevo, step 3.1 |
+| `MFA_ENCRYPTION_KEY` | the generated value | Generated above. **Never change it** once staff have enrolled in two-factor sign-in: their authenticators would stop working. Keep a copy offline. |
+| `WEB_PROXY_SECRET` | the value in Vercel | Vercel. It must match exactly. |
+| `WEB_URL` | `https://journal-three-khaki.vercel.app` | The site's address, for links in emails. |
+| `API_CORS_ORIGIN` | `https://journal-three-khaki.vercel.app` | The web app's origin (comma-separate more). |
+| `PLATFORM_DOMAIN` | `journal-three-khaki.vercel.app` | Until the platform has a domain of its own. **Never** `vercel.app`: every `*.vercel.app` site would count as the platform's. |
+| `PLATFORM_HOSTS` | `jbi-api.onrender.com,journal-three-khaki.vercel.app` | The api's own Render name and the site's name. Use your service's real name. |
+| `DEFAULT_JOURNAL` | `jbi` | With no domain of its own, the site shows JBI. |
+| `COOKIE_SAMESITE` | `none` | Always sent with `Secure`. `lax` would work too, since the browser reaches the api through the site's own `/api`. |
+| `DOMAIN_PROVIDER` | `vercel` | Journals' own domains are recorded. Add `VERCEL_TOKEN` and `VERCEL_PROJECT_ID` later to have them attached to the Vercel project; until then the api logs a warning at start. |
+| `DOI_PREFIX` | `10.XXXXX` | Keep the placeholder until Crossref assigns the prefix. |
+| `CROSSREF_SANDBOX` | `true` | Sandbox only, until the real prefix and credentials exist. |
+| `CROSSREF_USERNAME` / `CROSSREF_PASSWORD` | *(empty)* | Empty: deposits are refused as "not configured". |
+| `CROSSREF_DEPOSITOR_EMAIL` | a monitored address | Where Crossref mails deposit results. |
+
+Leave out `PORT`, which Render sets (10000) and the api listens on. Also leave out `STRIPE_*`: billing then runs in manual mode.
+
+> **Publishing stays closed** until Crossref and a preservation service are configured, because production's publish gate requires both. Submission, review and editorial decisions all work.
+
+## 5. Vercel: point the web app at Render
+
+In the Vercel project, under **Settings → Environment Variables (Production)**, set:
+
+| Variable | New value |
+|---|---|
+| `API_URL` | `https://jbi-api.onrender.com` (your service's address) |
+| `PUBLIC_FILES_URL` | `https://<ref>.supabase.co/storage/v1/object/public/jbi-public` |
+| `NEXT_PUBLIC_SITE_URL` | `https://journal-three-khaki.vercel.app` |
+| `PLATFORM_DOMAIN` | `journal-three-khaki.vercel.app` |
+| `PLATFORM_HOSTS` | `journal-three-khaki.vercel.app` (already set) |
+| `WEB_PROXY_SECRET` | unchanged (the same value as on Render) |
+
+Then **Deployments → ⋯ → Redeploy** the latest production deployment. Variables only take effect in a new build.
+
+## 6. Once: JBI's address and the first accounts
+
+1. **JBI's address.** In Supabase → **SQL Editor**, run once:
+
+   ```sql
+   UPDATE journals SET primary_domain = 'journal-three-khaki.vercel.app' WHERE slug = 'jbi';
+   ```
+
+   The migrations seed JBI on the placeholder `jbi.example`, and links in emails, DOIs and OAI identifiers follow the primary domain. Change it again, through the platform portal, when JBI has its own domain.
+2. **The platform admin.** Render's free instances have no shell, so run the user script from your machine against the Supabase database. In the repository, at `d:\Journal`:
+
+   ```sh
+   DATABASE_URL='<the DATABASE_URL above>' pnpm --filter @jbi/api user:create \
+     --email <address> --password '<long passphrase>' --given <given> --family <family> \
+     --orcid <ORCID iD> --affiliation '<affiliation>' --country PK --role platform_admin
+   ```
+
+   In PowerShell, set the variable first: `$env:DATABASE_URL='<the DATABASE_URL above>'`, then run the same `pnpm --filter @jbi/api user:create …` line (with backticks, not backslashes, to continue it). The variable given here wins over the one in your local `.env`.
+
+   For JBI's Journal Manager and Editor-in-Chief, run the same command with `--journal jbi --role journal_manager --role editor_in_chief`. Each signs in at `https://journal-three-khaki.vercel.app/login` and sets up two-factor sign-in.
+
+## 7. Verify
+
+```sh
+API=https://jbi-api.onrender.com
+WEB=https://journal-three-khaki.vercel.app
+
+curl -s $API/health                     # the first call after a sleep takes 30–60 s
+curl -s $API/health/ready               # {"status":"ok",…,"migration":20}
+curl -s $WEB/api/health                 # the same, through Vercel's proxy
+curl -s $WEB/api/public/journal         # {"slug":"jbi","name":"Journal of Bioscience Integration",…}
+curl -s $WEB/ | grep -o '<title>[^<]*'  # JBI's name, not "Journal platform"
+curl -s "$WEB/oai?verb=Identify" | head -5
+
+# CORS: the site's origin allowed with credentials, another not
+curl -s -o /dev/null -D - -X OPTIONS $API/auth/login \
+  -H "Origin: $WEB" -H 'Access-Control-Request-Method: POST' | grep -i '^access-control-allow'
+curl -s -o /dev/null -D - -X OPTIONS $API/auth/login \
+  -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' | grep -ci '^access-control-allow-origin'   # 0
+
+# The public bucket reads without signing in; the private one never
+curl -s -o /dev/null -w '%{http_code}\n' 'https://<ref>.supabase.co/storage/v1/object/public/jbi-public/<a key you uploaded>'  # 200
+```
+
+In the browser:
+1. Sign in as the platform admin and complete two-factor sign-in.
+2. Register an author account. The verification email should arrive from `MAIL_FROM`; Brevo's **Transactional → Logs** shows it.
+3. As the author, start a submission and upload a manuscript, then open it from the submission page. That exercises the presigned link to the private bucket.
+4. In Render's **Logs**, look for `jobs started: …` after each start.
+
+## Free-tier limits
+
+- **Render (free web service): 512 MB RAM, 0.1 CPU, 750 instance hours a month.**
+  - **It sleeps after 15 minutes without a request.** The next request wakes it, which takes 30–60 seconds, so the first page after a quiet spell is slow.
+  - **No scheduled jobs run while it sleeps.** That covers review reminders, deposits, compliance checks, billing and domain checks; they catch up after it wakes.
+  - 750 hours covers one service running all month (about 744 hours).
+  - Outbound SMTP on 25, 465 and 587 is blocked, hence port 2525.
+  - There is no shell.
+- **Supabase (free project): 500 MB database, 1 GB storage.** **The project is paused after a week without activity.** Restore it from the dashboard; nothing is lost.
+- **Upstash (free): 500K commands a month and 256 MB.** The idle job workers use roughly 300K a month: they wait 60 s between empty polls and check for stalled jobs every 5 minutes. Upstash's dashboard shows the count.
+- **Brevo (free): 300 emails a day.** Brevo's branding is added to the messages.
+- **Vercel Hobby:** for non-commercial use only. Move to Pro before the platform charges journals.
+
+This is enough for setting up, a beta and a low-traffic start. It is not enough for production: there's no uptime guarantee, and it has cold starts, paused jobs and unverified database TLS.
+
+## Moving to a VPS
+
+The self-hosted path is unchanged: [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md), with `docker-compose.prod.yml`, Caddy, MinIO and a separate worker. To move:
+
+1. **Bring up the VPS** as in DEPLOY_VERCEL.md, steps 1–4, but don't create any users yet.
+2. **Move the data:**
+   - The database: `pg_dump --no-owner --no-acl "<Supabase DATABASE_URL>" | psql "<VPS DATABASE_URL>"`. Copy the session-pooler URL, without `uselibpqcompat`.
+   - The files: copy both buckets from Supabase's S3 endpoint to MinIO, for example with `mc mirror` or `rclone sync`.
+3. **Change the settings** (the VPS's `.env.production` is described in VPS_ENV.md):
+   - `REDIS_URL=redis://redis:6379`. The worker container runs the jobs: compose sets `RUN_WORKER_IN_PROCESS` per service.
+   - `S3_*` and `PUBLIC_FILES_URL` point to MinIO through `files.<domain>`.
+   - `SMTP_PORT=587` (or keep 2525).
+   - `COOKIE_SAMESITE=lax`.
+   - `PLATFORM_DOMAIN`, `PLATFORM_HOSTS` and `API_CORS_ORIGIN` use the real domains.
+4. **In Vercel:** `API_URL=https://api.<domain>`, and `PUBLIC_FILES_URL=https://files.<domain>/jbi-public`. Then redeploy.
+5. **In GitHub:** add the VPS secrets, and the repository variable `DEPLOY_TO_VPS=true` (DEPLOY_VERCEL.md, step 7).
+6. **Switch off the old services:** suspend the Render service, then delete it, and delete the Upstash database. Keep the Supabase project until the VPS has run for a while.
