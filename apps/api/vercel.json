@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm --filter @jbi/api... build && rm -rf apps/api/dist/crossref-schemas && cp -R packages/shared/schemas/crossref apps/api/dist/crossref-schemas && if [ -n \"$MIGRATION_DATABASE_URL\" ]; then DATABASE_URL=\"$MIGRATION_DATABASE_URL\" pnpm db:migrate; else echo 'MIGRATION_DATABASE_URL is not set: migrations skipped'; fi",
+  "buildCommand": "sh scripts/vercel-build.sh",
   "outputDirectory": "public",
   "regions": [
     "sin1"

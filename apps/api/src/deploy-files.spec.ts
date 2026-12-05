@@ -49,3 +49,34 @@ describe('Dockerfile.api', () => {
     expect(cmd).toContain('&&'); // the api does not start when a migration fails
   });
 });
+
+// The api as Vercel functions (apps/api/vercel.json): Vercel refuses a
+// buildCommand over 256 characters and a function package with files under
+// a symlinked path (pnpm's node_modules) — both happened once.
+describe('apps/api/vercel.json', () => {
+  const vercel = JSON.parse(readFileSync(resolve(ROOT, 'apps/api/vercel.json'), 'utf8')) as {
+    buildCommand: string;
+    installCommand: string;
+    rewrites: { source: string; destination: string }[];
+    crons: { path: string; schedule: string }[];
+    functions: Record<string, { maxDuration: number; includeFiles?: string }>;
+    regions: string[];
+  };
+  const script = readFileSync(resolve(ROOT, 'apps/api/scripts/vercel-build.sh'), 'utf8');
+
+  it('stays inside Vercel’s limits', () => {
+    expect(vercel.buildCommand.length).toBeLessThanOrEqual(256);
+    expect(vercel.installCommand.length).toBeLessThanOrEqual(256);
+    for (const fn of Object.values(vercel.functions)) expect(fn.includeFiles ?? '').not.toMatch(/node_modules/);
+  });
+
+  it('routes every path to the one function, runs the cron daily, and builds then migrates', () => {
+    expect(vercel.rewrites).toEqual([{ source: '/(.*)', destination: '/api' }]);
+    expect(vercel.functions['api/index.ts']!.maxDuration).toBe(60);
+    expect(vercel.crons).toEqual([{ path: '/internal/cron', schedule: expect.stringMatching(/^\S+ \S+ \* \* \*$/) }]);
+    expect(vercel.buildCommand).toBe('sh scripts/vercel-build.sh');
+    expect(script).toContain('set -e');
+    expect(script.indexOf('pnpm --filter "@jbi/api..." build')).toBeLessThan(script.indexOf('pnpm db:migrate'));
+    expect(script).toContain('cp -R packages/shared/schemas/crossref apps/api/dist/crossref-schemas');
+  });
+});
