@@ -2,15 +2,27 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "cd ../.. && pnpm --filter @jbi/api... build && if [ -n \"$MIGRATION_DATABASE_URL\" ]; then DATABASE_URL=\"$MIGRATION_DATABASE_URL\" pnpm db:migrate; else echo 'MIGRATION_DATABASE_URL is not set: migrations skipped'; fi",
+  "buildCommand": "cd ../.. && pnpm --filter @jbi/api... build && rm -rf apps/api/dist/crossref-schemas && cp -R packages/shared/schemas/crossref apps/api/dist/crossref-schemas && if [ -n \"$MIGRATION_DATABASE_URL\" ]; then DATABASE_URL=\"$MIGRATION_DATABASE_URL\" pnpm db:migrate; else echo 'MIGRATION_DATABASE_URL is not set: migrations skipped'; fi",
   "outputDirectory": "public",
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
-      "includeFiles": "{dist/**,node_modules/@jbi/shared/schemas/**}"
+      "includeFiles": "dist/**"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
-  "crons": [{ "path": "/internal/cron", "schedule": "0 3 * * *" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/internal/cron",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

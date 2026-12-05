@@ -2095,3 +2095,39 @@ defaults below. Everything was decided autonomously, as instructed.
   at start.
 - **D-357 Opt-in VPS deploys.** The CI VPS deploy runs only with the
   repository variable `DEPLOY_TO_VPS=true`.
+
+## The api as Vercel serverless functions (no card-free container host)
+
+- **D-360 One function, one Nest application per instance.**
+  - **Entry:** `apps/api/api/index.ts` hands requests to `dist/serverless.js`,
+    built by `nest build`. Vercel's own compile of the entry would not emit
+    decorator metadata.
+  - **Boot:** the application boots on the first request and is reused by
+    that instance. A failed boot is retried on the next request.
+  - **Routing:** `apps/api/vercel.json` rewrites every path to the function.
+- **D-361 `QUEUE_DRIVER=none`.** No Redis. `GET /internal/cron`, with
+  `Authorization: Bearer <CRON_SECRET>`, runs each scheduled job once, in
+  turn; a failing job does not stop the others.
+  - **Without a secret:** the endpoint answers 404.
+  - **Host:** it answers on any host, like `/health`.
+  - **Schedule:** Vercel Cron calls it daily.
+  - **Redis:** `REDIS_URL` is required only for `bullmq`.
+- **D-362 Transaction pooler.** `DATABASE_POOL_MAX` (1 on functions),
+  through Supabase's transaction pooler. This is safe because no query uses
+  a named prepared statement or session state outside a transaction.
+  Migrations need a session, so they run in the build through
+  `MIGRATION_DATABASE_URL` (the session pooler).
+- **D-363 Direct uploads.** `UPLOADS_DIRECT` exists because Vercel limits
+  request bodies to 4.5 MB.
+  - **Grant:** `POST /uploads` grants a presigned PUT under
+    `journals/<journal>/uploads/<user>/<uuid>`.
+  - **Taking the file:** every upload endpoint takes multipart, or JSON
+    naming a staged object. The object must be the caller's, is read once,
+    size-checked, then deleted. Checks, `.docx` scrubbing and storage are
+    unchanged.
+  - **Web app:** it uploads direct when offered (CSP `connect-src`
+    `DIRECT_UPLOAD_ORIGIN`), and posts multipart otherwise.
+  - **Checked:** Supabase's S3 endpoint answers the browser's CORS
+    preflight.
+- **D-364 Supabase S3 session-token sign-in** (`S3_SESSION_TOKEN`). Access
+  keys cannot be made through the Management API.

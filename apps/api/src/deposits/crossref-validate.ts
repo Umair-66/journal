@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { validateXML, type XMLFileInfo } from 'xmllint-wasm';
 
@@ -7,7 +7,11 @@ import { validateXML, type XMLFileInfo } from 'xmllint-wasm';
 // nothing is fetched). libxml2 compiled to WebAssembly: no native build, no
 // network. Returns the schema errors; empty means valid.
 
-const SCHEMA_DIR = join(dirname(require.resolve('@jbi/shared/package.json')), 'schemas', 'crossref');
+// A serverless bundle cannot reach @jbi/shared through pnpm's symlinked
+// node_modules, so apps/api/vercel.json copies the schemas next to the
+// build (dist/crossref-schemas); everywhere else they are read in place.
+const BUNDLED_SCHEMAS = join(__dirname, '..', 'crossref-schemas');
+const SCHEMA_DIR = existsSync(BUNDLED_SCHEMAS) ? BUNDLED_SCHEMAS : join(dirname(require.resolve('@jbi/shared/package.json')), 'schemas', 'crossref');
 const MAIN = 'crossref5.3.1.xsd';
 
 let files: XMLFileInfo[] | undefined;
