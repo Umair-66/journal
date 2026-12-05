@@ -47,6 +47,7 @@ export class S3Storage implements ObjectStorage {
       credentials: {
         accessKeyId: env.S3_ACCESS_KEY_ID,
         secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+        ...(env.S3_SESSION_TOKEN ? { sessionToken: env.S3_SESSION_TOKEN } : {}),
       },
       // The SDK otherwise adds CRC32 checksums (and streaming trailers) to
       // every upload, which S3-compatible stores other than AWS reject or

@@ -76,4 +76,23 @@ describe('S3Storage on an S3-compatible endpoint with a path prefix (Supabase St
     const res = await fetch(url);
     expect(await res.text()).toBe('manuscript');
   });
+
+  // Supabase's other S3 sign-in: project ref, anon key, and a JWT as the
+  // session token. It goes with every request and in every signed link.
+  it('sends S3_SESSION_TOKEN with each request and in signed links', async () => {
+    const withToken = new S3Storage({
+      S3_ENDPOINT: endpoint,
+      S3_REGION: 'ap-southeast-1',
+      S3_FORCE_PATH_STYLE: true,
+      S3_ACCESS_KEY_ID: 'projectref',
+      S3_SECRET_ACCESS_KEY: 'anon-key',
+      S3_SESSION_TOKEN: 'service-role-jwt',
+    } as ApiEnv);
+    seen.length = 0;
+    await withToken.put('jbi-public', 'k.txt', Buffer.from('x'), 'text/plain');
+    expect(seen[0]!.headers['x-amz-security-token']).toBe('service-role-jwt');
+    expect(seen[0]!.headers.authorization).toMatch(/Credential=projectref\//);
+    const url = new URL(await withToken.signedGetUrl('jbi-private', 'k.txt', 'k.txt'));
+    expect(url.searchParams.get('X-Amz-Security-Token')).toBe('service-role-jwt');
+  });
 });

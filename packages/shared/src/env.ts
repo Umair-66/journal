@@ -45,6 +45,11 @@ export const apiEnvSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: booleanString.default(true),
+  // Optional: a session token signed with the access key (S3 temporary
+  // credentials). Supabase Storage's other S3 sign-in: the project ref as
+  // S3_ACCESS_KEY_ID, the anon key as S3_SECRET_ACCESS_KEY and the
+  // service_role key as the token (deploy/DEPLOY_FREE.md).
+  S3_SESSION_TOKEN: z.string().optional(),
   // Manuscripts and review files. Never publicly readable.
   S3_BUCKET_PRIVATE: z.string().min(1),
   // Published galleys. Must be reachable unauthenticated (Scholar requirement).

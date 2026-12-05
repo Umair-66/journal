@@ -45,6 +45,8 @@ services:
         sync: false
       - key: S3_FORCE_PATH_STYLE
         sync: false
+      - key: S3_SESSION_TOKEN
+        sync: false
       - key: PUBLIC_FILES_URL
         sync: false
       # Email (Brevo SMTP relay)

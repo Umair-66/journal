@@ -105,6 +105,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # 
 | `S3_PRIVATE_BUCKET` | `jbi-private` | Supabase, step 1.3 |
 | `S3_PUBLIC_BUCKET` | `jbi-public` | Supabase, step 1.3 |
 | `S3_FORCE_PATH_STYLE` | `true` | Supabase's S3 endpoint is path-style. |
+| `S3_SESSION_TOKEN` | *(empty)* | Only for the other way of signing in, if no S3 access key is made: `S3_ACCESS_KEY` = the project ref, `S3_SECRET_KEY` = the anon key, `S3_SESSION_TOKEN` = the service_role key (Project Settings → API). It is the project's master key, so access keys are better; switch when you can. |
 | `PUBLIC_FILES_URL` | `https://<ref>.supabase.co/storage/v1/object/public/jbi-public` | Supabase, step 1.5 |
 | `SMTP_HOST` | `smtp-relay.brevo.com` | |
 | `SMTP_PORT` | `2525` | Not 587: Render free blocks it. |
