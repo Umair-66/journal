@@ -38,7 +38,21 @@ export const apiEnvSchema = z.object({
   RATE_LIMIT_ENABLED: booleanString.default(true),
 
   DATABASE_URL: z.url(),
-  REDIS_URL: z.url(),
+  // Connections the api keeps open to Postgres. 1 for serverless functions
+  // (each instance is one request at a time), behind a transaction pooler.
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  // How scheduled work runs. bullmq: BullMQ workers and schedules on Redis
+  // (REDIS_URL). none: no Redis; the same jobs run when /internal/cron is
+  // called with CRON_SECRET (Vercel Cron, deploy/DEPLOY_FREE.md).
+  QUEUE_DRIVER: z.enum(['bullmq', 'none']).default('bullmq'),
+  REDIS_URL: z.url().optional(),
+  // The bearer token /internal/cron requires (Vercel Cron sends it as
+  // Authorization: Bearer <CRON_SECRET>). Unset: the endpoint answers 404.
+  CRON_SECRET: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+  // Uploads straight from the browser to object storage through presigned
+  // PUT URLs (POST /uploads), for hosts that cap request bodies (Vercel
+  // functions: 4.5 MB). Off: files are posted to the api as multipart.
+  UPLOADS_DIRECT: booleanString.default(false),
 
   S3_ENDPOINT: z.url(),
   S3_REGION: z.string().min(1),
@@ -139,6 +153,9 @@ export const apiEnvSchema = z.object({
       path: ['WEB_PROXY_SECRET'],
       message: 'production needs a shared secret of at least 32 characters with the web app (several, comma-separated, while rotating)',
     });
+  }
+  if (env.QUEUE_DRIVER === 'bullmq' && !env.REDIS_URL) {
+    ctx.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'QUEUE_DRIVER=bullmq needs REDIS_URL (or set QUEUE_DRIVER=none and call /internal/cron)' });
   }
   // DOMAIN_PROVIDER=vercel without VERCEL_TOKEN and VERCEL_PROJECT_ID is
   // allowed: journals' own domains are then recorded but not attached, the

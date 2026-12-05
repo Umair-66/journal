@@ -20,6 +20,12 @@ describe('contentSecurityPolicy', () => {
     });
   });
 
+  it('lets the browser PUT direct uploads to the object store, and nowhere else', () => {
+    const csp = contentSecurityPolicy('https://ref.supabase.co/storage/v1/object/public/jbi-public', 'https://ref.storage.supabase.co/storage/v1/s3');
+    expect(csp).toContain("connect-src 'self' https://ref.storage.supabase.co;");
+    expect(contentSecurityPolicy(undefined)).toContain("connect-src 'self';");
+  });
+
   it('leaves the bucket out when the URL is missing or malformed', () => {
     expect(contentSecurityPolicy(undefined)).toContain("img-src 'self' data:;");
     expect(contentSecurityPolicy('not a url')).toContain("img-src 'self' data:;");

@@ -15,21 +15,25 @@ nextEnv.loadEnvConfig(
 // only: `next dev` needs eval for fast refresh. Next's App Router bootstraps
 // with inline scripts, so script-src keeps 'unsafe-inline' until a
 // nonce-based policy replaces it; everything else is pinned to this site,
-// plus the public files bucket for board photos.
-export function contentSecurityPolicy(publicFilesUrl) {
-  let files;
-  try {
-    files = publicFilesUrl ? ` ${new URL(publicFilesUrl).origin}` : '';
-  } catch {
-    files = '';
-  }
+// plus the public files bucket for board photos, and the object store's
+// origin for direct uploads (DIRECT_UPLOAD_ORIGIN: the browser PUTs files
+// there itself, lib/client-api.ts).
+export function contentSecurityPolicy(publicFilesUrl, directUploadOrigin) {
+  const origin = (url) => {
+    try {
+      return url ? ` ${new URL(url).origin}` : '';
+    } catch {
+      return '';
+    }
+  };
+  const files = origin(publicFilesUrl);
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data:${files}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${origin(directUploadOrigin)}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -97,7 +101,7 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
           ...(process.env.NODE_ENV === 'production'
             ? [
-                { key: 'Content-Security-Policy', value: contentSecurityPolicy(process.env.PUBLIC_FILES_URL) },
+                { key: 'Content-Security-Policy', value: contentSecurityPolicy(process.env.PUBLIC_FILES_URL, process.env.DIRECT_UPLOAD_ORIGIN) },
                 { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
               ]
             : []),

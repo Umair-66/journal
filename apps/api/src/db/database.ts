@@ -15,8 +15,13 @@ export interface Queryable {
 export class Database implements Queryable, OnModuleDestroy {
   private readonly pool: pg.Pool;
 
+  // DATABASE_POOL_MAX connections (1 for serverless functions, which serve
+  // one request at a time, behind Supabase's transaction pooler on 6543).
+  // Every query is an unnamed extended-protocol statement (never a named
+  // prepared statement) and session state is never relied on outside a
+  // transaction, so a transaction-mode pooler (PgBouncer, Supavisor) is safe.
   constructor(@Inject(API_ENV) env: ApiEnv) {
-    this.pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
+    this.pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: env.DATABASE_POOL_MAX, idleTimeoutMillis: 10_000 });
   }
 
   query<R extends QueryResultRow = QueryResultRow>(

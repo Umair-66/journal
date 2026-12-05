@@ -50,8 +50,10 @@ export interface Journal {
 
 export type TenantRequest = Request & { journal?: Journal; journalUnknownHost?: boolean };
 
-// /health and /health/ready (health.controller.ts): answered on any host.
-const HEALTH_PATH = /^\/health(\/ready)?\/?$/;
+// /health and /health/ready (health.controller.ts), and /internal/cron
+// (jobs.module.ts, behind its own bearer secret): answered on any host, as
+// hosting platforms and schedulers call the deployment by its own name.
+const HEALTH_PATH = /^\/(health(\/ready)?|internal\/cron)\/?$/;
 
 export const JOURNAL_COLUMNS = `id, slug, name, short_code, primary_domain, extra_domains, status, plan,
   owner_user_id, created_at, trial_ends_at, suspended_reason, suspended_at, cancelled_at,

@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Global, Module } from '@nestjs/common';
 import type { ApiEnv } from '@jbi/shared';
@@ -20,6 +20,10 @@ export interface ObjectStorage {
   get(bucket: string, key: string): Promise<Buffer>;
   // A time-limited GET URL. The file is never streamed through the api.
   signedGetUrl(bucket: string, key: string, downloadName: string): Promise<string>;
+  // A time-limited PUT URL for a direct upload from the browser; the PUT must
+  // send exactly this Content-Type (it is signed).
+  signedPutUrl(bucket: string, key: string, contentType: string): Promise<string>;
+  delete(bucket: string, key: string): Promise<void>;
 }
 
 // The public address of an object in the public bucket: PUBLIC_FILES_URL is
@@ -66,6 +70,16 @@ export class S3Storage implements ObjectStorage {
   async get(bucket: string, key: string): Promise<Buffer> {
     const out = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
     return Buffer.from(await out.Body!.transformToByteArray());
+  }
+
+  signedPutUrl(bucket: string, key: string, contentType: string): Promise<string> {
+    return getSignedUrl(this.client, new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }), {
+      expiresIn: SIGNED_URL_TTL_SECONDS,
+    });
+  }
+
+  async delete(bucket: string, key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 
   signedGetUrl(bucket: string, key: string, downloadName: string): Promise<string> {

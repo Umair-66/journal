@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileUpload } from '../storage/uploads';
 import { MAX_UPLOAD_BYTES, respondToInvitationSchema, reviewReportSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
@@ -64,7 +64,7 @@ export class ReviewerController {
 
   @Post(':id/attachment')
   @HttpCode(204)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  @UseInterceptors(FileUpload('file', MAX_UPLOAD_BYTES))
   @RateLimit('upload')
   uploadAttachment(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @UploadedFile() file: Upload | undefined) {
     return this.reviewer.uploadAttachment(auth, id, file);

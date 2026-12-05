@@ -19,6 +19,7 @@ import { PublishingModule } from './publishing/publishing.module';
 import { SectionsController } from './sections/sections.controller';
 import { SettingsModule } from './settings/settings.service';
 import { StorageModule } from './storage/storage.service';
+import { UploadsModule } from './storage/uploads';
 import { SubmissionsModule } from './submissions/submissions.module';
 import { TenancyModule } from './tenancy/tenancy';
 
@@ -32,6 +33,7 @@ import { TenancyModule } from './tenancy/tenancy';
     AuditModule,
     MailModule,
     StorageModule,
+    UploadsModule,
     AuthModule,
     SubmissionsModule,
     EditorialModule,

@@ -19,7 +19,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileUpload } from '../storage/uploads';
 import {
   announcementCreateSchema,
   announcementUpdateSchema,
@@ -285,7 +285,7 @@ export class AdminBoardController {
   }
 
   @Post(':id/photo')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PHOTO_MAX_BYTES, files: 1 } }))
+  @UseInterceptors(FileUpload('file', PHOTO_MAX_BYTES))
   @RateLimit('upload')
   photo(
     @Auth() auth: AuthContext,

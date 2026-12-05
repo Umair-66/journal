@@ -147,13 +147,14 @@ describe.skipIf(!enabled)('real infrastructure', () => {
   describe('Redis / BullMQ', () => {
     let redis: IORedis;
     beforeAll(() => {
-      redis = new IORedis(env.REDIS_URL, { maxRetriesPerRequest: null });
+      redis = new IORedis(env.REDIS_URL!, { maxRetriesPerRequest: null });
     });
     afterAll(() => redis.disconnect());
 
     it('registers all six jobs (reminders, issue countdown, deposits, compliance, billing, domains) as BullMQ job schedulers', async () => {
-      const { ReminderScheduler, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
+      const { ReminderScheduler, ScheduledJobs, RemindersService } = await import('../src/jobs/jobs.module').then(async (m) => ({
         ReminderScheduler: m.ReminderScheduler,
+        ScheduledJobs: m.ScheduledJobs,
         RemindersService: (await import('../src/jobs/reminders.service')).RemindersService,
       }));
       const { API_ENV } = await import('../src/config');
@@ -165,7 +166,8 @@ describe.skipIf(!enabled)('real infrastructure', () => {
       const moduleRef = await Test.createTestingModule({
         providers: [
           ReminderScheduler,
-          { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true, RUN_WORKER_IN_PROCESS: true } },
+          ScheduledJobs,
+          { provide: API_ENV, useValue: { ...env, JOBS_ENABLED: true, RUN_WORKER_IN_PROCESS: true, QUEUE_DRIVER: 'bullmq' } },
           { provide: RemindersService, useValue: { runAll: async () => ({ reminders: 0, escalations: 0, markedOverdue: 0 }) } },
           { provide: IssueCountdownService, useValue: { runAll: async () => [] } },
           // Phase 4 added these two jobs; this opt-in test had not been run since.

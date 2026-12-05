@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileUpload } from '../storage/uploads';
 import { EDITORIAL_ROLES, MAX_UPLOAD_BYTES, productionResponseSchema, productionUploadNoteSchema } from '@jbi/shared';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth-context';
@@ -10,7 +10,7 @@ import { ProductionService } from './production.service';
 import { RateLimit } from '../common/rate-limit';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
-const upload = FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
+const upload = FileUpload('file', MAX_UPLOAD_BYTES);
 
 // Production staff routes. Which of these roles may do what is decided per
 // action by ProductionService.asProduction (403 otherwise).

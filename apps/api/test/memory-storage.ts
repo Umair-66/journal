@@ -20,6 +20,16 @@ export class MemoryStorage implements ObjectStorage {
     return `memory://${bucket}/${key}?X-Amz-Expires=${SIGNED_URL_TTL_SECONDS}`;
   }
 
+  // A direct upload's URL; the test puts the object itself (storage.put),
+  // as the browser would.
+  async signedPutUrl(bucket: string, key: string, contentType: string): Promise<string> {
+    return `memory-put://${bucket}/${key}?content-type=${encodeURIComponent(contentType)}`;
+  }
+
+  async delete(bucket: string, key: string): Promise<void> {
+    this.objects.delete(`${bucket}/${key}`);
+  }
+
   // The key a signed URL points at, for reading back what a user would get.
   keyFromUrl(url: string): { bucket: string; key: string } {
     const match = /^memory:\/\/([^/]+)\/([^?]+)/.exec(url);

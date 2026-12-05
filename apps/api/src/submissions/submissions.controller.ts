@@ -12,7 +12,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileUpload } from '../storage/uploads';
 import {
   declarationsSchema,
   fileKindSchema,
@@ -84,7 +84,7 @@ export class SubmissionsController {
   }
 
   @Post(':id/files')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  @UseInterceptors(FileUpload('file', MAX_UPLOAD_BYTES))
   @RateLimit('upload')
   async upload(
     @Auth() auth: AuthContext,

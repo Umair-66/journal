@@ -15,7 +15,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileUpload } from '../storage/uploads';
 import {
   articleLicenceSchema,
   issueAssignSchema,
@@ -84,7 +84,7 @@ export class AdminArticlesController {
 
   @Post(':id/galley')
   @HttpCode(204)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  @UseInterceptors(FileUpload('file', MAX_UPLOAD_BYTES))
   @RateLimit('upload')
   galley(
     @Auth() auth: AuthContext,
