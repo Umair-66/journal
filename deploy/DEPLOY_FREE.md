@@ -63,6 +63,8 @@ browser ── https ──▶ Vercel  (journal-three-khaki.vercel.app)
 
 ## 4. Render: the api
 
+> **Render needs a card on file.** Its API refuses to create even a free-plan service until the workspace has one: `402 Payment information is required to complete this request`. The free instance is not charged. Add the card at dashboard.render.com/billing first.
+
 1. On [render.com](https://render.com), sign in with GitHub and choose **New → Web Service**.
 2. **Source:** connect the GitHub repository **Umair-66/journal**, branch `main`.
 3. **Settings:**
@@ -130,6 +132,29 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"   # 
 Leave out `PORT`, which Render sets (10000) and the api listens on. Also leave out `STRIPE_*`: billing then runs in manual mode.
 
 > **Publishing stays closed** until Crossref and a preservation service are configured, because production's publish gate requires both. Submission, review and editorial decisions all work.
+
+### Alternative api host: a Hugging Face Docker Space (not free)
+
+This was set up instead of Render, but has never run. Two findings stand in the way:
+
+- **It needs Hugging Face PRO.** Creating the Space was refused: `402 Payment Required … Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription.`
+- **Spaces may block the api's outbound connections.** Hugging Face's forum reports outbound traffic only on ports 80, 443 and 8080, unless Hugging Face opens others on request. The api needs Postgres (5432), Redis (6379) and SMTP (2525). Only a running Space shows whether they are reachable: look for the migrations, then `jobs started`, in its logs.
+
+What is ready in the repository:
+
+| Piece | What it is |
+|---|---|
+| `deploy/hf-space/Dockerfile` | `Dockerfile.api`'s build, listening on `PORT=7860`, run as user 1000 (the node image's `node`), as Spaces require. |
+| `deploy/hf-space/README.md` | The Space card, with front matter `sdk: docker`, `app_port: 7860`. |
+| `.github/workflows/hf-space.yml` | On every push to `main`, builds the Space's context from committed files (`apps/api`, `packages/shared`, `packages/db`, the lockfile and those two files) and uploads it to `umair-2625/jbi-api`. It runs only when the repository variable `HF_SPACE_DEPLOY` is `true`, and it needs the repository secret `HF_TOKEN` (a write token). |
+
+To use it, once you have PRO:
+1. Create the Space `jbi-api`: Docker, public, hardware *CPU basic*.
+2. Under **Settings → Variables and secrets**, add every variable in the table above as a **secret**, with these changes:
+   - `PORT=7860` and `RUN_WORKER_IN_PROCESS=true`;
+   - `PLATFORM_HOSTS=umair-2625-jbi-api.hf.space,journal-three-khaki.vercel.app`.
+3. In GitHub, add the secret `HF_TOKEN` and the variable `HF_SPACE_DEPLOY=true`, then push to `main` (or run the workflow by hand).
+4. The api is then at `https://umair-2625-jbi-api.hf.space`. Use that wherever this guide says `jbi-api.onrender.com`.
 
 ## 5. Vercel: point the web app at Render
 

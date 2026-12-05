@@ -1,0 +1,58 @@
+name: Hugging Face Space
+
+# Mirrors main into the Docker Space that runs the api
+# (https://huggingface.co/spaces/umair-2625/jbi-api, deploy/DEPLOY_FREE.md).
+# The Space is built from the api, shared and db packages plus
+# deploy/hf-space/Dockerfile and README.md; the Space rebuilds on each push.
+#
+# Off until the repository variable HF_SPACE_DEPLOY is "true": Docker Spaces
+# on cpu-basic need a Hugging Face PRO subscription. Needs the repository
+# secret HF_TOKEN (a write token for the Space). The Space's own settings
+# (DATABASE_URL, …) are Space secrets, never here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: hf-space
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    name: Push the api build to the Space
+    if: vars.HF_SPACE_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SPACE: umair-2625/jbi-api
+    steps:
+      - uses: actions/checkout@v4
+      - name: The Space's build context (committed files only)
+        run: |
+          mkdir -p space
+          git archive HEAD package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json .dockerignore \
+            apps/api apps/web/package.json packages/shared packages/db | tar -x -C space
+          cp deploy/hf-space/Dockerfile deploy/hf-space/README.md space/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet "huggingface_hub>=0.30"
+      - name: Upload to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          test -n "$HF_TOKEN" || { echo "::error::the repository secret HF_TOKEN is not set"; exit 1; }
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          commit = api.upload_folder(
+              repo_id=os.environ["SPACE"],
+              repo_type="space",
+              folder_path="space",
+              commit_message=f"main @ {os.environ['GITHUB_SHA'][:12]}",
+              delete_patterns=["*"],
+          )
+          print("pushed", commit.oid)
+          EOF
