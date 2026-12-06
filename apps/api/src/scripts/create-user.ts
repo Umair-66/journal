@@ -12,6 +12,11 @@
 // DEFAULT_JOURNAL, else jbi. platform_admin is held on no journal:
 //
 //   pnpm --filter @jbi/api user:create --email owner@example.org … --role platform_admin
+//
+// An existing user's password is changed only with --reset-password (every
+// session of theirs is then signed out, and the change is audited):
+//
+//   pnpm --filter @jbi/api user:create --email owner@example.org --password '<new>' --reset-password
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { orcidSchema, PASSWORD_MIN_LENGTH, roleNameSchema } from '@jbi/shared';
@@ -33,6 +38,7 @@ async function main(): Promise<void> {
       section: { type: 'string' },
       interests: { type: 'string' },
       journal: { type: 'string' },
+      'reset-password': { type: 'boolean', default: false },
     },
   });
 
@@ -71,6 +77,20 @@ async function main(): Promise<void> {
         )
       ).rows[0]!;
       console.log(`created ${email} (${user.id})`);
+    } else if (values['reset-password']) {
+      if (!values.password || values.password.length < PASSWORD_MIN_LENGTH) {
+        throw new Error(`--password of at least ${PASSWORD_MIN_LENGTH} characters is required with --reset-password`);
+      }
+      await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(values.password)]);
+      const revoked = await client.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
+      await client.query(
+        `INSERT INTO audit_events (journal_id, actor_id, action, subject_type, subject_id, payload)
+         VALUES (NULL, NULL, 'auth.password_reset', 'user', $1, $2)`,
+        [user.id, JSON.stringify({ via: 'cli', sessions_revoked: revoked.rowCount })],
+      );
+      console.log(`password reset for ${email}; ${revoked.rowCount} session(s) signed out`);
+    } else if (values.password) {
+      console.log(`${email} already exists: password left unchanged (add --reset-password to change it)`);
     }
 
     const slug = values.journal ?? (process.env.DEFAULT_JOURNAL || 'jbi');
